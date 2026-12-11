@@ -80,7 +80,7 @@ import { buildCoachProfile, coachStreak } from './coach-profile.js';
 import { advanceLesson, lessonLogEntry, pickNextLesson, startLesson } from './coach-lessons.js';
 import { coachPages, renderCoach } from './coach-ui.js';
 import { chromeVoice } from './coach-voice.js';
-import { dealFiftyFifty, gradeFiftyFifty } from './fifty-fifty.js';
+import { dealFiftyFifty, explainFiftyFifty, gradeFiftyFifty } from './fifty-fifty.js';
 import { renderFifty } from './fifty-ui.js';
 import {
   DAILY_COUNT, DAILY_EPOCH, dailyActionLog, dailySetForDate, formatDailyShareText,
@@ -2996,6 +2996,8 @@ function dealFifty() {
   F.loading = true;
   F.deal = null;
   F.picks = null;
+  F.why = false;
+  F.peek = false;
   if (S.mode === 'fifty') render({ animate: false });
   const depth = fiftyDepth();
   loadGtopenPreflop(depth).catch(() => {}).then(() => new Promise((done) => setTimeout(done, 0))).then(() => {
@@ -3019,13 +3021,26 @@ function pickFifty(table, play) {
   const streak = correct ? F.score.streak + 1 : 0;
   F.score = { right: F.score.right + (correct ? 1 : 0), played: F.score.played + 1, streak, best: Math.max(F.score.best, streak) };
   writeStoredJson(STORAGE_FIFTY_KEY, F.score);
+  F.fresh = true;
   render({ animate: false });
-  document.querySelector('.ff-next')?.focus({ preventScroll: true });
+  document.querySelector('.ff-next-big')?.focus({ preventScroll: true });
+}
+// The round's pop-up: Why opens the solver's explanation; tapping outside it shows the tables.
+function toggleFifty(key) {
+  const F = S.fifty;
+  if (!F.deal || !F.picks?.every(Boolean)) return;
+  F[key] = !F[key];
+  if (key === 'why') F.peek = false;
+  render({ animate: false });
+  document.querySelector(key === 'why' ? '.ff-why' : '.ff-next-big')?.focus({ preventScroll: true });
 }
 function fiftyWorkspace() {
   const F = S.fifty;
   if (!F.deal && !F.loading) setTimeout(dealFifty, 0);
-  return renderFifty({ deal: F.deal, picks: F.picks, score: F.score, stackDepth: fiftyDepth(), loading: F.loading || !F.deal });
+  const explain = F.why && F.deal ? explainFiftyFifty(F.deal) : null;
+  const html = renderFifty({ deal: F.deal, picks: F.picks, score: F.score, stackDepth: fiftyDepth(), loading: F.loading || !F.deal, why: F.why, peek: F.peek, explain, fresh: F.fresh });
+  F.fresh = false;
+  return html;
 }
 
 function workspace() {
@@ -3671,6 +3686,8 @@ function onClick(event) {
     return pickFifty(Number(button.dataset.fiftyPick), button.dataset.fiftyPlay);
   }
   if (el('[data-command="fifty-next"]')) return dealFifty();
+  if (el('[data-command="fifty-why"]')) return toggleFifty('why');
+  if (el('[data-command="fifty-peek"]')) return toggleFifty('peek');
 
   const cmd = el('[data-command]')?.dataset.command;
   switch (cmd) {
@@ -4184,9 +4201,15 @@ function replayHandInTrainer(handId, site) {
 }
 
 function onKey(event) {
+  // 50/50 tab: W or ? opens the explanation, Escape shows the tables behind the pop-up.
+  if (S.mode === 'fifty' && S.fifty.picks?.every(Boolean) && !event.metaKey && !event.ctrlKey && !event.altKey
+    && ['w', 'W', '?', 'Escape'].includes(event.key) && !event.target.closest?.('input, textarea, select')) {
+    event.preventDefault();
+    return toggleFifty(event.key === 'Escape' ? 'peek' : 'why');
+  }
   // 50/50 tab: once both tables show their answer, Enter, Space or the right arrow deals the next pair.
   if (S.mode === 'fifty' && S.fifty.picks?.every(Boolean) && ['Enter', ' ', 'ArrowRight'].includes(event.key) && !event.metaKey && !event.ctrlKey && !event.altKey
-    && !event.target.closest?.('input, textarea, select, button:not(.ff-next)')) {
+    && !event.target.closest?.('input, textarea, select, button:not(.ff-next-big)')) {
     event.preventDefault();
     return dealFifty();
   }

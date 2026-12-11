@@ -1,5 +1,5 @@
 /* 50/50 tab (src/fifty-ui.js): two near-identical tables, one detail apart, match the plays. */
-.ff-page { display: flex; flex-direction: column; gap: 18px; min-height: 100dvh; padding: 22px 28px 28px; box-sizing: border-box; }
+.ff-page { position: relative; display: flex; flex-direction: column; gap: 18px; min-height: 100dvh; padding: 22px 28px 28px; box-sizing: border-box; }
 .ff-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .ff-head h1 { margin: 0; font: 700 1.5rem/1 var(--font-sans); letter-spacing: .02em; }
 .ff-score { display: flex; align-items: center; gap: 8px; font-variant-numeric: tabular-nums; }
@@ -82,7 +82,7 @@
 .ff-play.is-dim { opacity: .35; }
 
 .ff-vs { display: grid; place-items: center; min-width: 54px; }
-.ff-vs span { color: var(--text-muted); font: 700 .78rem/1 var(--font-sans); letter-spacing: .14em; text-transform: uppercase; opacity: .6; }
+.ff-vs > span { color: var(--text-muted); font: 700 .78rem/1 var(--font-sans); letter-spacing: .14em; text-transform: uppercase; opacity: .6; }
 .ff-next {
   display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-width: 54px; height: 54px; padding: 0 16px; border: 0; border-radius: 999px; cursor: pointer;
   background: var(--accent-fill); color: var(--accent-fill-ink); font: 700 .95rem/1 var(--font-sans);
@@ -106,4 +106,74 @@
   .ff-play { min-height: 40px; font-size: .88rem; }
   .ff-mark { width: 30px; height: 30px; }
 }
-@media (prefers-reduced-motion: reduce) { .ff-mark, .ff-next { animation: none; } }
+
+
+/* After a round: the result, a big Next and an optional Why, centered over the tables. */
+.ff-pop { position: absolute; inset: 0; z-index: 20; display: grid; place-items: center; padding: 20px; }
+.ff-pop-scrim {
+  position: absolute; inset: 0; border: 0; padding: 0; cursor: pointer;
+  background: radial-gradient(ellipse 70% 65% at 50% 50%, rgba(8, 6, 14, .62), rgba(8, 6, 14, .3) 75%, transparent 100%);
+}
+.ff-pop-card {
+  position: relative; display: grid; gap: 12px; justify-items: stretch; width: min(460px, 100%); max-height: calc(100% - 8px); overflow-y: auto;
+  padding: 22px; border-radius: 22px; background: var(--bg-panel); box-sizing: border-box;
+  box-shadow: inset 0 0 0 1px var(--border-subtle), 0 24px 60px rgba(0, 0, 0, .55);
+}
+/* The pop-up waits a beat after the answer, so the tables' ticks and crosses land first. */
+.ff-pop.is-fresh .ff-pop-scrim { animation: ff-fade .3s ease .45s both; }
+.ff-pop.is-fresh .ff-pop-card { animation: ff-rise .35s cubic-bezier(.3, 1.3, .5, 1) .45s both; }
+.ff-pop-card.is-right { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--positive) 55%, transparent), 0 24px 60px rgba(0, 0, 0, .55); }
+.ff-pop-card.is-miss { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--negative) 50%, transparent), 0 24px 60px rgba(0, 0, 0, .55); }
+.ff-pop-result { display: flex; justify-content: center; gap: 14px; padding: 0; border: 0; background: none; cursor: pointer; }
+.ff-pop-result span, .ff-pop-back span {
+  display: grid; place-items: center; width: 50px; height: 50px; border-radius: 50%; color: #fff;
+}
+.ff-pop-result .is-right, .ff-pop-back .is-right { background: var(--positive); box-shadow: 0 0 22px color-mix(in srgb, var(--positive) 50%, transparent); }
+.ff-pop-result .is-miss, .ff-pop-back .is-miss { background: var(--negative); box-shadow: 0 0 22px color-mix(in srgb, var(--negative) 50%, transparent); }
+.ff-next-big {
+  display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 62px; padding: 0 28px; border: 0; border-radius: 16px; cursor: pointer;
+  background: var(--accent-fill); color: var(--accent-fill-ink); font: 800 1.15rem/1 var(--font-sans); letter-spacing: .02em;
+  box-shadow: 0 10px 28px color-mix(in srgb, var(--accent) 45%, transparent); transition: transform .12s ease, background .2s ease;
+}
+.ff-next-big:hover { background: var(--accent); transform: translateY(-1px); }
+.ff-next-big:active { transform: scale(.98); }
+.ff-next-big:focus-visible, .ff-why:focus-visible { outline: 2px solid var(--accent-bright); outline-offset: 3px; }
+.ff-why {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; border: 0; border-radius: 12px; cursor: pointer;
+  background: var(--bg-raised); color: var(--text); font: 700 .95rem/1 var(--font-sans); box-shadow: inset 0 0 0 1px var(--border-subtle);
+}
+.ff-why:hover, .ff-why[aria-expanded="true"] { background: var(--bg-elevated); box-shadow: inset 0 0 0 1px var(--tone-gold); }
+.ff-why svg { color: var(--tone-gold); }
+.ff-pop-card.is-open .ff-next-big { order: 9; }
+.ff-why-body { display: grid; gap: 10px; animation: ff-fade .25s ease both; }
+.ff-why-head { margin: 0; color: var(--text); font: 700 1rem/1.4 var(--font-sans); }
+.ff-why-tables { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.ff-why-tables li {
+  display: grid; grid-template-columns: auto 1fr auto; grid-template-areas: "mark spot play" "mark ev ev"; column-gap: 10px; row-gap: 2px; align-items: center;
+  padding: 9px 12px; border-radius: 12px; background: var(--bg-raised); font: 500 .86rem/1.3 var(--font-sans); color: var(--text-muted);
+}
+.ff-why-mark { grid-area: mark; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; color: #fff; }
+.ff-why-tables .is-right .ff-why-mark { background: var(--positive); }
+.ff-why-tables .is-miss .ff-why-mark { background: var(--negative); }
+.ff-why-spot { grid-area: spot; color: var(--text); }
+.ff-why-spot b { font-weight: 700; letter-spacing: .02em; }
+.ff-why-play { grid-area: play; text-align: right; font-variant-numeric: tabular-nums; }
+.ff-why-play b { color: var(--text); }
+.ff-why-ev { grid-area: ev; font-variant-numeric: tabular-nums; font-size: .8rem; }
+.ff-why-text { margin: 0; color: var(--text-muted); font: 400 .92rem/1.5 var(--font-sans); }
+
+.ff-peek { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.ff-peek .ff-next-big { min-height: 54px; padding: 0 20px; font-size: 1rem; animation: ff-rise .3s cubic-bezier(.3, 1.3, .5, 1) both; white-space: nowrap; }
+.ff-pop-back { display: flex; gap: 6px; align-items: center; padding: 6px 10px; border: 0; border-radius: 16px; cursor: pointer; background: var(--bg-panel); box-shadow: inset 0 0 0 1px var(--border-subtle), 0 10px 28px rgba(0, 0, 0, .45); }
+.ff-pop-back span { width: 32px; height: 32px; }
+@keyframes ff-rise { from { transform: translateY(18px) scale(.94); opacity: 0; } }
+@keyframes ff-fade { from { opacity: 0; } }
+
+@media (max-width: 760px) {
+  .ff-pop { padding: 12px; }
+  .ff-pop-card { padding: 18px; gap: 10px; }
+  .ff-vs:has(.ff-peek) { height: auto; padding: 4px 0; }
+  .ff-peek { flex-direction: row; }
+  .ff-peek .ff-next-big { min-height: 48px; }
+}
+@media (prefers-reduced-motion: reduce) { .ff-mark, .ff-next, .ff-pop-card, .ff-pop-scrim, .ff-why-body, .ff-next-big { animation: none !important; } }

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { calculateStrategy } from '../src/strategy.js';
 import { createGtopenPreflopProvider, GTOPEN_PACKS } from '../src/gtopen-preflop.js';
-import { dealFiftyFifty, gradeFiftyFifty, pairKey, FIFTY_CLEAR } from '../src/fifty-fifty.js';
+import { dealFiftyFifty, explainFiftyFifty, familyEv, gradeFiftyFifty, pairKey, FIFTY_CLEAR } from '../src/fifty-fifty.js';
 import { renderFifty } from '../src/fifty-ui.js';
 import { handClass } from '../src/coach-lessons.js';
 
@@ -77,4 +77,37 @@ test('the 50/50 tab shows two tables with both plays under each, then the answer
   assert.equal((after.match(/ is-answer(?!ed)/g) ?? []).length, 2);
   assert.match(after, /data-command="fifty-next"/);
   assert.match(renderFifty({ deal: null, loading: true }), /ff-spinner/);
+});
+
+test('the 50/50 explanation names what decides the pair and uses the solver\'s own numbers', () => {
+  for (const same of [true, false, true, false, false]) {
+    const deal = dealFiftyFifty({ solve, random, stackDepth: 100, same });
+    const why = explainFiftyFifty(deal);
+    assert.match(why.headline, same ? /^Same play at both\./ : / flips it/);
+    assert.ok(why.why.length > 40 && why.why.length < 320, why.why);
+    assert.doesNotMatch(why.headline + why.why, /undefined|NaN|null/);
+    why.tables.forEach((t, i) => {
+      const table = deal.tables[i];
+      assert.equal(t.play, deal.labels[table.family]);
+      assert.equal(t.rate, Math.round(table.rate));
+      const ev = familyEv(table.result, table.family);
+      assert.equal(t.ev, `${ev > 0 ? '+' : ev < 0 ? '−' : ''}${Math.abs(ev).toFixed(2)}`);
+    });
+    const html = renderFifty({ deal, picks: deal.tables.map((t) => t.family), why: true, explain: why });
+    assert.match(html, /class="ff-why-body"/);
+    assert.match(html, /data-command="fifty-next"/);
+    assert.match(html, /aria-expanded="true"/);
+  }
+});
+
+test('the round pop-up offers Next and Why, and steps aside to show the tables', () => {
+  const deal = dealFiftyFifty({ solve, random, stackDepth: 100 });
+  const picks = deal.tables.map((t) => t.family);
+  const pop = renderFifty({ deal, picks });
+  assert.match(pop, /ff-next-big/);
+  assert.match(pop, /data-command="fifty-why"/);
+  assert.doesNotMatch(pop, /class="ff-why-body"/);
+  const peek = renderFifty({ deal, picks, peek: true });
+  assert.match(peek, /class="ff-peek"/);
+  assert.doesNotMatch(peek, /ff-pop-card/);
 });

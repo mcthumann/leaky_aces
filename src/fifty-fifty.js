@@ -9,8 +9,9 @@
  * right answer is never a coin flip.
  */
 import { updateSpot } from './game.js';
+import { positionsFor } from './ranges.js';
 import { buildSpotFromGraphNode } from './knowledge-graph.js';
-import { contrastSpots, familyRate, handClass, leadFamily } from './coach-lessons.js';
+import { contrastSpots, familyRate, handClass, leadFamily, rangeWidth } from './coach-lessons.js';
 
 const RANKS = '23456789TJQKA';
 
@@ -147,7 +148,8 @@ export function dealFiftyFifty({ solve, random = Math.random, stackDepth = 100, 
         }
         // A "same" pair needs a hand on the edge (something nearby flips it); a "different" pair needs a flip.
         if (!flips.length || (same && !sames.length)) continue;
-        const other = (same ? sames : flips)[0];
+        // The closest "same" neighbour: the one whose play comes nearest to switching.
+        const other = same ? sames.sort((x, y) => margin(x.result, x.family) - margin(y.result, y.family))[0] : flips[0];
         const left = { spot: a, result: resultA, ...readA };
         const tables = random() < 0.5 ? [left, other] : [other, left];
         const alt = same ? alternative(tables, readA.family, flips[0].family) : other.family;
@@ -181,3 +183,147 @@ export function gradeFiftyFifty(deal, picks) {
   const right = deal.tables.map((t, i) => picks[i] === t.family);
   return { right, correct: right.every(Boolean) };
 }
+
+// ---------------------------------------------------------------------------------------------
+// Explanations: why each table plays the way it does, from the solver's own EVs.
+// ---------------------------------------------------------------------------------------------
+
+const SUITS = { s: '♠', h: '♥', d: '♦', c: '♣' };
+const SEAT_NAME = { UTG: 'under the gun', 'UTG+1': 'UTG+1', 'UTG+2': 'UTG+2', MP: 'middle position', LJ: 'lojack', HJ: 'hijack', CO: 'cutoff', BTN: 'button', SB: 'small blind', BB: 'big blind' };
+const RANK_WORD = { A: 'ace', K: 'king', Q: 'queen', J: 'jack', T: 'ten', 9: 'nine', 8: 'eight', 7: 'seven', 6: 'six', 5: 'five', 4: 'four', 3: 'three', 2: 'two' };
+const RANKS_HIGH = 'AKQJT98765432';
+const bb2 = (x) => `${x > 0 ? '+' : x < 0 ? '−' : ''}${Math.abs(x).toFixed(2)}`;
+const cardText = (c) => `${c[0] === 'T' ? '10' : c[0]}${SUITS[c[1]] ?? ''}`;
+
+/** The best EV (in BB, folding = 0) of a family of play at a table, or null when it is not legal there. */
+export function familyEv(result, fam) {
+  const evs = (result?.actions ?? []).filter((a) => family(a.id) === fam && Number.isFinite(a.ev)).map((a) => a.ev);
+  return evs.length ? Math.max(...evs) : null;
+}
+
+/** How far a table's right play is ahead of its best alternative, in BB. */
+function margin(result, fam) {
+  const best = familyEv(result, fam) ?? 0;
+  const others = (result?.actions ?? []).filter((a) => family(a.id) !== fam && Number.isFinite(a.ev)).map((a) => a.ev);
+  return others.length ? best - Math.max(...others) : Infinity;
+}
+
+const playersBehind = (spot) => {
+  const order = positionsFor(spot.players ?? 6);
+  return order.length - 1 - order.indexOf(spot.heroPosition);
+};
+
+function sortedCards(cards) {
+  return [...cards].sort((x, y) => RANKS_HIGH.indexOf(x[0]) - RANKS_HIGH.indexOf(y[0]));
+}
+
+/** What changed, in a few words, and the principle behind it. */
+function changeWords(deal) {
+  const [a, b] = deal.tables.map((t) => t.spot);
+  const kind = deal.change?.kind;
+  if (kind === 'hero-seat') {
+    const [na, nb] = [a, b].map(playersBehind);
+    const seat = (spot) => (spot.heroPosition === 'UTG' ? 'under the gun' : `the ${SEAT_NAME[spot.heroPosition]}`);
+    const at = (spot) => (spot.heroPosition === 'UTG' ? 'under the gun' : `${spot.heroPosition === 'BTN' ? 'on' : 'in'} the ${SEAT_NAME[spot.heroPosition]}`);
+    return {
+      what: `${seat(a)} vs ${seat(b)}`,
+      tag: (spot) => at(spot),
+      why: `${capital(at(a))}, ${na} player${na === 1 ? '' : 's'} act${na === 1 ? 's' : ''} behind you; ${at(b)}, ${nb}. Each extra player is another chance someone holds a better hand, and a later seat also plays the flop in position.`,
+    };
+  }
+  if (kind === 'opener-seat') {
+    const [wa, wb] = [a, b].map(rangeWidth);
+    const who = (spot) => (spot.opponentPosition === 'UTG' ? 'UTG' : `the ${SEAT_NAME[spot.opponentPosition]}`);
+    return {
+      what: `${who(a)} opening vs ${who(b)} opening`,
+      tag: (spot) => `against ${who(spot)}`,
+      why: `${capital(who(a))} opens about ${wa}% of hands, ${who(b)} about ${wb}%. Against the ${wa < wb ? 'tighter' : 'wider'} range ${handClass(a.heroCards)} is ${wa < wb ? 'dominated more often' : 'ahead more often'}; against the ${wa < wb ? 'wider' : 'tighter'} one, ${wa < wb ? 'it is ahead more often' : 'it is dominated more often'}.`,
+    };
+  }
+  const [ca, cb] = [sortedCards(a.heroCards), sortedCards(b.heroCards)];
+  // When the better hand takes the quieter play (calls where the worse one 3-bets), the reason is
+  // the shape of the range, not hand strength.
+  const strength = (c) => (c[0][0] === c[1][0] ? 100 : 0) + (13 - RANKS_HIGH.indexOf(c[0][0])) * 2 + (13 - RANKS_HIGH.indexOf(c[1][0])) + (c[0][1] === c[1][1] ? 3 : 0);
+  const [better, worse] = strength(ca) >= strength(cb) ? [deal.tables[0], deal.tables[1]] : [deal.tables[1], deal.tables[0]];
+  if (!deal.same && better.family !== 'fold' && AGGRESSION[better.family] < AGGRESSION[worse.family]) {
+    const strong = handClass(better.spot.heroCards);
+    const light = handClass(worse.spot.heroCards);
+    return {
+      what: suitOrKicker(ca, cb),
+      tag: (spot) => `with ${handClass(spot.heroCards)}`,
+      why: `${strong} plays well enough to ${better.family === 'call' ? 'call and see a flop' : better.family}. ${light} would be dominated too often after a call, so it does better as a ${worse.family === 'all-in' ? 'shove' : 're-raise'}: it wins the pot straight away when they fold, and its ${light[0] === 'A' ? 'ace makes their strongest hands less likely' : 'cards still play when called'}.`,
+    };
+  }
+  const pair = ca[0][0] === ca[1][0];
+  if (pair) {
+    return {
+      what: `${handClass(ca)} vs ${handClass(cb)}`,
+      tag: (spot) => `with ${handClass(spot.heroCards)}`,
+      why: 'Bigger pairs are ahead of more of the hands that continue, and face fewer overcards on the flop.',
+    };
+  }
+  const suitedA = ca[0][1] === ca[1][1];
+  const suitedB = cb[0][1] === cb[1][1];
+  if (suitedA !== suitedB && ca[1][0] === cb[1][0]) {
+    return {
+      what: 'suited vs offsuit',
+      tag: (spot) => `with ${handClass(spot.heroCards)}`,
+      why: 'Suited hands make flushes and strong draws, so they win bigger pots when they hit and can keep playing after a miss. That playability is what moves a hand on the edge.',
+    };
+  }
+  // Two small cards: closeness (straights) matters as much as height. Big cards: the kicker.
+  const gapOf = (c) => RANKS_HIGH.indexOf(c[1][0]) - RANKS_HIGH.indexOf(c[0][0]);
+  const connected = (gapOf(ca) <= 3) !== (gapOf(cb) <= 3) && RANKS_HIGH.indexOf(ca[0][0]) >= RANKS_HIGH.indexOf('J');
+  return {
+    what: `the ${RANK_WORD[ca[1][0]]} vs the ${RANK_WORD[cb[1][0]]}`,
+    tag: (spot) => `with ${handClass(spot.heroCards)}`,
+    why: connected
+      ? 'Cards close together make straights, and a higher second card makes better pairs. Small offsuit or gapped hands rarely make anything strong enough to win a big pot.'
+      : 'A higher second card wins more often when you pair, and is dominated by fewer of the hands that keep playing against you.',
+  };
+}
+
+/**
+ * The explanation shown on request: one line of what decides the pair, one line per table with the
+ * solver's numbers, and the principle in a sentence or two. Every number is the solver's.
+ */
+export function explainFiftyFifty(deal) {
+  const { what, why, tag } = changeWords(deal);
+  const tables = deal.tables.map((t) => {
+    const other = deal.plays.find((p) => p !== t.family);
+    const ev = familyEv(t.result, t.family) ?? 0;
+    const otherEv = familyEv(t.result, other);
+    const gap = otherEv === null ? null : ev - otherEv;
+    return {
+      cards: sortedCards(t.spot.heroCards).map(cardText).join(' '),
+      seat: t.spot.heroPosition,
+      versus: t.spot.spotType === 'rfi' ? null : t.spot.opponentPosition,
+      play: deal.labels[t.family],
+      rate: Math.round(t.rate),
+      ev: bb2(ev),
+      gap: gap === null ? null : bb2(gap),
+      over: deal.labels[other],
+      close: gap !== null && gap < 0.05,
+      tag: tag(t.spot),
+    };
+  });
+  const [ta, tb] = deal.tables;
+  const shift = (() => {
+    const key = deal.plays.find((p) => p !== 'fold') ?? deal.plays[0];
+    const ea = familyEv(ta.result, key);
+    const eb = familyEv(tb.result, key);
+    return ea === null || eb === null ? null : { play: deal.labels[key], by: Math.abs(ea - eb).toFixed(2), where: tag((ea >= eb ? ta : tb).spot) };
+  })();
+  const headline = deal.same
+    ? `Same play at both. ${capital(what)} ${shift ? `moves ${shift.play.toLowerCase()} by ${shift.by} BB, ` : ''}but not enough to switch.`
+    : `${capital(what)} flips it${shift ? `: ${shift.play.toLowerCase()} is worth ${shift.by} BB more ${shift.where}` : ''}.`;
+  return { headline, tables, why };
+}
+
+const AGGRESSION = { fold: 0, check: 1, call: 2, bet: 3, raise: 3, 'all-in': 4 };
+function suitOrKicker(ca, cb) {
+  if (ca[1][0] === cb[1][0]) return 'suited vs offsuit';
+  return ca[0][0] === ca[1][0] ? `${handClass(ca)} vs ${handClass(cb)}` : `the ${RANK_WORD[ca[1][0]]} vs the ${RANK_WORD[cb[1][0]]}`;
+}
+
+const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);

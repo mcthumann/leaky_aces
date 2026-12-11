@@ -76,7 +76,50 @@ function table(t, i, deal, view) {
 
 const isAnswered = (picks) => Boolean(picks?.length === 2 && picks.every(Boolean));
 
-/** The whole tab. `view`: { deal, picks, score: { right, played, streak, best }, stackDepth, loading }. */
+/** The solver's reasons, shown on request: what decides it, each table's numbers, the principle. */
+function explanation(deal, picks, why) {
+  return `<div class="ff-why-body" id="ff-why-body">
+    <p class="ff-why-head">${safe(why.headline)}</p>
+    <ul class="ff-why-tables">${why.tables.map((t, i) => {
+      const right = picks?.[i] === deal.tables[i].family;
+      return `<li class="${right ? 'is-right' : 'is-miss'}">
+        <span class="ff-why-mark" aria-label="${right ? 'Right' : 'Wrong'}">${icon(right ? 'check' : 'close', 13)}</span>
+        <span class="ff-why-spot"><b>${safe(t.cards)}</b> ${safe(t.seat)}${t.versus ? ` <small>vs ${safe(t.versus)}</small>` : ''}</span>
+        <span class="ff-why-play"><b>${safe(t.play)}</b> ${t.rate}%</span>
+        <span class="ff-why-ev">${t.gap === null ? `${safe(t.ev)} BB` : t.close ? `≈ ${safe(t.over)}` : `${safe(t.gap)} BB over ${safe(t.over)}`}</span>
+      </li>`;
+    }).join('')}</ul>
+    <p class="ff-why-text">${safe(why.why)}</p>
+  </div>`;
+}
+
+/** After a round: a pop-up with a big Next and an optional Why. Tap outside to look at the tables. */
+function roundPop(view) {
+  const { deal, picks } = view;
+  const right = deal.tables.map((t, i) => picks[i] === t.family);
+  const all = right.every(Boolean);
+  if (view.peek) return '';
+  return `<div class="ff-pop${view.fresh ? ' is-fresh' : ''}">
+    <button type="button" class="ff-pop-scrim" data-command="fifty-peek" aria-label="See the tables"></button>
+    <div class="ff-pop-card${view.why ? ' is-open' : ''}${all ? ' is-right' : ' is-miss'}" role="dialog" aria-label="Round result">
+      <button type="button" class="ff-pop-result" data-command="fifty-peek" aria-label="${right.filter(Boolean).length} of 2 right. See the tables">${right.map((r) => `<span class="${r ? 'is-right' : 'is-miss'}">${icon(r ? 'check' : 'close', 26)}</span>`).join('')}</button>
+      <button type="button" class="ff-next-big" data-command="fifty-next">${icon('shuffle', 20)} Next hand</button>
+      <button type="button" class="ff-why" data-command="fifty-why" aria-expanded="${Boolean(view.why)}" aria-controls="ff-why-body">${icon('info', 16)} Why?</button>
+      ${view.why && view.explain ? explanation(deal, picks, view.explain) : ''}
+    </div>
+  </div>`;
+}
+
+/** With the pop-up set aside: its result and Next sit between the tables. */
+function peekBar(view) {
+  const right = view.deal.tables.map((t, i) => view.picks[i] === t.family);
+  return `<div class="ff-peek">
+    <button type="button" class="ff-pop-back" data-command="fifty-peek" aria-label="Show results">${right.map((r) => `<span class="${r ? 'is-right' : 'is-miss'}">${icon(r ? 'check' : 'close', 14)}</span>`).join('')}</button>
+    <button type="button" class="ff-next-big" data-command="fifty-next">${icon('shuffle', 18)} Next hand</button>
+  </div>`;
+}
+
+/** The whole tab. `view`: { deal, picks, score: { right, played, streak, best }, stackDepth, loading, why, explain, peek }. */
 export function renderFifty(view) {
   const { deal, score = {}, stackDepth = 100 } = view;
   const answered = isAnswered(view.picks);
@@ -96,10 +139,9 @@ export function renderFifty(view) {
     ${head}
     <div class="ff-split">
       ${table(deal.tables[0], 0, deal, view)}
-      <div class="ff-vs"${answered ? '' : ' aria-hidden="true"'}>${answered
-        ? `<button type="button" class="ff-next" data-command="fifty-next" aria-label="Next pair">${icon('shuffle', 18)}</button>`
-        : '<span>vs</span>'}</div>
+      <div class="ff-vs"${answered && view.peek ? '' : ' aria-hidden="true"'}>${answered && view.peek ? peekBar(view) : '<span>vs</span>'}</div>
       ${table(deal.tables[1], 1, deal, view)}
     </div>
+    ${answered ? roundPop(view) : ''}
   </div>`;
 }
