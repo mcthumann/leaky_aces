@@ -183,25 +183,33 @@ function voicePicker(voice) {
     <p class="coach-voice-note">${safe(note)}</p>`;
 }
 
-function gamePanel(profile, { topicsOpen = false, streak = null, voice = null } = {}) {
+function gamePanel(profile, { topicsOpen = false, streak = null, voice = null, scope = null, focus = null } = {}) {
+  const scoped = Boolean(scope?.length);
   const s = profile.sample;
   const counts = [
     s.imported ? `${s.imported} imported ${s.imported === 1 ? 'hand' : 'hands'}` : '',
     s.simulated ? `${s.simulated} trainer ${s.simulated === 1 ? 'hand' : 'hands'}` : '',
     s.drills ? `${s.drills} graded ${s.drills === 1 ? 'decision' : 'decisions'}` : '',
   ].filter(Boolean);
-  const leaks = profile.leaks.slice(0, 3);
+  // Working on the player's leaks: those leaks in plain words, each with its spots, and nothing else.
+  const leaks = scoped ? [] : profile.leaks.slice(0, 3);
+  const title = (id) => GRAPH_NODES.find((n) => n.id === id)?.title ?? id;
+  const focusList = scoped && focus?.length ? `<h3>Your leaks</h3><ul class="coach-list coach-focus">${focus.map((f) => `<li>
+    <b>${safe(f.headline)}</b>
+    <span class="coach-focus-spots">${f.nodeIds.map((id) => `<button type="button" class="coach-topic" data-coach-topic="${safe(id)}">${safe(title(id))}</button>`).join('')}</span>
+  </li>`).join('')}</ul>` : '';
   return `<aside class="coach-game" id="coach-game" aria-label="Your game">
     <div class="coach-game-head"><h2>Your game</h2><button type="button" class="coach-icon-button" data-coach-command="game" aria-label="Close your game" title="Close">${icon('close', 16)}</button></div>
     ${streakLine(streak)}
     <p class="coach-sample">${counts.length ? safe(counts.join(' · ')) : 'Nothing played yet. Play a few hands or import your history in Profile, and I will start from your own spots.'}</p>
+    ${focusList}
     ${leaks.length ? `<h3>Working on</h3><ul class="coach-list coach-leaks">${leaks.map((l) => `<li><button type="button" class="coach-row" data-coach-topic="${safe(l.nodeId)}"><b>${safe(l.title)}</b><span>${safe(l.reasons[0].text)}</span></button></li>`).join('')}</ul>` : ''}
     ${profile.strengths.length ? `<h3>Doing well</h3><ul class="coach-list">${profile.strengths.slice(0, 3).map((st) => `<li class="coach-strength"><b>${safe(st.title)}</b>${st.text ? `<span>${safe(st.text)}</span>` : ''}</li>`).join('')}</ul>` : ''}
-    ${profile.taught.length ? `<h3>Lesson plan</h3><ul class="coach-list coach-plan">${profile.taught.slice(0, 5).map((t) => `<li><button type="button" class="coach-row" data-coach-topic="${safe(t.nodeId)}"><b>${safe(t.title)}</b><span>${safe(date(t.ts))} · ${safe(t.after.n ? `in the strategy since: ${rateText(t.after)}${t.before.n ? ` (before: ${rateText(t.before)})` : ''}` : 'not played since')}</span></button></li>`).join('')}</ul>` : ''}
-    ${!leaks.length && !profile.taught.length ? `<h3>Start here</h3><ul class="coach-list coach-plan">${GRAPH_NODES.filter((n) => n.street === 'preflop').slice(0, 3).map((n) => `<li><button type="button" class="coach-row" data-coach-topic="${safe(n.id)}"><b>${safe(n.title)}</b><span>A good first lesson</span></button></li>`).join('')}</ul>` : ''}
-    ${topics(profile, topicsOpen)}
+    ${!scoped && profile.taught.length ? `<h3>Lesson plan</h3><ul class="coach-list coach-plan">${profile.taught.slice(0, 5).map((t) => `<li><button type="button" class="coach-row" data-coach-topic="${safe(t.nodeId)}"><b>${safe(t.title)}</b><span>${safe(date(t.ts))} · ${safe(t.after.n ? `in the strategy since: ${rateText(t.after)}${t.before.n ? ` (before: ${rateText(t.before)})` : ''}` : 'not played since')}</span></button></li>`).join('')}</ul>` : ''}
+    ${!scoped && !leaks.length && !profile.taught.length ? `<h3>Start here</h3><ul class="coach-list coach-plan">${GRAPH_NODES.filter((n) => n.street === 'preflop').slice(0, 3).map((n) => `<li><button type="button" class="coach-row" data-coach-topic="${safe(n.id)}"><b>${safe(n.title)}</b><span>A good first lesson</span></button></li>`).join('')}</ul>` : ''}
+    ${scoped ? '' : topics(profile, topicsOpen)}
     ${voicePicker(voice)}
-    <button type="button" class="coach-link" data-coach-command="full-map">${icon('graph', 15)} Open the full decision map</button>
+    ${scoped ? '' : `<button type="button" class="coach-link" data-coach-command="full-map">${icon('graph', 15)} Open the full decision map</button>`}
     <p class="coach-privacy">Your hands stay on this device. The Coach's numbers come from RangeLab's solver and strategy engine.</p>
   </aside>`;
 }
@@ -284,7 +292,7 @@ function coachBubble(lesson) {
  * The Coach tab.
  * @param {{ profile: object, lesson: object|null, topicsOpen?: boolean, gameOpen?: boolean, minimized?: boolean }} view
  */
-export function renderCoach({ profile, lesson, topicsOpen = false, streak = null, canUndo = false, gameOpen = false, minimized = false, thinking = false, mood = '', voice = null, page = 0, transcript = false }) {
+export function renderCoach({ profile, lesson, topicsOpen = false, streak = null, canUndo = false, gameOpen = false, minimized = false, thinking = false, mood = '', voice = null, page = 0, transcript = false, scope = null, focus = null }) {
   const msgs = lesson?.messages ?? [];
   const { you, pages } = coachPages(msgs);
   const at = Math.max(0, Math.min(page, pages.length - 1));
@@ -293,12 +301,13 @@ export function renderCoach({ profile, lesson, topicsOpen = false, streak = null
   const shown = pages[at] ?? [];
   const upto = transcript || !shown.length ? Infinity : shown.at(-1).i;
   const keys = choices.length <= 9;
-  const leaks = profile.leaks.length;
+  // Over My game the leaks are already on screen, so the badge stays off.
+  const leaks = scope?.length ? 0 : profile.leaks.length;
   const done = lesson?.step === 'done';
   return `<div class="coach-scene${gameOpen ? ' is-game-open' : ''}${minimized ? ' is-minimized' : ''}">
     <div class="coach-stage" aria-hidden="true">${tableScene(lesson, upto)}</div>
-    <h1 class="coach-scene-title">Coach</h1>
-    ${gamePanel(profile, { topicsOpen, streak, voice })}
+    <h1 class="coach-scene-title">${scope?.length ? 'Coach · your leaks' : 'Coach'}</h1>
+    ${gamePanel(profile, { topicsOpen, streak, voice, scope, focus })}
     ${minimized ? coachBubble(lesson) : `<section class="coach-pop" aria-label="Coach lesson">
       <header class="coach-pop-head">
         ${coachAvatar(52, { mood: thinking ? 'thinking' : mood || (done ? 'happy' : '') })}

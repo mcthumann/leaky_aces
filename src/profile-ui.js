@@ -48,7 +48,7 @@ function renderUploadNotice(notice) {
   </div>`;
 }
 
-function renderImportArea(uiState) {
+export function renderImportArea(uiState) {
   const { uploadedFiles = [], uploadedCount = 0, heroFilter = '', uploadNotice = null, activeSiteGuide = 'pokerstars', siteGuideOpen = false, importOpen = false, sampleLoaded = false, importing = false, account } = uiState;
   const hasUploaded = uploadedCount > 0;
   const uploadBlocked = importing;

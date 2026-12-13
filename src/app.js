@@ -68,7 +68,9 @@ import { QUESTION_TYPES, allAnswered, answerQuestion, buildPreActQuestions, head
 import { VERDICT_WORD, verdictCard } from './verdict.js';
 import { play as sfx, setSound, soundOn } from './sound.js';
 import { analyzeProfile, classifyDrillDomain, decodeHandHistory, HAND_HISTORY_IMPORT_VERSION, handToProfileRecord, parseHandHistory, PROFILE_MIN_SAMPLES } from './hand-history.js';
-import { renderProfile } from './profile-ui.js';
+import { renderImportArea } from './profile-ui.js';
+import { gtoTrend, highLevelLeaks, leakLessonNodes, playSources } from './leak-report.js';
+import { gtoChartHover, renderLeaksHome } from './leaks-ui.js';
 import { shareChallenge } from './share.js';
 import { isSampleHand, nextProfileDrill, profileDrillSpot } from './profile-practice.js';
 import { buildProfileSummary, generateProfileSummary, onDeviceAiAvailability } from './profile-summary.js';
@@ -258,7 +260,8 @@ const S = {
   basicsCourse: null,
   drillHistory: readStoredJson(STORAGE_DRILLS_KEY, []),
   // Coach tab: the open lesson and the lesson log (coach-lessons.js).
-  tutor: { lesson: null, log: readStoredJson(STORAGE_COACH_KEY, []), topicsOpen: false, history: [], gameOpen: false, minimized: false },
+  leaksView: { source: 'app', range: 100 },
+  tutor: { scope: null, lesson: null, log: readStoredJson(STORAGE_COACH_KEY, []), topicsOpen: false, history: [], gameOpen: false, minimized: false },
   // 50/50 tab: the pair on screen, the player's picks once they answer, and the score.
   fifty: { deal: null, picks: null, loading: false, seen: [], score: readStoredJson(STORAGE_FIFTY_KEY, { right: 0, played: 0, streak: 0, best: 0 }) },
   activeSiteGuide: 'pokerstars',
@@ -2824,10 +2827,17 @@ function analysisModal(revealed) {
 // ---------- Coach tab (coach-profile.js, coach-lessons.js, coach-ui.js) ----------
 // A Socratic conversation built from the player's own records. The lesson engine computes every
 // number with the same solver router the trainer grades with.
+// My game and the Coach both read the profile on every render; it only changes with new records.
+let coachProfileMemo = { key: '', value: null };
 function coachProfile() {
-  return buildCoachProfile({
+  const sig = (list) => `${list.length}:${list.at(-1)?.ts ?? ''}`;
+  const key = [S.profileHands, S.trainingHands, S.drillHistory, S.mistakeBank, S.tutor.log].map(sig).join('|');
+  if (coachProfileMemo.key === key && coachProfileMemo.value) return coachProfileMemo.value;
+  const value = buildCoachProfile({
     imported: S.profileHands, simulated: S.trainingHands, drills: S.drillHistory, mistakes: S.mistakeBank, log: S.tutor.log,
   });
+  coachProfileMemo = { key, value };
+  return value;
 }
 // The Coach solves the same hands several times while it picks a hand and its contrasts; a small
 // cache keeps a reply quick. Keyed by the whole spot, so any change to it is a new solve.
@@ -2853,7 +2863,10 @@ function coachContext(profile, extra = {}) {
 }
 function openLesson(nodeId = null, { exclude = [], said = '' } = {}) {
   const profile = coachProfile();
-  const pick = nodeId ? { nodeId, reason: '' } : pickNextLesson(profile, { exclude });
+  const scope = S.tutor.scope ?? [];
+  // While the Coach works on the player's leaks, a topic outside them goes to the next leak instead.
+  if (nodeId && scope.length && !scope.includes(nodeId)) nodeId = null;
+  const pick = nodeId ? { nodeId, reason: '' } : scopedPick(profile, exclude) ?? pickNextLesson(profile, { exclude });
   const node = profile.nodes.find((n) => n.id === pick.nodeId);
   // "Did it stick?" only means something after a break; straight after the lesson it is just another hand.
   const recent = node?.lastTaught && Date.now() - node.lastTaught < 6 * 60 * 60 * 1000;
@@ -2873,7 +2886,83 @@ function refreshCoachLesson() {
   S.tutor.lesson = startLesson(lesson.nodeId, coachContext(coachProfile(), { reason }));
   render({ animate: false });
 }
+// ---------- My game: hands played, high-level leaks, closeness to GTO ----------
+function leakSources() {
+  return { imported: S.profileHands, simulated: S.trainingHands, drills: S.drillHistory };
+}
+function myLeaks(profile = coachProfile()) {
+  const { uploaded, app } = playSources(leakSources());
+  const cash = uploaded.filter((hand) => !hand.tournament);
+  // The same hands the Coach profile takes its stats from.
+  const statsHands = cash.length ? cash : uploaded.length ? uploaded : app.filter((hand) => hand.fullHand);
+  const stats = statsHands.length ? analyzeProfile(statsHands) : null;
+  return highLevelLeaks(profile, leakSources(), stats?.leaks ?? []).slice(0, 3);
+}
+function leaksHome() {
+  const { uploaded, app, drills } = playSources(leakSources());
+  const sites = [...new Set(uploaded.map((hand) => hand.site).filter(Boolean))];
+  const view = S.leaksView;
+  const accountButton = S.account.provider === 'supabase' && S.account.status !== 'unavailable' && S.account.status !== 'loading'
+    ? `<button type="button" class="button button-muted leaks-account" data-command="account-open"${S.account.user ? '' : ' data-auth-mode="signin"'}>${icon('user', 16)} <span>${safe(S.account.user?.name || 'Sign in')}</span></button>`
+    : '';
+  return renderLeaksHome({
+    counts: { app: app.length, uploaded: uploaded.length, decisions: drills.length, sites: sites.slice(0, 3).join(', ') },
+    leaks: myLeaks(),
+    trend: gtoTrend(leakSources(), { source: view.source, last: view.range || Infinity }),
+    source: view.source,
+    range: view.range,
+    account: accountButton,
+    importOpen: S.importOpen,
+    importArea: S.importOpen ? renderImportArea({
+      ...setupView(),
+      uploadedFiles: S.profileFiles,
+      uploadedCount: S.profileHands.length,
+      heroFilter: S.heroFilter,
+      uploadNotice: S.uploadNotice,
+      activeSiteGuide: S.activeSiteGuide,
+      siteGuideOpen: S.siteGuideOpen,
+      importOpen: true,
+      sampleLoaded: !S.profileHands.length && S.sampleHands.length > 0,
+      importing: S.importing,
+      pasteText: S.pasteText,
+    }) : '',
+  });
+}
+// "Work on my leaks": the Coach pops up over My game and teaches only the spots behind those leaks.
+function openLeakCoach() {
+  const scope = leakLessonNodes(myLeaks());
+  if (!scope.length) return;
+  S.tutor.scope = scope;
+  if (!S.tutor.lesson || !scope.includes(S.tutor.lesson.nodeId)) openLesson();
+  S.tutor.minimized = false;
+  S.tutor.gameOpen = false;
+  S.mode = 'coach';
+  syncUrl();
+  renderCoach_();
+}
+function closeLeakCoach() {
+  S.mode = 'profile';
+  syncUrl();
+  render({ animate: false });
+  document.querySelector('[data-leaks-command="coach"]')?.focus({ preventScroll: true });
+}
+/**
+ * The next lesson inside the leak scope. The scope runs biggest leak first; a new session starts at
+ * the first spot not studied in the last few hours, and "Different lesson" moves along the list.
+ */
+function scopedPick(profile, exclude = []) {
+  const scope = S.tutor.scope ?? [];
+  if (!scope.length) return null;
+  const last = exclude.length ? scope.indexOf(exclude.at(-1)) : -1;
+  const recent = (id) => Date.now() - (profile.nodes.find((n) => n.id === id)?.lastTaught ?? 0) < 6 * 60 * 60 * 1000;
+  const nodeId = last >= 0 ? scope[(last + 1) % scope.length]
+    : scope.find((id) => !exclude.includes(id) && !recent(id)) ?? scope.find((id) => !exclude.includes(id)) ?? scope[0];
+  const leak = myLeaks(profile).find((l) => l.nodeIds.includes(nodeId));
+  return { nodeId, kind: 'leak', reason: leak ? leak.headline : 'One of your biggest leaks' };
+}
 function coachWorkspace() {
+  // Opened straight from a link: the Coach still keeps to the player's leaks when there are any.
+  if (S.tutor.scope == null) S.tutor.scope = leakLessonNodes(myLeaks());
   if (!S.tutor.lesson) openLesson();
   if (!S.tutor.voice) checkCoachVoice();
   const lesson = S.tutor.lesson;
@@ -2885,7 +2974,7 @@ function coachWorkspace() {
     gameOpen: S.tutor.gameOpen || S.tutor.topicsOpen, minimized: S.tutor.minimized,
     canUndo: S.tutor.history.length > 0 && lesson?.step !== 'done',
     thinking: Boolean(S.tutor.thinking), mood: S.tutor.mood ?? '', voice: S.tutor.voice,
-    page: coachPage(), transcript: Boolean(S.tutor.transcript),
+    page: coachPage(), transcript: Boolean(S.tutor.transcript), scope: S.tutor.scope ?? null, focus: S.tutor.scope?.length ? myLeaks() : null,
   });
 }
 // Which page of the Coach's latest reply is on screen. A new reply (more messages) starts at its first page.
@@ -3133,7 +3222,11 @@ function workspace() {
       </div>
       ${analysisModal(revealed)}`;
   }
-  if (S.mode === 'coach') return coachWorkspace();
+  // The Coach opens as a pop-up over My game, on the player's high-level leaks only.
+  if (S.mode === 'coach') return `${leaksHome()}<div class="leak-coach-overlay" role="dialog" aria-modal="true" aria-label="Coach: work on my leaks">
+    <button type="button" class="leak-coach-close" data-leaks-command="close-coach" aria-label="Close the Coach">${icon('close', 18)}</button>
+    ${coachWorkspace()}
+  </div>`;
   if (S.mode === 'fifty') return fiftyWorkspace();
   if (S.mode === 'graph') {
     const personal = buildPersonalGraph(S.drillHistory, [...S.profileHands, ...S.trainingHands]);
@@ -3174,45 +3267,7 @@ function workspace() {
       notice: S.uploadNotice,
       pasteText: S.pasteText,
     });
-    const sampleLoaded = !S.profileHands.length && S.sampleHands.length > 0;
-    const completedHands = S.trainingHands.filter((hand) => hand.fullHand);
-    const reviewHands = sampleLoaded ? S.sampleHands : S.profileHands.length ? S.profileHands : S.trainingHands;
-    const statsHands = S.profileHands.length || sampleLoaded ? reviewHands : completedHands;
-    const summary = profileSummaryEvidence();
-    const summaryKey = JSON.stringify(summary);
-    return renderProfile(analyzeProfile(statsHands, S.drillHistory), {
-      ...setupView(),
-      activeSiteGuide: S.activeSiteGuide,
-      uploadedFiles: S.profileFiles,
-      uploadedCount: S.profileHands.length,
-      completedHands: completedHands.length,
-      reviewHands,
-      profileReviewPage: S.profileReviewPage,
-      pasteText: S.pasteText,
-      savedLeakCount: leakGroups().length,
-      olderImports: S.profileHands.some(hand =>
-        (hand.importVersion ?? 0) < HAND_HISTORY_IMPORT_VERSION
-        && ['ACR / WPN', 'Ignition / Bovada', '888poker', 'PartyPoker', 'PokerNow'].includes(hand.site)),
-      heroFilter: S.heroFilter,
-      uploadNotice: S.uploadNotice,
-      importing: S.importing,
-      sampleLoaded,
-      recommendation: nextProfileDrill(S.profileHands, S.drillHistory),
-      practiceLoading: S.profilePracticeLoading,
-      practiceNotice: S.profilePracticeNotice,
-      siteGuideOpen: S.siteGuideOpen,
-      profileTab: S.profileTab,
-      showAllLeaks: S.showAllLeaks,
-      importOpen: S.importOpen,
-      summary,
-      summaryAi: {
-        provider: profileAiSource(),
-        saved: S.profileAiSaved?.key === summaryKey ? S.profileAiSaved : null,
-        task: S.profileAiTask?.key === summaryKey ? S.profileAiTask : null,
-        notice: S.profileAiNotice?.key === summaryKey ? S.profileAiNotice.text : '',
-        confirmDownload: S.profileAiConfirm === summaryKey,
-      },
-    });
+    return leaksHome();
   }
   const revealed = revealedStrategy();
   const mistakesBtn = S.mistakeBank.length
@@ -3299,7 +3354,8 @@ let lastRenderedHtml = '';
  */
 function fitCoachScene() {
   const scene = document.querySelector('.coach-scene');
-  if (!scene) return;
+  // Over My game the Coach is a pop-up, and its stylesheet sizes it to the screen.
+  if (!scene || scene.closest('.leak-coach-overlay')) return;
   const nav = document.querySelector('.sidebar nav')?.getBoundingClientRect();
   const navTop = nav && nav.height && nav.top > innerHeight / 2 && nav.height < innerHeight / 3 ? nav.top : innerHeight;
   const top = scene.getBoundingClientRect().top + window.scrollY;
@@ -3629,6 +3685,19 @@ function onClick(event) {
     const { replayHand, replaySite } = el('[data-replay-hand]').dataset;
     return replayHandInTrainer(replayHand, replaySite);
   }
+  if (el('[data-leaks-command]')) {
+    const command = el('[data-leaks-command]').dataset.leaksCommand;
+    if (command === 'coach') return openLeakCoach();
+    if (command === 'close-coach') return closeLeakCoach();
+    if (command === 'import') {
+      S.importOpen = !S.importOpen;
+      if (S.mode === 'coach') S.mode = 'profile';
+      render({ animate: false });
+      return S.importOpen && document.querySelector('.leaks-import')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }
+  }
+  if (el('[data-leaks-source]')) { S.leaksView = { ...S.leaksView, source: el('[data-leaks-source]').dataset.leaksSource }; return render({ animate: false }); }
+  if (el('[data-leaks-range]')) { S.leaksView = { ...S.leaksView, range: Number(el('[data-leaks-range]').dataset.leaksRange) || 0 }; return render({ animate: false }); }
   if (el('[data-coach-choice]')) {
     // A pointer tap was already answered on lift; keyboard presses (detail 0) still answer here.
     if (event.detail !== 0 && performance.now() - (S.tutor.chipTapAt ?? -1e9) < 1200) return;
@@ -4246,6 +4315,8 @@ function replayHandInTrainer(handId, site) {
 }
 
 function onKey(event) {
+  // Escape closes the Coach's pop-up over My game (unless a dialog of its own is open).
+  if (S.mode === 'coach' && event.key === 'Escape' && !document.querySelector('dialog[open]')) { event.preventDefault(); return closeLeakCoach(); }
   // 50/50 tab: W or ? opens the explanation, Escape shows the tables behind the pop-up.
   if (S.mode === 'fifty' && S.fifty.picks?.every(Boolean) && !event.metaKey && !event.ctrlKey && !event.altKey
     && ['w', 'W', '?', 'Escape'].includes(event.key) && !event.target.closest?.('input, textarea, select')) {
@@ -4339,6 +4410,9 @@ function init() {
   if (!container) return;
   container.innerHTML = '<div id="app-root"></div>';
   container.addEventListener('click', onClick);
+  // The closeness-to-GTO chart's crosshair (leaks-ui.js).
+  container.addEventListener('pointermove', gtoChartHover);
+  container.addEventListener('pointerleave', (event) => { if (event.target?.matches?.('[data-gto-plot]')) gtoChartHover(event); }, true);
   installGlossary(document);
   // The session panel stays open across re-renders (toggle does not bubble, so listen while capturing).
   document.addEventListener('toggle', (event) => { if (event.target?.matches?.('.session-panel')) S.sessionOpen = event.target.open; }, true);

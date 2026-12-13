@@ -20,6 +20,7 @@ const files = [
   'daily.css',
   'coach.css',
   'fifty.css',
+  'leaks.css',
   'src',
   'data',
   'LICENSE',

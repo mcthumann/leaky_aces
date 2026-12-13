@@ -102,7 +102,8 @@ export const roomData = {
   postflop: { nav:'Postflop', name:'Postflop Room', title:'Postflop', icon:'chart' },
   hand: { nav:'Full hand', name:'Full-Hand Room', title:'Full Hand', icon:'hand' },
   daily: { nav:'Leaderboard', short:'Ranks', name:'Leaderboard', title:'Leaderboard', icon:'trophy' },
-  profile: { nav:'Player profile', short:'Profile', name:'Player Profile', title:'Player Profile', icon:'user' },
+  // My game: hands played, high-level leaks and the Coach on them. It replaced the Coach and Profile tabs.
+  profile: { nav:'My game', short:'My game', name:'My game', title:'My game', icon:'coach' },
   coach: { nav:'Coach', short:'Coach', name:'Coach', title:'Coach', icon:'coach' },
   fifty: { nav:'50/50', short:'50/50', name:'50/50', title:'50/50', icon:'split' },
   // Reached from the Coach ("Open the full map"); the Coach replaced its tab.
@@ -127,17 +128,16 @@ function accountLinkButton(account) {
 }
 
 export function sidebar(mode, players = 9, account = null) {
-  // On phones the account button has no room in the table rooms' header, so the Profile tab carries
-  // the signed-in player's name instead of the word "Profile".
-  const signedInName = account?.status !== 'loading' ? account?.user?.name : '';
-  const shortLabel = key => (key === 'profile' && signedInName ? safe(signedInName) : roomData[key].short);
-  const roomLink = key => `<button class="nav-link ${mode === key ? 'selected' : ''}" data-mode="${key}" aria-label="${roomData[key].nav}" ${mode === key ? 'aria-current="page"' : ''}>${icon(roomData[key].icon, 17)}<span>${roomData[key].nav}</span>${shortLabel(key) ? `<span class="nav-short${shortLabel(key) !== roomData[key].short ? ' nav-short-name' : ''}" aria-hidden="true">${shortLabel(key)}</span>` : ''}</button>`;
+  const shortLabel = key => roomData[key].short;
+  // The Coach is a pop-up over My game, so My game stays lit while it is open.
+  const on = key => mode === key || (key === 'profile' && mode === 'coach');
+  const roomLink = key => `<button class="nav-link ${on(key) ? 'selected' : ''}" data-mode="${key}" aria-label="${roomData[key].nav}" ${on(key) ? 'aria-current="page"' : ''}>${icon(roomData[key].icon, 17)}<span>${roomData[key].nav}</span>${shortLabel(key) ? `<span class="nav-short${shortLabel(key) !== roomData[key].short ? ' nav-short-name' : ''}" aria-hidden="true">${shortLabel(key)}</span>` : ''}</button>`;
   return `<aside class="sidebar">
     <div class="sidebar-top">
       <button class="brand" data-mode="preflop" aria-label="RangeLab home"><span class="brand-mark">♠</span><span><strong>RangeLab</strong></span></button>
       <nav aria-label="Training navigation">
         ${roomLink('preflop')}${roomLink('hand')}
-        ${roomLink('daily')}${roomLink('fifty')}${roomLink('coach')}${roomLink('profile')}
+        ${roomLink('daily')}${roomLink('fifty')}${roomLink('profile')}
       </nav>
     </div>
     <div class="sidebar-bottom">
