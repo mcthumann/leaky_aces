@@ -440,9 +440,9 @@
   .coach-pop > .coach-progress { padding-bottom: 6px; }
 }
 @media (max-width: 760px) {
-  /* The swap waits a moment, so a tap that takes focus off the text box still lands where it aimed. */
-  .coach-pop { transition: top .2s ease .25s, border-radius .2s ease .25s; }
-  .coach-stage { transition: visibility 0s .25s; }
-  .coach-scene:has(.coach-input input:focus) .coach-pop { top: 0; border-radius: 0; transition-delay: 0s; }
-  .coach-scene:has(.coach-input input:focus) .coach-stage { visibility: hidden; transition-delay: 0s; }
+  /* While the keyboard is up the sheet stays anchored to the bottom, right above the keyboard
+     (app.js pins the Coach to the visible part of the screen), and the table steps aside. Nothing
+     slides, so the text box never moves out from under the player's thumb. */
+  .coach-scene:has(.coach-input input:focus) .coach-pop { top: auto; bottom: 0; min-height: 0; max-height: 100%; }
+  .coach-scene:has(.coach-input input:focus) .coach-stage { visibility: hidden; }
 }

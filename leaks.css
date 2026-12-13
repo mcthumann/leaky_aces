@@ -96,6 +96,8 @@
 .leaks-import > * { margin: 0; }
 
 /* The Coach pops up over My game. */
+/* The page behind holds still, so focusing the Coach's text box can't scroll it away. */
+html:has(.leak-coach-overlay), html:has(.leak-coach-overlay) body { overflow: hidden; overscroll-behavior: none; }
 .leak-coach-overlay {
   position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 24px;
   background: rgba(6, 5, 9, .72); backdrop-filter: blur(3px); animation: leak-coach-in .18s ease-out;
@@ -126,6 +128,9 @@
   .gto-plot { height: 180px; }
   .leak-coach-overlay { padding: 0; }
   .leak-coach-overlay .coach-scene { width: 100%; height: 100dvh; border-radius: 0; }
+  /* With the keyboard up, app.js sizes the overlay to the visible part of the screen. */
+  .leak-coach-overlay.is-keyboard { bottom: auto; height: var(--coach-vh, 100dvh); transform: translateY(var(--coach-vtop, 0px)); }
+  .leak-coach-overlay.is-keyboard .coach-scene { height: 100%; }
   .leak-coach-close { top: calc(8px + env(safe-area-inset-top)); right: 10px; }
   /* Full screen, the sheet hugs its page at the bottom and the table gets the room above it. */
   .leak-coach-overlay .coach-stage { height: 58%; place-items: center; padding-top: 44px; }

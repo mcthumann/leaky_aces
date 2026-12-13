@@ -3412,6 +3412,22 @@ function fitCoachScene() {
   scene.style.height = `${Math.max(400, Math.floor(navTop - top - gap))}px`;
 }
 
+// Phones: when the keyboard opens, the browser shrinks or scrolls the visible part of the page
+// under a fixed overlay. Pin the Coach to exactly what is visible, so typing never throws it off
+// screen, and hold the page still behind it.
+function pinCoach() {
+  const overlay = document.querySelector('.leak-coach-overlay');
+  const vv = window.visualViewport;
+  if (!overlay || !vv) return;
+  const typing = document.activeElement?.matches?.('[data-coach-form] input') && matchMedia('(max-width: 760px)').matches;
+  const keyboard = typing && vv.height < window.innerHeight - 80;
+  overlay.classList.toggle('is-keyboard', Boolean(keyboard));
+  if (keyboard) {
+    overlay.style.setProperty('--coach-vh', `${Math.round(vv.height)}px`);
+    overlay.style.setProperty('--coach-vtop', `${Math.round(vv.offsetTop)}px`);
+  }
+}
+
 function render({ animate = true } = {}) {
   const el = root();
   if (!el) return;
@@ -3440,13 +3456,15 @@ function render({ animate = true } = {}) {
   const coachField = el.querySelector('[data-coach-form] input');
   const coachDraft = coachField ? { value: coachField.value, focused: coachField === active, start: coachField.selectionStart, end: coachField.selectionEnd } : null;
   el.innerHTML = html;
-  window.scrollTo(0, y);
+  // Under the Coach overlay the page stays still: scrolling it would move the keyboard's view.
+  if (S.mode !== 'coach') window.scrollTo(0, y);
   if (S.mode === 'coach') {
     fitCoachScene();
     // A re-render never loses what the player was typing.
     const field = el.querySelector('[data-coach-form] input');
     if (field && coachDraft?.value) field.value = coachDraft.value;
     if (field && coachDraft?.focused) { field.focus({ preventScroll: true }); try { field.setSelectionRange(coachDraft.start, coachDraft.end); } catch { /* ignore */ } }
+    pinCoach();
   }
   if (S.settingsOpen) el.querySelector('#settings-dialog')?.showModal();
   if (S.account.dialogOpen) {
@@ -4580,6 +4598,10 @@ function init() {
   document.addEventListener('keydown', onKey);
   let graphResizeTimer = null;
   window.addEventListener('resize', () => { if (S.mode === 'coach') fitCoachScene(); });
+  window.visualViewport?.addEventListener('resize', pinCoach);
+  window.visualViewport?.addEventListener('scroll', pinCoach);
+  document.addEventListener('focusin', () => { if (S.mode === 'coach') requestAnimationFrame(pinCoach); });
+  document.addEventListener('focusout', () => { if (S.mode === 'coach') setTimeout(pinCoach, 50); });
   window.addEventListener('resize', () => {
     if (S.mode !== 'graph' || S.graphView !== 'my') return;
     clearTimeout(graphResizeTimer);
