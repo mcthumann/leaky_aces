@@ -113,3 +113,12 @@ test('the Leaderboard tab shows a podium, your row, and the points to pass the n
   const daily = leaderboardPageHtml({ tab: 'daily', boards: {}, tiles: {}, daily: { number: 10, done: false, started: true } });
   assert.match(daily, /data-command="daily-play"[^>]*>[\s\S]*Finish Daily #10/);
 });
+
+test('boards list the top 10, then your row with your real place', async () => {
+  const { boardListHtml } = await import('../src/leaderboards-ui.js');
+  const rows = Array.from({ length: 25 }, (_, i) => ({ id: `p${i + 1}`, name: `P${i + 1}`, score: 100 - i, rank: i + 1 }));
+  const html = boardListHtml({ status: 'ready', rows, mine: { id: 'me', name: 'Cole', score: 70, rank: 25, me: true }, total: 30 });
+  assert.match(html, />10<\/span>/);
+  assert.doesNotMatch(html, />11<\/span>/);
+  assert.match(html, /is-me is-detached[\s\S]*>25<\/span>/);
+});

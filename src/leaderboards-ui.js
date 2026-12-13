@@ -17,6 +17,7 @@ export function flameSvg(size = 13) {
   return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2c1 3.5-1.5 5.2-1.5 8 0 1.4 1 2.5 2.3 2.5 1.5 0 2.4-1.2 2.2-3 2.2 1.6 3.5 4.1 3.5 6.6A6.5 6.5 0 0 1 12 22.6 6.5 6.5 0 0 1 5.5 16c0-5.2 5.2-7.4 6.5-14Z"/></svg>`;
 }
 
+const TOP = 10;
 const initial = (name) => safe((String(name || '?').trim()[0] || '?').toUpperCase());
 const ghostRows = (n) => '<li class="lb-row is-ghost"><span></span><span></span><span></span></li>'.repeat(n);
 
@@ -54,7 +55,8 @@ export function boardListHtml(board, { canSignIn = false, climb = 0, empty = '' 
       ? `<div class="lb-empty"><button type="button" class="btn btn-primary" data-command="account-open" data-auth-mode="signup">${icon('user', 15)} Join the leaderboard</button></div>`
       : `<div class="lb-empty" role="status">${icon('trophy', 26)}<span>Offline</span></div>`;
   }
-  const rows = board.rows ?? [];
+  // The top 10, then your own row with your real place when you are further down.
+  const rows = (board.rows ?? []).filter((r) => r.rank <= TOP);
   const me = board.mine ?? null;
   if (!rows.length && !me) return `<div class="lb-board">${podiumHtml([], 0)}${empty}</div>`;
   const all = me && !rows.some((r) => r.me) ? [...rows, me] : rows;
