@@ -120,6 +120,26 @@ function gtoChart(trend, { source, range, counts, grading = false }) {
   </section>`;
 }
 
+const STREET_NAME = { preflop: 'Preflop', flop: 'Flop', turn: 'Turn', river: 'River' };
+
+/** Hands bookmarked from the hand analysis: each can be played again or removed. Hidden when empty. */
+function bookmarkList(bookmarks = []) {
+  if (!bookmarks.length) return '';
+  const row = (b) => {
+    const played = b.played && b.best && b.played !== b.best ? `You: ${b.played} · Best: ${b.best}` : b.played ? `You: ${b.played}` : '';
+    return `<li class="bookmark-row">
+      <span class="bookmark-cards">${safe(b.hand)}</span>
+      <span class="bookmark-text"><b>${safe(b.title)} · ${safe(STREET_NAME[b.street] ?? b.street)}</b>${b.board ? `<small>Board ${safe(b.board)}</small>` : ''}${played ? `<small class="tone-${safe(b.tone)}">${safe(played)}</small>` : ''}</span>
+      <button type="button" class="button button-muted" data-leaks-command="play-bookmark" data-bookmark="${safe(b.key)}">Play</button>
+      <button type="button" class="bookmark-remove" data-leaks-command="remove-bookmark" data-bookmark="${safe(b.key)}" aria-label="Remove bookmark" title="Remove bookmark">${icon('close', 15)}</button>
+    </li>`;
+  };
+  return `<section class="panel leaks-panel bookmarks-panel" aria-labelledby="bookmarks-title">
+    <h2 id="bookmarks-title">${icon('bookmark', 17)} Bookmarked hands</h2>
+    <ul class="bookmark-list">${bookmarks.map(row).join('')}</ul>
+  </section>`;
+}
+
 /**
  * The My game tab.
  * @param {object} view
@@ -129,9 +149,10 @@ function gtoChart(trend, { source, range, counts, grading = false }) {
  * @param {'app'|'uploaded'} view.source
  * @param {number} view.range         Last N decisions or hands; 0 for all.
  * @param {string} [view.account]     The account button's HTML.
+ * @param {object[]} [view.bookmarks] Hands bookmarked from the hand analysis, newest first.
  * @param {string} [view.importArea]  The hand-history uploader, when open.
  */
-export function renderLeaksHome({ counts, leaks, trend, source, range, account = '', importArea = '', importOpen = false, grading = false }) {
+export function renderLeaksHome({ counts, leaks, trend, source, range, account = '', bookmarks = [], importArea = '', importOpen = false, grading = false }) {
   const shown = leaks.slice(0, 3);
   return `<div class="leaks-page">
     <header class="leaks-header">
@@ -156,6 +177,7 @@ export function renderLeaksHome({ counts, leaks, trend, source, range, account =
       </button>` : emptyLeaks(counts)}
     </section>
     ${gtoChart(trend, { source, range, counts, grading })}
+    ${bookmarkList(bookmarks)}
     <p class="leaks-privacy">Your hands stay on this device. Leaks need a few hands in the same spot before they show.</p>
   </div>`;
 }

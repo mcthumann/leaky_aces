@@ -39,6 +39,7 @@ const paths = {
   settings: '<circle cx="12" cy="12" r="3"/><path d="M9 3h6l.7 2.5 2.5 1.4 2.5-.7 2 3.6-1.8 1.8v2.8l1.8 1.8-2 3.6-2.5-.7-2.5 1.4L15 23H9l-.7-2.5-2.5-1.4-2.5.7-2-3.6 1.8-1.8v-2.8L1.3 9.8l2-3.6 2.5.7 2.5-1.4L9 3Z" transform="translate(1 0) scale(.92)"/>',
   book: '<path d="M5 4h13a2 2 0 0 1 2 2v14H6a2 2 0 0 1 0-4h14M5 4a2 2 0 0 0-2 2v12m5-9h8"/>',
   close: '<path d="m6 6 12 12M18 6 6 18"/>',
+  bookmark: '<path d="M6 4h12v17l-6-4.5L6 21V4Z"/>',
   check: '<path d="m5 12 4 4L19 6"/>',
   split: '<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M12 3v18"/>',
   history: '<path d="M4 12a8 8 0 1 1 2 5.3M4 6v6h6m2-5v5l3 2"/>',

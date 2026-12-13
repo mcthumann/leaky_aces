@@ -45,7 +45,7 @@ import { createGtopenPreflopProvider, GTOPEN_PACKS } from './gtopen-preflop.js';
 import { createFlopPackProvider, FLOP_PACK_URL } from './flop-packs.js';
 import { drawGraphEdges, renderGraph as renderKnowledgeGraph, renderPatternLesson, renderRanges, renderScenarioEditor } from './explorer.js';
 import { SIZING_TRACK_MAX, nearestStop, potRulerMarks, potSizingMarks, sizingStops, sizingTrack, stopPercent, trackSize } from './sizing-stops.js';
-import { createPracticeMix, nextMixedSpot, practiceSpotKey, repeatSpot, similarSpot } from './practice.js';
+import { createPracticeMix, nextMixedSpot, practiceSpotKey, repeatSpot } from './practice.js';
 import { graphClick, renderGraph } from './graph.js';
 import {
   GRAPH_NODES,
@@ -102,6 +102,7 @@ const STORAGE_FILES_KEY = 'rangelab.uploadedFiles';
 const STORAGE_PRACTICE_FIRST = 'rangelab.practiceFirst';
 const STORAGE_PROFILE_AI = 'rangelab.profileAiSummary';
 const STORAGE_MISTAKES_KEY = 'rangelab.mistakeBank';
+const STORAGE_BOOKMARKS_KEY = 'rangelab.bookmarks';
 const STORAGE_ONBOARDING_KEY = 'rangelab.onboarding';
 const STORAGE_DAILY_RUNS_KEY = 'rangelab.dailyRuns.v1';
 // The Coach's lesson log: what was taught and when, so it can follow up on the same spot.
@@ -174,6 +175,8 @@ const S = {
   // Full-hand room deals: 'playable' (your first decision is not a fold) or 'random' (any deal).
   dealMode: saved.dealMode === 'random' ? 'random' : 'playable',
   mistakeBank: readStoredJson(STORAGE_MISTAKES_KEY, []),
+  // Hands bookmarked from the analysis, listed at the bottom of My game.
+  bookmarks: readStoredJson(STORAGE_BOOKMARKS_KEY, []),
   // Pre-act question types (pre-act-questions.js), each on unless switched off in Settings.
   questions: Object.fromEntries(QUESTION_TYPES.map((t) => [t.id, saved[t.id] !== false])),
   // Questions may be prepared during replay. The player opens them once the table reaches their turn.
@@ -410,6 +413,7 @@ async function initializeAccount(room) {
       S.trainingHands = readStoredJson(localProfileKey(STORAGE_TRAINING_HANDS_KEY), []);
       S.drillHistory = readStoredJson(localProfileKey(STORAGE_DRILLS_KEY), []);
       S.mistakeBank = readStoredJson(localProfileKey(STORAGE_MISTAKES_KEY), []);
+      S.bookmarks = readStoredJson(localProfileKey(STORAGE_BOOKMARKS_KEY), []);
       S.tutor = { lesson: null, log: readStoredJson(localProfileKey(STORAGE_COACH_KEY), []), topicsOpen: false, history: [], gameOpen: false, minimized: false };
       S.profileAiSaved = readStoredJson(localProfileKey(STORAGE_PROFILE_AI), null);
       handGrades = null;
@@ -1356,26 +1360,51 @@ function recordMistakeOutcome(spot, tone, loss = 0) {
   return idx >= 0 ? { status: 'active', streak: S.mistakeBank[idx].streak || 0 } : null;
 }
 
-function toggleSaveMistake(spot) {
-  if (!spot) return;
-  const key = S.practice?.mode === 'mistakes' && S.practice.mistakeKey ? S.practice.mistakeKey : mistakeKeyFor(spot);
+// ---------- bookmarks ----------
+// The bookmark on the hand analysis saves that decision to My game, where it can be played again.
+function bookmarkKeyFor(spot) {
+  return spot ? `${practiceSpotKey(spot)}|${(spot.board ?? []).join('')}|${spot.street ?? ''}` : '';
+}
+
+function isBookmarked(spot) {
+  const key = bookmarkKeyFor(spot);
+  return Boolean(key) && S.bookmarks.some((b) => b.key === key);
+}
+
+function toggleBookmark(f) {
+  const spot = f?.spot;
+  const key = bookmarkKeyFor(spot);
   if (!key) return;
-  const idx = S.mistakeBank.findIndex((m) => m.key === key);
+  const idx = S.bookmarks.findIndex((b) => b.key === key);
   if (idx >= 0) {
-    S.mistakeBank.splice(idx, 1);
+    S.bookmarks.splice(idx, 1);
   } else {
-    S.mistakeBank = [{
+    S.bookmarks = [{
       key,
-      leak: leakOf(spot),
       spot,
-      title: spot.title || `${spot.heroPosition} vs ${spot.opponentPosition} (${spot.street})`,
-      loss: 0,
-      streak: 0,
-      manual: true,
+      title: `${spot.heroPosition ?? ''} vs ${spot.opponentPosition ?? ''}`.trim(),
+      street: spot.street ?? 'preflop',
+      hand: (spot.heroCards ?? []).map(cardText).join(' '),
+      board: (spot.board ?? []).map(cardText).join(' '),
+      played: f.action?.label ?? '',
+      best: f.best?.label ?? '',
+      tone: f.tone ?? '',
       ts: Date.now(),
-    }, ...S.mistakeBank].slice(0, 50);
+    }, ...S.bookmarks].slice(0, 50);
   }
-  writeStoredJson(localProfileKey(STORAGE_MISTAKES_KEY), S.mistakeBank);
+  writeStoredJson(localProfileKey(STORAGE_BOOKMARKS_KEY), S.bookmarks);
+}
+
+function removeBookmark(key) {
+  S.bookmarks = S.bookmarks.filter((b) => b.key !== key);
+  writeStoredJson(localProfileKey(STORAGE_BOOKMARKS_KEY), S.bookmarks);
+}
+
+function playBookmark(key) {
+  const mark = S.bookmarks.find((b) => b.key === key);
+  if (!mark?.spot) return;
+  S.analysisDismissed = false;
+  launchGraphPractice(mark.spot, null, { feedback: null, mode: 'bookmark' });
 }
 
 // ---------- leaks (what the Mistake Bank became) ----------
@@ -2206,58 +2235,6 @@ function backToHand() {
   render();
 }
 
-function compareDecision() {
-  const feedback = visibleReview();
-  if (S.playing || !feedback) return;
-  const { result } = feedback;
-  const pivot = result.pivotChange;
-  if (!pivot) return;
-  const comparisonModel = S.practice?.mode === 'mix' ? S.practice.mix : null;
-  S.editorOpen = false;
-  S.whatIf = true;
-  S.reviewOpen = false;
-  S.result = result;
-  S.practice = null;
-  compute(pivot.state, pivot.description, { asWhatIf: true, group: result.grouped, comparisonModel });
-  render();
-  document.querySelector('.table-shell')?.scrollIntoView({ block: 'nearest' });
-}
-
-async function practiceAnother(mode) {
-  const feedback = visibleReview();
-  if (S.playing || !feedback || feedback.preparingPractice) return;
-  const anchor = S.practice?.anchor ?? feedback.spot;
-  const pivot = S.practice?.anchor ? S.practice.pivot : feedback.result.pivotChange;
-  const profileDrill = S.practice?.profileDrill;
-  let mix = S.practice?.mix;
-  if (mode === 'mix' && !mix) {
-    const room = S.mode;
-    feedback.preparingPractice = true;
-    render({ animate: false });
-    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-    feedback.preparingPractice = false;
-    if (S.mode !== room || visibleReview() !== feedback) return;
-    mix = createPracticeMix(anchor, pivot, SOLVERS.provider);
-    if (!mix) {
-      feedback.practiceNotice = 'No close lookalike found for this spot.';
-      return render({ animate: false });
-    }
-  }
-  const round = mode === 'mix'
-    ? nextMixedSpot(mix, feedback.spot, Math.random, seenProfileSpots(profileDrill))
-    : { ...similarSpot(anchor, feedback.spot), kind: 'same' };
-  S.practice = { feedback: null, anchor, pivot, mode, mix, round, profileDrill };
-  S.editorOpen = false;
-  S.reviewOpen = false;
-  S.whatIf = true;
-  S.result = null;
-  S.ticker = '';
-  compute(round.spot, '', { asWhatIf: true });
-  render();
-  document.querySelector('.table-shell')?.scrollIntoView({ block: 'nearest' });
-  document.querySelector('.decision-buttons [data-play]')?.focus({ preventScroll: true });
-}
-
 // ---------- rendering ----------
 // The session at a glance (hands, result, accuracy), opening to win rate, EV lost and accuracy by
 // situation. bb/100 needs many hands to mean much, so it shows the sample size next to it.
@@ -2484,12 +2461,11 @@ function feedbackBox() {
   const mixed = S.practice?.mode === 'mix';
   const mistakeMode = S.practice?.mode === 'mistakes';
   const round = mixed ? S.practice.round : null;
-  const disablePractice = S.playing || f.preparingPractice;
   const sizeBlock = f.sizeGraded === false ? '' : raiseSizingReview(f.spot, f.result.sizingMeta, f.result.sizingGuide, f.loss ?? 0);
   if (S.mode === 'daily') {
     return verdictCard(f, { history: [], review: sizeBlock });
   }
-  const savedInBank = isSpotSavedInMistakeBank(f.spot);
+  const bookmarked = isBookmarked(f.spot);
   const mp = f.mistakeProgress;
   const mistakeBanner = mp?.status === 'mastered'
     ? `<div class="review-context"><span class="practice-reveal tone-good">${CLEAR_STREAK} right in a row: cleared from your leaks</span></div>`
@@ -2501,14 +2477,8 @@ function feedbackBox() {
   // The pre-act answers are reviewed after the action's explanation (see analysisModal).
   const review = `${sizeBlock}<div class="decision-review-bar">
       ${round ? `<div class="review-context"><span class="practice-reveal">${round.kind === 'same' ? `Similar spot${round.change ? ` · ${safe(round.change)}` : ''}` : `Lookalike · ${safe(round.change)}`}</span></div>` : mistakeBanner}
-      <div class="review-actions" role="group" aria-label="Practice again">
-        <button type="button" class="btn ${mixed || mistakeMode ? 'btn-ghost' : 'btn-primary'}" data-command="practice-related" title="The same situation with a nearby hand" ${disablePractice ? 'disabled' : ''}>Similar spot</button>
-        <button type="button" class="btn ${mixed ? 'btn-primary' : 'btn-ghost'}" data-command="practice-mix" title="Half the same spot, half close lookalikes" ${disablePractice ? 'disabled' : ''}>${f.preparingPractice ? 'Finding…' : '50/50 mix'}</button>
-        ${f.result.pivotChange ? `<button type="button" class="btn btn-ghost" data-command="compare-decision" ${S.playing ? 'disabled' : ''}>Compare change</button>` : ''}
-        <button type="button" class="btn btn-ghost ${savedInBank ? 'is-saved-mistake' : ''}" data-command="toggle-save-mistake" title="${savedInBank ? 'Remove this spot from your leaks' : 'Save this spot to your leaks for lookalike practice'}">${savedInBank ? 'Saved ✓' : 'Save spot'}</button>
-        ${mistakeMode && S.mistakeBank.length ? `<button type="button" class="btn btn-primary" data-command="next-mistake">Next lookalike →</button>` : ''}
-      </div>
-      ${f.practiceNotice ? `<p class="practice-notice" role="status">${safe(f.practiceNotice)}</p>` : ''}
+      <button type="button" class="review-bookmark ${bookmarked ? 'is-bookmarked' : ''}" data-command="toggle-bookmark" aria-pressed="${bookmarked}" title="${bookmarked ? 'Remove this hand from your bookmarks' : 'Bookmark this hand to My game'}">${icon('bookmark', 15)}<span>${bookmarked ? 'Bookmarked' : 'Bookmark'}</span></button>
+      ${mistakeMode && S.mistakeBank.length ? `<div class="review-actions" role="group" aria-label="Practice again"><button type="button" class="btn btn-primary" data-command="next-mistake">Next lookalike →</button></div>` : ''}
     </div>`;
   return verdictCard(f, { history: S.session.history, review });
 }
@@ -2915,6 +2885,7 @@ function leaksHome() {
     source: view.source,
     range: view.range,
     account: accountButton,
+    bookmarks: S.bookmarks,
     importOpen: S.importOpen,
     importArea: S.importOpen ? renderImportArea({
       ...setupView(),
@@ -3756,6 +3727,8 @@ function onClick(event) {
     const command = el('[data-leaks-command]').dataset.leaksCommand;
     if (command === 'coach') return openLeakCoach();
     if (command === 'close-coach') return closeLeakCoach();
+    if (command === 'play-bookmark') return playBookmark(el('[data-leaks-command]').dataset.bookmark);
+    if (command === 'remove-bookmark') { removeBookmark(el('[data-leaks-command]').dataset.bookmark); return render({ animate: false }); }
     if (command === 'import') {
       S.importOpen = !S.importOpen;
       if (S.mode === 'coach') S.mode = 'profile';
@@ -3948,13 +3921,10 @@ function onClick(event) {
         document.querySelector(S.editorOpen ? '#scenario-editor-title' : '.scenario-trigger')?.focus({ preventScroll: true });
       }
       break;
-    case 'practice-related': S.analysisDismissed = false; practiceAnother('same'); break;
-    case 'practice-mix': S.analysisDismissed = false; practiceAnother('mix'); break;
-    case 'compare-decision': S.analysisDismissed = false; compareDecision(); break;
     case 'back-to-hand': S.analysisDismissed = false; backToHand(); break;
-    case 'toggle-save-mistake': {
-      const f = visibleReview() ?? revealedStrategy();
-      if (f?.spot) { toggleSaveMistake(f.spot); render({ animate: false }); }
+    case 'toggle-bookmark': {
+      const f = visibleReview();
+      if (f?.spot) { toggleBookmark(f); render({ animate: false }); }
       break;
     }
     case 'drill-mistakes': S.leaksOpen = true; render({ animate: false }); break;

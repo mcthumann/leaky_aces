@@ -260,3 +260,14 @@
   .decision-buttons .act { flex: 1; padding-inline: 6px; font-size: .81rem; }
   .training-analysis .scenario-trigger { padding-inline: 8px; font-size: .76rem; }
 }
+
+/* The one action under a graded decision: bookmark it to My game. */
+.review-bookmark {
+  all: unset; box-sizing: border-box; cursor: pointer; margin-left: auto;
+  display: inline-flex; align-items: center; gap: 5px; padding: 4px 9px; border-radius: 999px;
+  color: var(--text-muted); font-size: .76rem; box-shadow: inset 0 0 0 1px var(--border);
+}
+.review-bookmark:hover { color: var(--text); }
+.review-bookmark:focus-visible { outline: 2px solid var(--accent-bright); outline-offset: 2px; }
+.review-bookmark.is-bookmarked { color: #f1bc66; box-shadow: inset 0 0 0 1px rgba(241, 188, 102, .45); }
+.review-bookmark.is-bookmarked svg { fill: currentColor; }

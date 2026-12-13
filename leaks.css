@@ -143,3 +143,17 @@ html:has(.leak-coach-overlay), html:has(.leak-coach-overlay) body { overflow: hi
 .coach-focus b { font-size: .9rem; line-height: 1.35; }
 .coach-focus-spots { display: flex; flex-wrap: wrap; gap: 6px; }
 .coach-focus-spots .coach-topic { padding: 4px 10px; border-radius: 999px; background: rgba(255, 255, 255, .06); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .1); font-size: .78rem; }
+
+/* Hands bookmarked from the hand analysis. */
+.bookmarks-panel h2 { display: flex; align-items: center; gap: 8px; }
+.bookmark-list { list-style: none; margin: 12px 0 0; padding: 0; display: grid; }
+.bookmark-row { display: grid; grid-template-columns: 4.5em 1fr auto auto; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--border); }
+.bookmark-row:first-child { border-top: 0; }
+.bookmark-cards { font: 600 1rem/1 var(--font-sans); color: var(--text); white-space: nowrap; }
+.bookmark-text { display: grid; gap: 2px; min-width: 0; }
+.bookmark-text b { font: 600 .9rem/1.3 var(--font-sans); color: var(--text); }
+.bookmark-text small { color: var(--text-muted); font-size: var(--fs-small, .78rem); }
+.bookmark-text small.tone-miss { color: #e9a3a7; }
+.bookmark-remove { all: unset; cursor: pointer; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 999px; color: var(--text-muted); }
+.bookmark-remove:hover { color: var(--text); background: var(--bg-raised); }
+.bookmark-remove:focus-visible { outline: 2px solid var(--accent-bright); outline-offset: 2px; }
