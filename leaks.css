@@ -83,6 +83,11 @@
 }
 .gto-cross[hidden], .gto-dot[hidden], .gto-tip[hidden] { display: none; }
 .gto-xaxis { display: flex; justify-content: space-between; margin-top: 6px; color: var(--text-muted); font-size: .7rem; font-variant-numeric: tabular-nums; }
+.gto-rules { margin-top: 12px; color: var(--text-muted); font-size: var(--fs-small, .78rem); line-height: 1.5; }
+.gto-rules summary { cursor: pointer; width: max-content; list-style: none; opacity: .75; }
+.gto-rules summary::-webkit-details-marker { display: none; }
+.gto-rules summary:hover { opacity: 1; text-decoration: underline; }
+.gto-rules p { margin: 8px 0 0; max-width: 68ch; }
 .gto-explain { margin: 14px 0 0; color: var(--text-muted); font-size: var(--fs-small, .78rem); line-height: 1.5; }
 .gto-none { margin-top: 16px; padding: 22px; border-radius: var(--radius-lg, 8px); background: var(--bg-raised); display: grid; gap: 12px; justify-items: start; }
 .gto-none p { margin: 0; color: #c4cad1; }

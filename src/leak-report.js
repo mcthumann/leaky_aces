@@ -7,7 +7,8 @@
  * decisions) and the Coach profile (`coach-profile.js`). No number here is invented: each leak
  * names its sample, and each chart point is a rate over real decisions or hands.
  */
-import { GRAPH_NODES, buildPersonalGraph, classifyHandToGraphEvents } from './knowledge-graph.js';
+import { GRAPH_NODES, buildPersonalGraph, buildSpotFromGraphNode, classifyHandToGraphEvents } from './knowledge-graph.js';
+import { updateSpot } from './game.js';
 import { STAT_LEAK_NODES } from './coach-profile.js';
 import { isSampleHand } from './profile-practice.js';
 
@@ -85,7 +86,6 @@ export const LEAK_THEMES = Object.freeze([
 
 const THEME_OF = new Map(LEAK_THEMES.flatMap((theme) => theme.nodes.map((id) => [id, theme])));
 const VERB = { agg: 'raise or bet', passive: 'call or check', fold: 'fold' };
-const inStrategy = (drill) => drill.grade === 'strong' || Number(drill.actionFreq) >= 25;
 
 /** The records split by where they came from. Sample hands never count. */
 export function playSources({ imported = [], simulated = [], drills = [] } = {}) {
@@ -182,95 +182,154 @@ const nodeTitle = (id) => GRAPH_NODES.find((n) => n.id === id)?.title ?? id;
 const lower = (text = '') => text.charAt(0).toLowerCase() + text.slice(1);
 
 // ---------------------------------------------------------------------------------------------
-// Closeness to GTO over time
+// Scoring a decision. Like the solver tools (GTO Wizard grades each move by the EV it gives up,
+// as a share of the pot), a decision scores 100 when it costs nothing, and the score falls in a
+// straight line to 0 at a tenth of the pot lost or more.
 // ---------------------------------------------------------------------------------------------
 
-/** The strategy's action mix at a spot, folded into raise/bet, call/check and fold. */
-function baseline(nodeId) {
-  const node = GRAPH_NODES.find((n) => n.id === nodeId);
-  if (!node) return null;
-  const mix = { agg: 0, passive: 0, fold: 0 };
-  for (const item of node.typicalMix ?? []) {
-    if (item.tone === 'fold') mix.fold += item.pct;
-    else if (item.tone === 'call' || item.tone === 'check') mix.passive += item.pct;
-    else mix.agg += item.pct;
-  }
-  const total = mix.agg + mix.passive + mix.fold || 1;
-  return { agg: mix.agg / total, passive: mix.passive / total, fold: mix.fold / total };
+/** EV lost, as a share of the pot, at which a decision scores 0. */
+export const SCORE_ZERO_AT = 0.10;
+
+/** 0 to 100 for one decision that lost `loss` big blinds in a pot of `pot` big blinds. */
+export function decisionScore(loss, pot) {
+  const lost = Math.max(0, Number(loss) || 0);
+  const base = Math.max(1, Number(pot) || 0);
+  return Math.max(0, Math.min(100, 100 * (1 - lost / (SCORE_ZERO_AT * base))));
 }
 
 /**
- * How close a run of hands played to the strategy's frequencies: for each spot seen at least
- * three times, 100 minus the share of actions that would have to change to match the solver's
- * mix, averaged over spots by how often each came up. Null when no spot has enough hands.
+ * A graded trainer decision's score. Where the strategy had no EV to compare (the trainer then
+ * grades by frequency alone and records no loss), the grade stands in: 100, 50 or 0.
  */
-function frequencyCloseness(events) {
-  const byNode = new Map();
-  for (const ev of events) {
-    const counts = byNode.get(ev.nodeId) ?? { agg: 0, passive: 0, fold: 0, n: 0 };
-    counts[ev.bucket] += 1;
-    counts.n += 1;
-    byNode.set(ev.nodeId, counts);
+export function drillScore(drill = {}) {
+  const loss = Math.abs(Number(drill.evLoss) || 0);
+  if (!loss && drill.grade === 'off') return 0;
+  if (!loss && drill.grade === 'mixed') return 50;
+  return decisionScore(loss, drill.pot);
+}
+
+/** The key an uploaded hand's grade is saved under. */
+export const handKey = (hand) => `${hand.site}|${hand.id}`;
+
+/**
+ * The hero decisions an uploaded hand history records, as curriculum spots and what the hero did
+ * (raise or bet, call or check, fold). Postflop spots come from the hand's preflop action, since
+ * the history keeps only the final pot.
+ */
+export function handDecisions(hand = {}) {
+  const out = [];
+  const preflop = classifyHandToGraphEvents(hand).filter((ev) => ev.nodeId.startsWith('pf-'));
+  out.push(...preflop.map((ev) => ({ nodeId: ev.nodeId, bucket: ev.bucket })));
+  if (hand.sawFlop && (hand.board?.length ?? 0) >= 3 && !(hand.playersInPot >= 3)) {
+    const threeBet = hand.threeBetAttempt || (hand.foldTo3BetOpp && !hand.foldTo3Bet);
+    if (hand.cbetOpp) out.push({ nodeId: threeBet ? 'fl-3bp-ip-cbet' : 'fl-srp-hu-dry', bucket: hand.cbetAttempt ? 'agg' : 'passive' });
+    else if (hand.foldToCbetOpp && !threeBet) out.push({ nodeId: 'fl-srp-hu-xr', bucket: hand.foldToCbet ? 'fold' : 'passive' });
+    if (hand.turnBarrelOpp && (hand.board?.length ?? 0) >= 4) out.push({ nodeId: threeBet ? 'tn-3bp-geo' : 'tn-double-barrel', bucket: hand.turnBarrelAttempt ? 'agg' : 'passive' });
   }
-  let total = 0;
-  let weight = 0;
-  for (const [nodeId, counts] of byNode) {
-    const gto = baseline(nodeId);
-    if (!gto || counts.n < 3) continue;
-    const distance = (Math.abs(counts.agg / counts.n - gto.agg) + Math.abs(counts.passive / counts.n - gto.passive) + Math.abs(counts.fold / counts.n - gto.fold)) / 2;
-    total += (1 - distance) * counts.n;
-    weight += counts.n;
+  return out;
+}
+
+const BOARD_CARDS = { preflop: 0, flop: 3, turn: 4, river: 5 };
+
+/**
+ * The spot of one decision in an uploaded hand: the curriculum spot's line and pot, with the hand's
+ * own seats, cards and board. Seats the spot cannot take (say, a limped pot) keep the spot's own.
+ */
+export function spotForHand(nodeId, hand = {}) {
+  // The nearest depth the solver packs cover.
+  const stack = Number(hand.effectiveStackBB) || 100;
+  const depth = [40, 100, 200].reduce((a, b) => (Math.abs(b - stack) < Math.abs(a - stack) ? b : a));
+  const base = buildSpotFromGraphNode(nodeId, depth);
+  const cards = BOARD_CARDS[base.street] ?? 0;
+  if (hand.heroCards?.length !== 2 || (hand.board?.length ?? 0) < cards) return null;
+  const own = { heroCards: hand.heroCards, board: cards ? hand.board.slice(0, cards) : [] };
+  try {
+    return updateSpot(base, { ...own, players: Math.max(2, Math.min(9, hand.players || 6)), heroPosition: hand.heroPosition, opponentPosition: hand.opponentPosition });
+  } catch {
+    try { return updateSpot(base, own); } catch { return null; }
   }
-  return weight ? (total / weight) * 100 : null;
+}
+
+const AGG = (id) => !['fold', 'check', 'call'].includes(id);
+
+/** The strategy's action that stands for what the hero did; a raise takes the strategy's main size. */
+function chosenAction(actions, bucket) {
+  const live = actions.filter((a) => !a.offTree);
+  if (bucket === 'fold') return live.find((a) => a.id === 'fold') ?? live.find((a) => a.id === 'check');
+  if (bucket === 'passive') return live.find((a) => a.id === 'call') ?? live.find((a) => a.id === 'check');
+  const raises = live.filter((a) => AGG(a.id));
+  const sized = raises.filter((a) => a.id !== 'all-in');
+  return [...(sized.length ? sized : raises)].sort((a, b) => b.frequency - a.frequency)[0];
+}
+
+/**
+ * Grades every decision an uploaded hand records against the same strategy engine the trainer
+ * uses. `spotFor(nodeId, hand)` builds the spot and `solve(spot)` returns the strategy; `tone`
+ * is `actionTone` from strategy.js. Preflop grades come from the solver packs where they cover
+ * the spot; postflop grades are the engine's estimates.
+ * @returns {{ key: string, ts: number|null, decisions: {nodeId, score, loss, pot, estimate}[] }}
+ */
+export function gradeHand(hand, { spotFor, solve, tone }) {
+  const decisions = [];
+  for (const { nodeId, bucket } of handDecisions(hand)) {
+    let spot = null;
+    try { spot = spotFor(nodeId, hand); } catch { spot = null; }
+    const result = spot && solve(spot);
+    const action = result?.actions?.length ? chosenAction(result.actions, bucket) : null;
+    if (!action) continue;
+    const { loss, tone: grade } = tone(action, result.actions);
+    // Without EV to compare, the grade stands in, as for trainer decisions.
+    const score = action.evModel ? (grade === 'good' ? 100 : grade === 'mixed' ? 50 : 0) : decisionScore(loss, spot.pot);
+    decisions.push({ nodeId, score: Math.round(score * 10) / 10, loss: Math.round((loss || 0) * 100) / 100, pot: spot.pot, estimate: !result.exact && spot.street !== 'preflop' });
+  }
+  return { key: handKey(hand), ts: hand.ts ?? null, decisions };
 }
 
 export const TREND_WINDOW = { app: 20, uploaded: 50 };
 
 /**
- * A stock-style series of closeness to GTO over the player's last `last` decisions or hands.
- * - `app`: graded trainer decisions; each point is the share of the previous 20 decisions that
- *   the solver also plays (the Coach's "in the strategy").
- * - `uploaded`: imported hands; each point is `frequencyCloseness` over the previous 50 hands.
- * @returns {{ source, unit, window, points: {i, value, ts}[], total, current, start, change, high, low, enough }}
+ * A stock-style series of closeness to GTO over the player's last `last` decisions (in app) or
+ * hands (uploaded). Each point is the average score of the decisions in the window that ends
+ * there: the previous 20 graded trainer decisions, or every graded decision in the previous 50
+ * uploaded hands. Also the big blinds lost per 100 decisions or hands over the range shown.
+ * @param {object} sources  `{ imported, simulated, drills }`.
+ * @param {{ source?: 'app'|'uploaded', last?: number, grades?: Map<string, object> }} options
+ *   `grades` holds `gradeHand()` results for uploaded hands, by `handKey`.
  */
-export function gtoTrend(sources = {}, { source = 'app', last = 100 } = {}) {
+export function gtoTrend(sources = {}, { source = 'app', last = 100, grades = new Map() } = {}) {
   const { uploaded, drills } = playSources(sources);
   const window = TREND_WINDOW[source] ?? 20;
   const unit = source === 'app' ? 'decisions' : 'hands';
-  const ordered = source === 'app'
-    ? [...drills].sort((a, b) => (a.ts ?? 0) - (b.ts ?? 0))
-    : [...uploaded].sort((a, b) => (a.ts ?? 0) - (b.ts ?? 0));
-  const total = ordered.length;
+  // One row per decision (in app) or per graded hand (uploaded): its scores and its loss.
+  const rows = source === 'app'
+    ? [...drills].sort((a, b) => (a.ts ?? 0) - (b.ts ?? 0)).map((d) => ({ scores: [drillScore(d)], loss: Math.abs(Number(d.evLoss) || 0), ts: d.ts ?? null }))
+    : [...uploaded].sort((a, b) => (a.ts ?? 0) - (b.ts ?? 0)).map((h) => grades.get(handKey(h)))
+      .filter(Boolean).map((g) => ({ scores: g.decisions.map((d) => d.score), loss: g.decisions.reduce((t, d) => t + d.loss, 0), ts: g.ts }));
+  const total = rows.length;
   const span = Number.isFinite(last) && last > 0 ? Math.min(last, total) : total;
   const from = total - span;
   const points = [];
-  if (source === 'app') {
-    const ok = ordered.map((d) => (inStrategy(d) ? 1 : 0));
-    let sum = 0;
-    for (let i = 0; i < total; i += 1) {
-      sum += ok[i];
-      if (i >= window) sum -= ok[i - window];
-      const size = Math.min(i + 1, window);
-      if (i >= from && size >= Math.min(window, 5)) points.push({ i: i + 1, value: (sum / size) * 100, ts: ordered[i].ts ?? null });
-    }
-  } else {
-    const events = ordered.map((hand) => classifyHandToGraphEvents(hand));
-    for (let i = Math.max(from, 0); i < total; i += 1) {
-      const slice = events.slice(Math.max(0, i - window + 1), i + 1).flat();
-      if (i + 1 < Math.min(window, 15)) continue;
-      const value = frequencyCloseness(slice);
-      if (value != null) points.push({ i: i + 1, value, ts: ordered[i].ts ?? null });
-    }
+  const minRows = source === 'app' ? 5 : 15;
+  let sum = 0;
+  let count = 0;
+  for (let i = 0; i < total; i += 1) {
+    for (const v of rows[i].scores) { sum += v; count += 1; }
+    if (i >= window) for (const v of rows[i - window].scores) { sum -= v; count -= 1; }
+    if (i >= from && i + 1 >= Math.min(window, minRows) && count > 0) points.push({ i: i + 1, value: sum / count, ts: rows[i].ts });
   }
+  const shown = rows.slice(from);
+  const lost = shown.reduce((t, r) => t + r.loss, 0);
   const values = points.map((p) => p.value);
   const current = values.length ? values.at(-1) : null;
   const start = values.length ? values[0] : null;
   return {
     source, unit, window, points, total, span,
+    graded: total,
     current, start,
     change: values.length > 1 ? current - start : null,
     high: values.length ? Math.max(...values) : null,
     low: values.length ? Math.min(...values) : null,
+    lostPer100: shown.length ? (lost / shown.length) * 100 : null,
     enough: points.length >= 2,
   };
 }

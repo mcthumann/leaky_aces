@@ -69,7 +69,7 @@ function chartSvg(trend) {
   for (let v = lo; v <= hi; v += step) ticks.push(v);
   const data = trend.points.map((p) => [p.i, Math.round(p.value * 10) / 10]);
   return `<div class="gto-plot" data-gto-plot data-points="${safe(JSON.stringify(data))}" data-lo="${lo}" data-hi="${hi}" data-unit="${safe(trend.unit)}" data-window="${trend.window}" data-source="${safe(trend.source)}">
-    ${ticks.map((v) => `<span class="gto-tick" style="top:${(100 - ((v - lo) / (hi - lo)) * 100).toFixed(2)}%"><i>${v}%</i></span>`).join('')}
+    ${ticks.map((v) => `<span class="gto-tick" style="top:${(100 - ((v - lo) / (hi - lo)) * 100).toFixed(2)}%"><i>${v}</i></span>`).join('')}
     <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true" focusable="false">
       <defs><linearGradient id="gto-fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="currentColor" stop-opacity=".22"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></linearGradient></defs>
       <path class="gto-area" d="${area}" fill="url(#gto-fill)"/>
@@ -81,21 +81,29 @@ function chartSvg(trend) {
   <div class="gto-xaxis"><span>${safe(trend.unit === 'hands' ? 'Hand' : 'Decision')} ${fmt(trend.points[0].i)}</span><span>${fmt(trend.points.at(-1).i)}</span></div>`;
 }
 
-function gtoChart(trend, { source, range, counts }) {
+/** The scoring rules, folded away under the chart for anyone curious. */
+function rules(trend) {
+  return `<details class="gto-rules"><summary>How it's scored</summary>
+    <p>Every decision is graded against the solver by the expected value (EV) it gives up, as a share of the pot. A decision that costs nothing scores 100, and the score falls in a straight line to 0 at a tenth of the pot lost or more. The line is the average score over your previous ${trend.window} ${trend.source === 'app' ? 'graded decisions' : 'uploaded hands'}.</p>
+    <p>${trend.source === 'app'
+    ? 'In the trainer, the loss is the one shown after each decision. Where the strategy has no EV to compare, a strong play counts 100, a mixed one 50 and a miss 0.'
+    : 'Uploaded hands are replayed decision by decision through the same engine: opening, defending, 3-betting and facing 3-bets preflop from the solver packs, and the flop c-bet or defense and the turn barrel from solves or estimates. A raise counts at the strategy\'s main size.'}</p>
+    <p>bb lost per 100 is the EV given up per 100 ${trend.unit} in the range shown.</p>
+  </details>`;
+}
+
+function gtoChart(trend, { source, range, counts, grading = false }) {
   const sourceTab = (id, label, n) => `<button type="button" role="tab" class="gto-seg${source === id ? ' is-on' : ''}" data-leaks-source="${id}" aria-selected="${source === id}">${safe(label)} <small>${fmt(n)}</small></button>`;
   const rangeTab = (n) => `<button type="button" class="gto-range${range === n ? ' is-on' : ''}" data-leaks-range="${n}" aria-pressed="${range === n}">${n ? n : 'All'}</button>`;
   const up = (trend.change ?? 0) >= 0;
-  const explain = source === 'app'
-    ? `Each point is the share of your previous ${trend.window} graded decisions that the solver also plays.`
-    : `Each point is how closely your action frequencies over the previous ${trend.window} uploaded hands match the solver's, spot by spot.`;
   const need = source === 'app' ? 5 : 15;
   return `<section class="panel gto-panel" aria-labelledby="gto-title">
     <div class="gto-head">
       <div>
         <h2 id="gto-title">Closeness to GTO</h2>
-        ${trend.enough ? `<p class="gto-quote"><strong>${trend.current.toFixed(1)}%</strong>
-          <span class="gto-change ${up ? 'is-up' : 'is-down'}">${up ? '▲' : '▼'} ${pts(trend.change)} pts</span>
-          <small>over the last ${fmt(trend.span)} ${safe(trend.unit)}</small></p>` : ''}
+        ${trend.enough ? `<p class="gto-quote"><strong>${trend.current.toFixed(1)}</strong>
+          <span class="gto-change ${up ? 'is-up' : 'is-down'}">${up ? '▲' : '▼'} ${pts(trend.change)}</span>
+          <small>last ${fmt(trend.span)} ${safe(trend.unit)} · ${trend.lostPer100.toFixed(1)} bb lost per 100</small></p>` : ''}
       </div>
       <div class="gto-controls">
         <div class="gto-segs" role="tablist" aria-label="Which hands">${sourceTab('app', 'In app', counts.decisions)}${sourceTab('uploaded', 'Uploaded', counts.uploaded)}</div>
@@ -104,10 +112,10 @@ function gtoChart(trend, { source, range, counts }) {
     </div>
     ${trend.enough
     ? `<div class="gto-chart ${up ? 'is-up' : 'is-down'}">${chartSvg(trend)}</div>
-       <p class="gto-explain">${safe(explain)} High ${trend.high.toFixed(0)}%, low ${trend.low.toFixed(0)}%.</p>`
+       ${rules(trend)}`
     : `<div class="gto-none"><p>${source === 'app'
       ? `The chart starts after ${need} graded decisions in the trainer. You have ${fmt(trend.total)}.`
-      : trend.total ? `The chart needs at least ${need} uploaded hands with repeat spots. You have ${fmt(trend.total)}.` : 'Upload your hand histories to see how close to GTO your real games are.'}</p>
+      : grading ? 'Grading your uploaded hands against the solver…' : trend.total ? `The chart starts after ${need} graded uploaded hands. You have ${fmt(trend.graded)}.` : 'Upload your hand histories to see how close to GTO your real games are.'}</p>
       ${source === 'app' ? '<button type="button" class="button button-muted" data-mode="hand">Play hands</button>' : '<button type="button" class="button button-muted" data-leaks-command="import">Upload hands</button>'}</div>`}
   </section>`;
 }
@@ -123,7 +131,7 @@ function gtoChart(trend, { source, range, counts }) {
  * @param {string} [view.account]     The account button's HTML.
  * @param {string} [view.importArea]  The hand-history uploader, when open.
  */
-export function renderLeaksHome({ counts, leaks, trend, source, range, account = '', importArea = '', importOpen = false }) {
+export function renderLeaksHome({ counts, leaks, trend, source, range, account = '', importArea = '', importOpen = false, grading = false }) {
   const shown = leaks.slice(0, 3);
   return `<div class="leaks-page">
     <header class="leaks-header">
@@ -147,7 +155,7 @@ export function renderLeaksHome({ counts, leaks, trend, source, range, account =
         ${icon('chevron', 18)}
       </button>` : emptyLeaks(counts)}
     </section>
-    ${gtoChart(trend, { source, range, counts })}
+    ${gtoChart(trend, { source, range, counts, grading })}
     <p class="leaks-privacy">Your hands stay on this device. Leaks need a few hands in the same spot before they show.</p>
   </div>`;
 }
@@ -174,7 +182,7 @@ export function gtoChartHover(event) {
   dot.style.left = `${left}%`;
   dot.style.top = `${top}%`;
   const unit = plot.dataset.unit === 'hands' ? 'Hand' : 'Decision';
-  tip.textContent = `${unit} ${i.toLocaleString()} · ${value.toFixed(1)}%`;
+  tip.textContent = `${unit} ${i.toLocaleString()} · ${value.toFixed(1)}`;
   tip.style.left = `${Math.max(12, Math.min(88, left))}%`;
   cross.hidden = dot.hidden = tip.hidden = false;
   return true;

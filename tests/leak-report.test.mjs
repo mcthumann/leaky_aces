@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { analyzeProfile, parseHandHistory } from '../src/hand-history.js';
 import { buildCoachProfile } from '../src/coach-profile.js';
-import { LEAK_THEMES, gtoTrend, highLevelLeaks, leakLessonNodes, playSources } from '../src/leak-report.js';
+import { LEAK_THEMES, decisionScore, drillScore, gradeHand, gtoTrend, highLevelLeaks, leakLessonNodes, playSources, spotForHand } from '../src/leak-report.js';
+import { actionTone, calculateStrategy } from '../src/strategy.js';
 import { GRAPH_NODES } from '../src/knowledge-graph.js';
 import { renderLeaksHome } from '../src/leaks-ui.js';
 
@@ -48,25 +49,44 @@ test('hand-history stat leaks join their theme', () => {
   }
 });
 
-test('the in-app trend is a rolling share of decisions the solver also plays', () => {
-  // 20 misses, then 20 decisions in the strategy: the line climbs from 0% to 100%.
+test('a decision scores 100 when free and 0 at a tenth of the pot lost', () => {
+  assert.equal(decisionScore(0, 10), 100);
+  assert.equal(decisionScore(0.5, 10), 50);
+  assert.equal(decisionScore(1, 10), 0);
+  assert.equal(decisionScore(5, 10), 0);
+  // Trainer decisions with no EV to compare fall back on their grade.
+  assert.equal(drillScore({ grade: 'off', evLoss: 0, pot: 4 }), 0);
+  assert.equal(drillScore({ grade: 'mixed', evLoss: 0, pot: 4 }), 50);
+  assert.equal(drillScore({ grade: 'strong', evLoss: 0, pot: 4 }), 100);
+});
+
+test('the in-app trend is a rolling average of decision scores, with bb lost per 100', () => {
+  // 20 costly misses, then 20 free decisions: the line climbs from 0 to 100.
   const drills = Array.from({ length: 40 }, (_, i) => bbDrill(i >= 20, i));
   const trend = gtoTrend({ drills }, { source: 'app', last: 0 });
   assert.equal(trend.enough, true);
   assert.equal(trend.points.at(-1).value, 100);
   assert.equal(trend.low, 0);
   assert.ok(trend.change > 0);
+  assert.equal(Math.round(trend.lostPer100), 30); // 20 misses × 0.6 bb over 40 decisions
   const recent = gtoTrend({ drills }, { source: 'app', last: 10 });
   assert.equal(recent.points.length, 10);
-  assert.equal(recent.span, 10);
+  assert.equal(recent.lostPer100, 0);
 });
 
-test('the uploaded trend needs enough hands and stays between 0 and 100', () => {
-  const none = gtoTrend({ imported: imports.slice(0, 5) }, { source: 'uploaded' });
-  assert.equal(none.enough, false);
-  const many = Array.from({ length: 4 }, (_, k) => imports.map((h, i) => ({ ...h, id: `${h.id}-${k}`, ts: k * 1000 + i }))).flat();
-  const trend = gtoTrend({ imported: many }, { source: 'uploaded', last: 0 });
+test('uploaded hands are graded decision by decision and charted once enough are graded', () => {
+  const grader = { spotFor: spotForHand, solve: (spot) => calculateStrategy(spot), tone: actionTone };
+  const aks = imports.find((h) => h.heroCards.join('') === 'AsKs' && h.rfiAttempt);
+  const graded = gradeHand(aks, grader);
+  assert.equal(graded.decisions[0].nodeId, 'pf-rfi');
+  assert.equal(graded.decisions[0].score, 100);
+  for (const d of graded.decisions) assert.ok(d.score >= 0 && d.score <= 100);
+  const many = Array.from({ length: 2 }, (_, k) => imports.map((h, i) => ({ ...h, id: `${h.id}-${k}`, ts: k * 1000 + i }))).flat();
+  const grades = new Map(many.map((h) => { const g = gradeHand(h, grader); return [g.key, g]; }));
+  assert.equal(gtoTrend({ imported: many }, { source: 'uploaded' }).enough, false);
+  const trend = gtoTrend({ imported: many }, { source: 'uploaded', last: 0, grades });
   assert.equal(trend.enough, true);
+  assert.ok(trend.lostPer100 >= 0);
   for (const p of trend.points) assert.ok(p.value >= 0 && p.value <= 100);
 });
 

@@ -69,7 +69,7 @@ import { VERDICT_WORD, verdictCard } from './verdict.js';
 import { play as sfx, setSound, soundOn } from './sound.js';
 import { analyzeProfile, classifyDrillDomain, decodeHandHistory, HAND_HISTORY_IMPORT_VERSION, handToProfileRecord, parseHandHistory, PROFILE_MIN_SAMPLES } from './hand-history.js';
 import { renderImportArea } from './profile-ui.js';
-import { gtoTrend, highLevelLeaks, leakLessonNodes, playSources } from './leak-report.js';
+import { gradeHand, gtoTrend, handKey as gradeKey, highLevelLeaks, leakLessonNodes, playSources, spotForHand } from './leak-report.js';
 import { gtoChartHover, renderLeaksHome } from './leaks-ui.js';
 import { shareChallenge } from './share.js';
 import { isSampleHand, nextProfileDrill, profileDrillSpot } from './profile-practice.js';
@@ -412,6 +412,7 @@ async function initializeAccount(room) {
       S.mistakeBank = readStoredJson(localProfileKey(STORAGE_MISTAKES_KEY), []);
       S.tutor = { lesson: null, log: readStoredJson(localProfileKey(STORAGE_COACH_KEY), []), topicsOpen: false, history: [], gameOpen: false, minimized: false };
       S.profileAiSaved = readStoredJson(localProfileKey(STORAGE_PROFILE_AI), null);
+      handGrades = null;
       if (S.mode === 'daily' && S.daily.view === 'summary') void loadDailyBoard(S.daily.date, dailyRunFor(S.daily.date));
     }
   } catch {
@@ -2899,6 +2900,7 @@ function myLeaks(profile = coachProfile()) {
   return highLevelLeaks(profile, leakSources(), stats?.leaks ?? []).slice(0, 3);
 }
 function leaksHome() {
+  gradeUploadedHands();
   const { uploaded, app, drills } = playSources(leakSources());
   const sites = [...new Set(uploaded.map((hand) => hand.site).filter(Boolean))];
   const view = S.leaksView;
@@ -2908,7 +2910,8 @@ function leaksHome() {
   return renderLeaksHome({
     counts: { app: app.length, uploaded: uploaded.length, decisions: drills.length, sites: sites.slice(0, 3).join(', ') },
     leaks: myLeaks(),
-    trend: gtoTrend(leakSources(), { source: view.source, last: view.range || Infinity }),
+    trend: gtoTrend(leakSources(), { source: view.source, last: view.range || Infinity, grades: savedHandGrades() }),
+    grading: Boolean(gradingRun),
     source: view.source,
     range: view.range,
     account: accountButton,
@@ -2928,6 +2931,52 @@ function leaksHome() {
     }) : '',
   });
 }
+// Uploaded hands are graded decision by decision against the saved solves (never the live solver,
+// which would queue hundreds of solves), a few at a time while the browser is idle. Grades are
+// kept on the device, so each hand is graded once.
+const STORAGE_HAND_GRADES = 'rangelab.handGrades.v1';
+const GRADE_SOLVERS = createSolverRouter([
+  { lookup: (spot) => S.bundledReference?.(spot) },
+  { lookup: (spot) => S.gtopenPreflop?.(spot) ?? null },
+  { lookup: (spot) => S.flopPack?.(spot) ?? null },
+]);
+const MAX_GRADED_HANDS = 1500;
+let handGrades = null;
+let gradingRun = null;
+function savedHandGrades() {
+  if (!handGrades) handGrades = new Map(readStoredJson(localProfileKey(STORAGE_HAND_GRADES), []).map((g) => [g.key, g]));
+  return handGrades;
+}
+function gradeUploadedHands() {
+  if (gradingRun) return;
+  const grades = savedHandGrades();
+  const { uploaded } = playSources(leakSources());
+  const todo = uploaded.slice(-MAX_GRADED_HANDS).filter((hand) => !grades.has(gradeKey(hand)));
+  if (!todo.length) return;
+  const idle = (fn) => (typeof requestIdleCallback === 'function' ? requestIdleCallback(fn, { timeout: 500 }) : setTimeout(() => fn({ timeRemaining: () => 12 }), 16));
+  gradingRun = Promise.all([loadGtopenPreflop(40), loadGtopenPreflop(100), loadGtopenPreflop(200), loadFlopPack()]).catch(() => {}).then(() => new Promise((done) => {
+    let i = 0;
+    const step = (deadline) => {
+      const until = performance.now() + Math.max(8, Math.min(30, deadline.timeRemaining()));
+      while (i < todo.length && performance.now() < until) {
+        try {
+          const grade = gradeHand(todo[i], { spotFor: spotForHand, solve: (spot) => calculateStrategy(spot, GRADE_SOLVERS.provider), tone: actionTone });
+          grades.set(grade.key, grade);
+        } catch (error) { console.error(error); }
+        i += 1;
+      }
+      const finished = i >= todo.length;
+      if (finished || i % 60 < 4) {
+        writeStoredJson(localProfileKey(STORAGE_HAND_GRADES), [...grades.values()].slice(-MAX_GRADED_HANDS));
+        if (S.mode === 'profile' && S.leaksView.source === 'uploaded') render({ animate: false });
+      }
+      if (finished) { gradingRun = null; return done(); }
+      idle(step);
+    };
+    idle(step);
+  }));
+}
+
 // "Work on my leaks": the Coach pops up over My game and teaches only the spots behind those leaks.
 function openLeakCoach() {
   const scope = leakLessonNodes(myLeaks());
