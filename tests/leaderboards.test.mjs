@@ -80,3 +80,36 @@ test('without the artifact store the boards report unavailable', async () => {
   assert.equal(await boards.available(), false);
   await assert.rejects(boards.streakBoard('preflop'));
 });
+
+test('the 50/50 best streak has its own board', async () => {
+  const { store, host } = fakeHost('me');
+  const boards = createArtifactBoards(host);
+  assert.equal(await boards.submitStreak('fifty', 4), true);
+  assert.equal(await boards.submitStreak('bogus', 4), false);
+  assert.equal(store.get('players/me').fifty, 4);
+  const board = await boards.streakBoard('fifty');
+  assert.deepEqual(board.rows.map((r) => [r.id, r.score]), [['me', 4]]);
+});
+
+test('the Leaderboard tab shows a podium, your row, and the points to pass the next player', async () => {
+  const { leaderboardPageHtml } = await import('../src/leaderboards-ui.js');
+  const rows = [
+    { id: 'a', name: 'Ace', score: 40, rank: 1 }, { id: 'b', name: 'Bo', score: 31, rank: 2 },
+    { id: 'c', name: 'Cy', score: 20, rank: 3 }, { id: 'd', name: 'Di', score: 12, rank: 4 },
+  ];
+  const html = leaderboardPageHtml({
+    tab: 'preflop',
+    boards: { preflop: { status: 'ready', rows, mine: { id: 'me', name: 'Cole', score: 9, rank: 6, me: true }, total: 9 } },
+    tiles: { preflop: { value: 9, rank: 6, live: true } },
+    daily: { number: 10, done: false, started: false, points: 0, maxPoints: 1000 },
+    climb: 2,
+  });
+  assert.match(html, /lb-podium/);
+  assert.match(html, /lb-row is-me is-detached is-climb/);
+  assert.match(html, /\+4<\/span>/, 'needs 12 - 9 + 1 = 4 to pass #4');
+  assert.match(html, /▲2/);
+  assert.match(html, /data-board-tab="fifty"/);
+  assert.doesNotMatch(html, /undefined|NaN/);
+  const daily = leaderboardPageHtml({ tab: 'daily', boards: {}, tiles: {}, daily: { number: 10, done: false, started: true } });
+  assert.match(daily, /data-command="daily-play"[^>]*>[\s\S]*Finish Daily #10/);
+});

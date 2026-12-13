@@ -11,6 +11,8 @@
  */
 
 export const STREAK_KINDS = ['preflop', 'postflop'];
+// Boards with an all-time best: the two ranked streaks, and the 50/50 tab's pairs-in-a-row streak.
+export const BEST_KINDS = [...STREAK_KINDS, 'fifty'];
 
 export function streakKind(spot) {
   return (spot?.street ?? 'preflop') === 'preflop' ? 'preflop' : 'postflop';
@@ -139,7 +141,7 @@ export function createArtifactBoards(host = globalThis) {
     async me() { return (await connect())?.id ?? null; },
     async submitStreak(kind, score) {
       const store = await connect();
-      if (!store || !STREAK_KINDS.includes(kind) || !(score > 0)) return false;
+      if (!store || !BEST_KINDS.includes(kind) || !(score > 0)) return false;
       return writeMine(store, (doc) => {
         if ((Number(doc[kind]) || 0) >= score) return null;
         return { ...doc, [kind]: score, [`${kind}At`]: Date.now() };

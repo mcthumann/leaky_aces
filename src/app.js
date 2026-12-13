@@ -90,7 +90,7 @@ import {
   renderDailyHeader, renderDailyReviewBanner, renderDailyScorecard,
 } from './daily-ui.js';
 import { applyStreak, createBoards, normalizeStreaks, streakKind } from './leaderboards.js';
-import { boardsDialogHtml, flameSvg } from './leaderboards-ui.js';
+import { flameSvg, leaderboardPageHtml } from './leaderboards-ui.js';
 
 const STORAGE_KEY = 'rangelab.settings.v2';
 const STORAGE_DRILLS_KEY = 'rangelab.drillHistory';
@@ -155,6 +155,7 @@ const localFiles = readStoredJson(STORAGE_FILES_KEY, []).filter((file) => file.s
 const accountClient = createAccountClient();
 const boards = createBoards({ accountClient, currentUser: () => S.account.user });
 const STORAGE_RANKED_STREAKS = 'rangelab.rankedStreaks';
+const STORAGE_SEEN_RANKS = 'rangelab.boardSeenRanks';
 let pendingPreferences = {};
 let savingPreferences = false;
 const S = {
@@ -227,7 +228,8 @@ const S = {
   // Ranked streaks for the all-time leaderboards (see leaderboards.js): run and best, per kind.
   streaks: normalizeStreaks(readStoredJson(STORAGE_RANKED_STREAKS, null)),
   streakKind: 'preflop',
-  boards: { open: false, tab: 'preflop', data: { daily: null, preflop: null, postflop: null } },
+  // Leaderboard tab: the board on screen, each board's rows, and your last seen rank per board (for ▲).
+  boards: { tab: 'daily', data: { daily: null, preflop: null, postflop: null, fifty: null }, seenRank: readStoredJson(STORAGE_SEEN_RANKS, {}), climb: 0 },
   tablePrev: null,
   hudStreak: 0,
   solver: null,
@@ -1585,38 +1587,83 @@ const streakTimers = {};
 function queueStreakSubmit(kind) {
   clearTimeout(streakTimers[kind]);
   streakTimers[kind] = setTimeout(() => {
-    const best = S.streaks[kind]?.best ?? 0;
+    const best = myBest(kind);
     boards.submitStreak(kind, best).then((sent) => { if (sent) S.boards.data[kind] = null; }).catch(() => {});
   }, 4000);
 }
 
+const BOARD_IDS = ['daily', 'preflop', 'postflop', 'fifty'];
+const onBoardPage = () => S.mode === 'daily' && S.daily.view === 'board';
+const myBest = (tab) => (tab === 'fifty' ? S.fifty.score.best : S.streaks[tab]?.best) ?? 0;
+
 async function loadBoard(tab) {
-  S.boards.data[tab] = { status: 'loading' };
-  if (S.boards.open) render({ animate: false });
+  if (!S.boards.data[tab]) S.boards.data[tab] = { status: 'loading' };
+  if (onBoardPage()) render({ animate: false });
   try {
-    if (tab !== 'daily') await boards.submitStreak(tab, S.streaks[tab]?.best ?? 0).catch(() => {});
+    if (tab !== 'daily') await boards.submitStreak(tab, myBest(tab)).catch(() => {});
     else {
       const run = S.daily.runs[utcDateString()];
       if (run?.completed && run.ranked && !run.submitted) await syncDailyLeaderboard(run);
     }
     const board = tab === 'daily' ? await boards.dailyBoard(utcDateString()) : await boards.streakBoard(tab);
     S.boards.data[tab] = { status: 'ready', ...board };
+    const rank = board.mine?.rank ?? null;
+    const seen = S.boards.seenRank[tab];
+    if (S.boards.tab === tab) S.boards.climb = rank && seen ? Math.max(0, seen - rank) : 0;
+    if (rank) {
+      S.boards.seenRank = { ...S.boards.seenRank, [tab]: rank };
+      writeStoredJson(STORAGE_SEEN_RANKS, S.boards.seenRank);
+    }
   } catch {
     S.boards.data[tab] = { status: 'unavailable' };
   }
-  if (S.boards.open && S.boards.tab === tab) render({ animate: false });
+  if (onBoardPage()) render({ animate: false });
 }
 
+// The Leaderboard tab (it was the Daily tab): every board, with today's Daily one tap away.
 function openBoards(tab) {
-  S.boards.open = true;
-  S.boards.tab = ['daily', 'preflop', 'postflop'].includes(tab) ? tab : S.boards.tab;
+  if (BOARD_IDS.includes(tab)) S.boards.tab = tab;
+  S.boards.climb = 0;
+  S.mode = 'daily';
+  S.daily.view = 'board';
+  S.daily.date = utcDateString();
+  S.daily.set = dailySetForDate(S.daily.date);
+  S.daily.liveFeedback = null;
+  S.hand = null;
+  S.practice = null;
+  S.reviewReplay = null;
+  S.whatIf = false;
+  S.raiseOpen = false;
+  S.analysisDismissed = true;
+  syncUrl();
   render({ animate: false });
+  // Show the board on screen first; refresh the others quietly so their tiles show your rank.
   void loadBoard(S.boards.tab);
+  for (const other of BOARD_IDS) if (other !== S.boards.tab && S.boards.data[other]?.status !== 'ready') void loadBoard(other);
 }
 
-function boardsDialog() {
+function boardPage() {
   const canSignIn = Boolean(S.account.provider && S.account.provider !== 'guest' && (S.account.email || S.account.google));
-  return boardsDialogHtml({ tab: S.boards.tab, boards: S.boards.data, streaks: S.streaks, canSignIn });
+  const today = utcDateString();
+  const set = dailySetForDate(today);
+  const run = S.daily.runs[today];
+  const done = Boolean(run?.completed);
+  const summary = done ? summarizeDailyRun(run.entries) : null;
+  const rankOf = (tab) => (S.boards.data[tab]?.status === 'ready' ? S.boards.data[tab].mine?.rank ?? null : null);
+  const tiles = {
+    daily: { value: summary?.totalPoints ?? 0, rank: rankOf('daily') },
+    preflop: { value: S.streaks.preflop.best, rank: rankOf('preflop'), live: S.streaks.preflop.run > 0 },
+    postflop: { value: S.streaks.postflop.best, rank: rankOf('postflop'), live: S.streaks.postflop.run > 0 },
+    fifty: { value: S.fifty.score.best, rank: rankOf('fifty'), live: S.fifty.score.streak > 0 },
+  };
+  return leaderboardPageHtml({
+    tab: S.boards.tab,
+    boards: S.boards.data,
+    tiles,
+    daily: { number: set.number, done, started: Boolean(run?.entries?.some(Boolean)), points: summary?.totalPoints ?? 0, maxPoints: summary?.maxPoints ?? 0 },
+    canSignIn,
+    climb: S.boards.climb,
+  });
 }
 
 // ---------- daily puzzle competition ----------
@@ -1925,6 +1972,10 @@ function advanceDailyPuzzle() {
   const anyUnanswered = nextIdx !== -1 ? nextIdx : run.entries.findIndex((e) => !e);
   if (anyUnanswered !== -1) {
     loadDailyPuzzle(anyUnanswered, { openReview: false });
+  } else if (set.date === utcDateString()) {
+    S.daily.liveFeedback = null;
+    S.boards.data.daily = null;
+    openBoards('daily');
   } else {
     S.daily.view = 'summary';
     S.daily.liveFeedback = null;
@@ -3019,8 +3070,10 @@ function pickFifty(table, play) {
   if (!F.picks.every(Boolean)) return render({ animate: false });
   const { correct } = gradeFiftyFifty(F.deal, F.picks);
   const streak = correct ? F.score.streak + 1 : 0;
+  const newBest = streak > F.score.best;
   F.score = { right: F.score.right + (correct ? 1 : 0), played: F.score.played + 1, streak, best: Math.max(F.score.best, streak) };
   writeStoredJson(STORAGE_FIFTY_KEY, F.score);
+  if (newBest) queueStreakSubmit('fifty');
   F.fresh = true;
   render({ animate: false });
   document.querySelector('.ff-next-big')?.focus({ preventScroll: true });
@@ -3044,6 +3097,7 @@ function fiftyWorkspace() {
 }
 
 function workspace() {
+  if (S.mode === 'daily' && S.daily.view === 'board') return boardPage();
   if (S.mode === 'daily') {
     const today = utcDateString();
     const set = S.daily.set ?? dailySetForDate(S.daily.date);
@@ -3272,10 +3326,10 @@ function render({ animate = true } = {}) {
       <main id="workspace" class="workspace" tabindex="-1">${workspace()}</main>
     </div>
   </div>
-  ${settingsDialog()}${S.leaksOpen ? leaksDialog() : ''}${S.account.dialogOpen ? accountDialog() : ''}${S.daily.promptOpen ? dailyPromptDialog() : ''}${S.boards.open ? boardsDialog() : ''}`;
+  ${settingsDialog()}${S.leaksOpen ? leaksDialog() : ''}${S.account.dialogOpen ? accountDialog() : ''}${S.daily.promptOpen ? dailyPromptDialog() : ''}`;
   // The Coach re-renders when solver packs or the AI check arrive. When nothing on screen changed,
   // leave the page alone, so a reply being tapped or typed at that moment is not swapped out.
-  const quiet = !S.settingsOpen && !S.account.dialogOpen && !S.leaksOpen && !S.daily.promptOpen && !S.boards.open;
+  const quiet = !S.settingsOpen && !S.account.dialogOpen && !S.leaksOpen && !S.daily.promptOpen;
   if (S.mode === 'coach' && quiet && html === lastRenderedHtml && el.firstElementChild) return;
   lastRenderedHtml = html;
   const coachField = el.querySelector('[data-coach-form] input');
@@ -3296,12 +3350,6 @@ function render({ animate = true } = {}) {
     dialog?.addEventListener('close', () => { S.account.dialogOpen = false; });
   }
   if (S.leaksOpen) el.querySelector('#leaks-dialog')?.showModal();
-  if (S.boards.open) {
-    const dialog = el.querySelector('#boards-dialog');
-    dialog?.showModal();
-    dialog?.addEventListener('close', () => { S.boards.open = false; });
-    dialog?.addEventListener('click', (event) => { if (event.target === dialog) dialog.close(); });
-  }
   if (S.daily.promptOpen && !S.settingsOpen && !S.account.dialogOpen && !S.leaksOpen) {
     const prompt = el.querySelector('#daily-prompt');
     prompt?.showModal();
@@ -3373,7 +3421,7 @@ function setRoom(mode, { initial = false } = {}) {
   S.practice = null;
   S.rangesOpen = false;
   if (mode === 'daily') {
-    openDaily(S.daily.date);
+    openBoards();
     return;
   }
   if (ROOMS.includes(mode)) {
@@ -3503,7 +3551,6 @@ function onClick(event) {
 
   if (el('[data-mode]')) {
     const mode = el('[data-mode]').dataset.mode;
-    if (S.boards.open) { S.boards.open = false; document.getElementById('boards-dialog')?.close(); }
     if (mode === S.mode) return;
     if (ROOMS.includes(mode) && !S.profileHands.length && !S.account.user && S.account.status !== 'loading') writeStoredJson(STORAGE_PRACTICE_FIRST, true);
     if (ROOMS.includes(mode) && S.onboardingStage && !S.basicsCourse) {
@@ -3708,16 +3755,18 @@ function onClick(event) {
       if (S.basicsCourse.phase === 'complete' && !S.preferences.basicsCompleted) setPreferences({ basicsCompleted: true });
       return renderSetup(cmd === 'basics-answer' ? '[data-command="basics-next"]' : '#basics-course-title');
     }
-    case 'account-open': S.boards.open = false; return openAccount(el('[data-command]').dataset.authMode);
+    case 'account-open': return openAccount(el('[data-command]').dataset.authMode);
     case 'open-boards': return openBoards(el('[data-command]').dataset.boardTab);
     case 'board-tab': {
       const tab = el('[data-command]').dataset.boardTab;
+      if (!BOARD_IDS.includes(tab)) return;
       S.boards.tab = tab;
+      S.boards.climb = 0;
       render({ animate: false });
-      if (S.boards.data[tab]?.status !== 'ready') void loadBoard(tab);
+      void loadBoard(tab);
       return;
     }
-    case 'close-boards': S.boards.open = false; document.getElementById('boards-dialog')?.close(); break;
+    case 'daily-play': return openDaily(utcDateString());
     case 'close-account': S.account.dialogOpen = false; document.getElementById('account-dialog')?.close(); break;
     case 'account-mode': {
       const mode = el('[data-command]').dataset.authMode === 'signin' ? 'signin' : 'signup';
@@ -4429,7 +4478,8 @@ function init() {
   }
   if (room === 'daily') {
     S.room = 'preflop';
-    openDaily(dailyDateParam || utcDateString());
+    if (dailyDateParam) openDaily(dailyDateParam);
+    else openBoards();
   } else if (room === 'graph' || room === 'coach' || room === 'fifty' || room === 'profile' || !room) {
     S.mode = room || 'profile';
     S.room = 'preflop';

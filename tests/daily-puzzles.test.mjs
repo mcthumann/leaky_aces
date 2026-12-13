@@ -210,7 +210,7 @@ test('summaries, spoiler-free share text, and UI renderers work cleanly', () => 
     ] },
   });
   // The leaderboard leads the results page, and a player outside the top rows still sees their own place.
-  assert.ok(boardHtml.indexOf('daily-lb-list') < boardHtml.indexOf('daily-rows'));
+  assert.ok(boardHtml.indexOf('lb-list') < boardHtml.indexOf('daily-rows'));
   assert.match(boardHtml, /#27<\/strong> of 30/);
   assert.match(boardHtml, /is-me is-detached/);
   assert.match(cardHtml, /data-command="account-open"/);

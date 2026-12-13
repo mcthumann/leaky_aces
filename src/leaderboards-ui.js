@@ -1,7 +1,8 @@
 /**
  * @module leaderboards-ui
- * The Leaderboards dialog (Daily, Preflop streak, Postflop streak) and the ranked list it shares
- * with the Daily results page.
+ * The Leaderboard tab: one tile per board (today's Daily, Preflop streak, Postflop streak, 50/50
+ * streak) with your number on it, then the chosen board as a podium and a ranked list. Your row is
+ * always on screen, with the points you need to pass the next player.
  */
 import { icon, safe } from './ui.js';
 
@@ -9,61 +10,97 @@ export const BOARD_TABS = [
   { id: 'daily', label: 'Daily', icon: 'trophy' },
   { id: 'preflop', label: 'Preflop', icon: 'cards' },
   { id: 'postflop', label: 'Postflop', icon: 'chart' },
+  { id: 'fifty', label: '50/50', icon: 'split' },
 ];
-
-function rowHtml(row, detached = false) {
-  return `<li class="daily-lb-row board-row${row.me ? ' is-me' : ''}${detached ? ' is-detached' : ''}${row.rank <= 3 ? ` is-top is-top-${row.rank}` : ''}">
-    <span class="daily-lb-rank">${row.rank}</span>
-    <span class="daily-lb-name">${safe(row.name || 'Player')}${row.me ? ' <em>you</em>' : ''}</span>
-    <span class="daily-lb-score">${row.score}</span>
-  </li>`;
-}
-
-/** The ranked list, or a short state line when there is nothing to list. */
-export function boardListHtml(board, { canSignIn = false, mine = null, playDaily = false } = {}) {
-  if (!board || board.status === 'loading') {
-    return `<ol class="daily-lb-list board-list is-loading" aria-busy="true">${'<li class="daily-lb-row board-row is-ghost"><span></span><span></span><span></span></li>'.repeat(5)}</ol>`;
-  }
-  if (board.status !== 'ready') {
-    return canSignIn
-      ? `<div class="board-empty"><button type="button" class="btn btn-primary" data-command="account-open" data-auth-mode="signup">${icon('user', 15)} Join the leaderboard</button></div>`
-      : `<div class="board-empty board-offline" role="status">${icon('trophy', 22)}<span>Offline</span></div>`;
-  }
-  const rows = board.rows ?? [];
-  // A local score not yet on the board (another player's copy may be loading) still shows as "you".
-  const me = board.mine ?? (mine > 0 ? { rank: '–', name: 'You', score: mine, me: true } : null);
-  const meShown = rows.some((row) => row.me);
-  if (!rows.length && !me) {
-    return playDaily
-      ? `<div class="board-empty">${icon('trophy', 22)}<button type="button" class="btn btn-primary" data-mode="daily">Play today’s Daily</button></div>`
-      : `<div class="board-empty" role="status">${icon('trophy', 22)}</div>`;
-  }
-  return `<ol class="daily-lb-list board-list">${rows.map((row) => rowHtml(row)).join('')}${me && !meShown ? rowHtml({ ...me, me: true }, true) : ''}</ol>`;
-}
-
-/** The dialog: three tabs, your best on top of each streak board. */
-export function boardsDialogHtml({ tab, boards, streaks, canSignIn }) {
-  const board = boards[tab];
-  const mineBest = tab === 'daily' ? null : streaks[tab]?.best ?? 0;
-  const run = tab === 'daily' ? 0 : streaks[tab]?.run ?? 0;
-  const tabs = BOARD_TABS.map((t) => `<button type="button" role="tab" class="board-tab${t.id === tab ? ' is-active' : ''}" data-command="board-tab" data-board-tab="${t.id}" aria-selected="${t.id === tab}">${icon(t.icon, 15)}<span>${t.label}</span></button>`).join('');
-  const head = tab === 'daily' ? '' : `<div class="board-mine" aria-label="Your ${tab} streak">
-      <span class="board-mine-stat${run > 0 ? ' is-live' : ''}" title="Current streak">${flameSvg(16)}<strong>${run}</strong></span>
-      <span class="board-mine-stat" title="Your best">${icon('trophy', 16)}<strong>${mineBest}</strong></span>
-    </div>`;
-  return `<dialog class="explorer-dialog boards-dialog" id="boards-dialog" aria-labelledby="boards-title">
-    <header class="explorer-dialog-header">
-      <h2 id="boards-title">${icon('trophy', 18)} Leaderboards</h2>
-      <button class="explorer-close" type="button" data-command="close-boards" aria-label="Close leaderboards">×</button>
-    </header>
-    <div class="explorer-dialog-content board-content">
-      <div class="board-tabs" role="tablist">${tabs}</div>
-      ${head}
-      ${boardListHtml(board, { canSignIn, mine: mineBest, playDaily: tab === 'daily' })}
-    </div>
-  </dialog>`;
-}
 
 export function flameSvg(size = 13) {
   return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2c1 3.5-1.5 5.2-1.5 8 0 1.4 1 2.5 2.3 2.5 1.5 0 2.4-1.2 2.2-3 2.2 1.6 3.5 4.1 3.5 6.6A6.5 6.5 0 0 1 12 22.6 6.5 6.5 0 0 1 5.5 16c0-5.2 5.2-7.4 6.5-14Z"/></svg>`;
+}
+
+const initial = (name) => safe((String(name || '?').trim()[0] || '?').toUpperCase());
+const ghostRows = (n) => '<li class="lb-row is-ghost"><span></span><span></span><span></span></li>'.repeat(n);
+
+function rowHtml(row, { gap = null, climb = 0, detached = false } = {}) {
+  return `<li class="lb-row${row.me ? ' is-me' : ''}${detached ? ' is-detached' : ''}${climb > 0 ? ' is-climb' : ''}">
+    <span class="lb-rank">${row.rank}</span>
+    <span class="lb-name"><span class="lb-avatar" aria-hidden="true">${initial(row.name)}</span><span class="lb-name-text">${safe(row.name || 'Player')}</span>${row.me ? '<em>you</em>' : ''}${climb > 0 ? `<b class="lb-climb">▲${climb}</b>` : ''}</span>
+    ${gap ? `<span class="lb-gap" title="Points to pass #${gap.rank}">+${gap.points}</span>` : '<span></span>'}
+    <span class="lb-score">${row.score}</span>
+  </li>`;
+}
+
+function podiumHtml(rows, climb) {
+  const slot = (rank) => {
+    const row = rows.find((r) => r.rank === rank);
+    if (!row) return `<div class="lb-step is-${rank} is-empty"><span class="lb-step-avatar"></span><span class="lb-step-block">${rank}</span></div>`;
+    return `<div class="lb-step is-${rank}${row.me ? ' is-me' : ''}${row.me && climb > 0 ? ' is-climb' : ''}">
+      ${rank === 1 ? `<span class="lb-crown" aria-hidden="true">${icon('trophy', 18)}</span>` : ''}
+      <span class="lb-step-avatar">${initial(row.name)}</span>
+      <span class="lb-step-name">${safe(row.name || 'Player')}</span>
+      <span class="lb-step-score">${row.score}</span>
+      <span class="lb-step-block">${rank}</span>
+    </div>`;
+  };
+  return `<div class="lb-podium">${slot(2)}${slot(1)}${slot(3)}</div>`;
+}
+
+/** The chosen board: podium, ranks 4 and down, and your row pinned when it is further down. */
+export function boardListHtml(board, { canSignIn = false, climb = 0, empty = '' } = {}) {
+  if (!board || board.status === 'loading') {
+    return `<div class="lb-board is-loading" aria-busy="true">${podiumHtml([], 0)}<ol class="lb-list">${ghostRows(4)}</ol></div>`;
+  }
+  if (board.status !== 'ready') {
+    return canSignIn
+      ? `<div class="lb-empty"><button type="button" class="btn btn-primary" data-command="account-open" data-auth-mode="signup">${icon('user', 15)} Join the leaderboard</button></div>`
+      : `<div class="lb-empty" role="status">${icon('trophy', 26)}<span>Offline</span></div>`;
+  }
+  const rows = board.rows ?? [];
+  const me = board.mine ?? null;
+  if (!rows.length && !me) return `<div class="lb-board">${podiumHtml([], 0)}${empty}</div>`;
+  const all = me && !rows.some((r) => r.me) ? [...rows, me] : rows;
+  const above = me && me.rank > 1 ? all.filter((r) => r.rank < me.rank).sort((a, b) => b.rank - a.rank)[0] : null;
+  const gap = above ? { rank: above.rank, points: Math.max(1, above.score - me.score + 1) } : null;
+  const list = rows.filter((r) => r.rank > 3);
+  const meShown = rows.some((r) => r.me);
+  const listHtml = list.map((r) => rowHtml(r, r.me ? { gap, climb } : {})).join('')
+    + (me && !meShown ? rowHtml(me, { gap, climb, detached: true }) : '');
+  const total = board.total ?? rows.length;
+  return `<div class="lb-board">
+    ${podiumHtml(rows, climb)}
+    ${me && me.rank <= 3 && gap ? `<p class="lb-chase">+${gap.points} <span>to #${gap.rank}</span></p>` : ''}
+    ${listHtml ? `<ol class="lb-list">${listHtml}</ol>` : ''}
+    ${total > 3 ? `<p class="lb-field">${me ? `#${me.rank} / ` : ''}${total}</p>` : ''}
+  </div>`;
+}
+
+/**
+ * The tab. `tiles`: { daily, preflop, postflop, fifty } each { value, rank, live } (live: a streak
+ * running now). `daily`: { number, done, started, points, maxPoints }.
+ */
+export function leaderboardPageHtml({ tab, boards, tiles, daily, canSignIn, climb = 0 }) {
+  const tileHtml = BOARD_TABS.map((t) => {
+    const tile = tiles[t.id] ?? {};
+    const value = tile.value ?? 0;
+    const sub = tile.rank ? `#${tile.rank}` : '';
+    return `<button type="button" role="tab" class="lb-tile is-${t.id}${t.id === tab ? ' is-active' : ''}${tile.live ? ' is-live' : ''}" data-command="board-tab" data-board-tab="${t.id}" aria-selected="${t.id === tab}" aria-label="${t.label}">
+      <span class="lb-tile-head">${icon(t.icon, 14)}<span>${t.label}</span></span>
+      <span class="lb-tile-value">${t.id !== 'daily' && tile.live ? flameSvg(15) : ''}${t.id === 'daily' && !daily.done ? '—' : value}</span>
+      <span class="lb-tile-rank">${sub || '&nbsp;'}</span>
+    </button>`;
+  }).join('');
+
+  const playCta = daily.done
+    ? `<div class="lb-cta is-done"><span class="lb-cta-score"><strong>${daily.points}</strong><small>/${daily.maxPoints}</small></span><button type="button" class="btn btn-ghost" data-command="daily-show-summary">Results</button></div>`
+    : `<button type="button" class="lb-cta lb-play" data-command="daily-play">${icon('trophy', 18)}<span>${daily.started ? 'Finish' : 'Play'} Daily #${daily.number}</span>${icon('chevron', 16)}</button>`;
+  const head = tab === 'daily' ? playCta : '';
+  const empty = tab === 'daily' ? '' : `<div class="lb-empty is-inline">${flameSvg(22)}</div>`;
+
+  return `<header class="room-header lb-header"><h1>${icon('trophy', 22)} Leaderboard</h1></header>
+  <div class="lb-page">
+    <div class="lb-tiles" role="tablist">${tileHtml}</div>
+    ${head}
+    <section class="panel lb-panel" aria-label="${safe(BOARD_TABS.find((t) => t.id === tab)?.label ?? '')} leaderboard">
+      ${boardListHtml(boards[tab], { canSignIn, climb, empty })}
+    </section>
+  </div>`;
 }

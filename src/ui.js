@@ -101,7 +101,7 @@ export const roomData = {
   preflop: { nav:'Preflop', name:'Preflop Room', title:'Preflop', icon:'cards' },
   postflop: { nav:'Postflop', name:'Postflop Room', title:'Postflop', icon:'chart' },
   hand: { nav:'Full hand', name:'Full-Hand Room', title:'Full Hand', icon:'hand' },
-  daily: { nav:'Daily', short:'Daily', name:'Daily Challenge', title:'Daily Challenge', icon:'trophy' },
+  daily: { nav:'Leaderboard', short:'Ranks', name:'Leaderboard', title:'Leaderboard', icon:'trophy' },
   profile: { nav:'Player profile', short:'Profile', name:'Player Profile', title:'Player Profile', icon:'user' },
   coach: { nav:'Coach', short:'Coach', name:'Coach', title:'Coach', icon:'coach' },
   fifty: { nav:'50/50', short:'50/50', name:'50/50', title:'50/50', icon:'split' },
