@@ -3505,8 +3505,6 @@ function onClick(event) {
     const mode = el('[data-mode]').dataset.mode;
     if (S.boards.open) { S.boards.open = false; document.getElementById('boards-dialog')?.close(); }
     if (mode === S.mode) return;
-    if (S.mode === 'hand' && S.hand && !S.hand.complete && !S.practice
-      && !window.confirm('Leaving Full Hand will end this hand. Leave the room?')) return;
     if (ROOMS.includes(mode) && !S.profileHands.length && !S.account.user && S.account.status !== 'loading') writeStoredJson(STORAGE_PRACTICE_FIRST, true);
     if (ROOMS.includes(mode) && S.onboardingStage && !S.basicsCourse) {
       setPreferences({ onboardingCompleted: true });
@@ -3780,8 +3778,6 @@ function onClick(event) {
     case 'daily-prompt-play': {
       S.daily.promptOpen = false;
       document.getElementById('daily-prompt')?.close();
-      if (S.mode === 'hand' && S.hand && !S.hand.complete && !S.practice
-        && !window.confirm('Leaving Full Hand will end this hand. Leave the room?')) break;
       S.daily.date = utcDateString();
       return setRoom('daily');
     }
