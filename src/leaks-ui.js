@@ -81,15 +81,6 @@ function chartSvg(trend) {
   <div class="gto-xaxis"><span>${safe(trend.unit === 'hands' ? 'Hand' : 'Decision')} ${fmt(trend.points[0].i)}</span><span>${fmt(trend.points.at(-1).i)}</span></div>`;
 }
 
-function chartTable(trend) {
-  const every = Math.max(1, Math.ceil(trend.points.length / 12));
-  const rows = trend.points.filter((_, k) => k % every === 0 || k === trend.points.length - 1);
-  return `<details class="gto-table"><summary>Show as a table</summary><table>
-    <thead><tr><th scope="col">${trend.unit === 'hands' ? 'Hand' : 'Decision'}</th><th scope="col">Closeness to GTO</th></tr></thead>
-    <tbody>${rows.map((p) => `<tr><td>${fmt(p.i)}</td><td>${p.value.toFixed(1)}%</td></tr>`).join('')}</tbody>
-  </table></details>`;
-}
-
 function gtoChart(trend, { source, range, counts }) {
   const sourceTab = (id, label, n) => `<button type="button" role="tab" class="gto-seg${source === id ? ' is-on' : ''}" data-leaks-source="${id}" aria-selected="${source === id}">${safe(label)} <small>${fmt(n)}</small></button>`;
   const rangeTab = (n) => `<button type="button" class="gto-range${range === n ? ' is-on' : ''}" data-leaks-range="${n}" aria-pressed="${range === n}">${n ? n : 'All'}</button>`;
@@ -113,8 +104,7 @@ function gtoChart(trend, { source, range, counts }) {
     </div>
     ${trend.enough
     ? `<div class="gto-chart ${up ? 'is-up' : 'is-down'}">${chartSvg(trend)}</div>
-       <p class="gto-explain">${safe(explain)} High ${trend.high.toFixed(0)}%, low ${trend.low.toFixed(0)}%.</p>
-       ${chartTable(trend)}`
+       <p class="gto-explain">${safe(explain)} High ${trend.high.toFixed(0)}%, low ${trend.low.toFixed(0)}%.</p>`
     : `<div class="gto-none"><p>${source === 'app'
       ? `The chart starts after ${need} graded decisions in the trainer. You have ${fmt(trend.total)}.`
       : trend.total ? `The chart needs at least ${need} uploaded hands with repeat spots. You have ${fmt(trend.total)}.` : 'Upload your hand histories to see how close to GTO your real games are.'}</p>

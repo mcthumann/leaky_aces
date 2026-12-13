@@ -84,11 +84,6 @@
 .gto-cross[hidden], .gto-dot[hidden], .gto-tip[hidden] { display: none; }
 .gto-xaxis { display: flex; justify-content: space-between; margin-top: 6px; color: var(--text-muted); font-size: .7rem; font-variant-numeric: tabular-nums; }
 .gto-explain { margin: 14px 0 0; color: var(--text-muted); font-size: var(--fs-small, .78rem); line-height: 1.5; }
-.gto-table { margin-top: 8px; font-size: var(--fs-small, .78rem); color: var(--text-muted); }
-.gto-table summary { cursor: pointer; width: max-content; }
-.gto-table table { margin-top: 8px; border-collapse: collapse; font-variant-numeric: tabular-nums; }
-.gto-table th, .gto-table td { text-align: left; padding: 3px 18px 3px 0; color: var(--text); font-weight: 500; }
-.gto-table th { color: var(--text-muted); }
 .gto-none { margin-top: 16px; padding: 22px; border-radius: var(--radius-lg, 8px); background: var(--bg-raised); display: grid; gap: 12px; justify-items: start; }
 .gto-none p { margin: 0; color: #c4cad1; }
 
