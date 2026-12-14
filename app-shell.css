@@ -832,7 +832,7 @@ body {
   font-size: 14px;
 }
 
-/* Classic editorial serif titles — dignified weight, calm tracking */
+/* Page titles: the app's sans, bold, slightly tight */
 .room-header h1,
 .explorer-graph-intro h1,
 .kg-learn-top h1,
@@ -841,8 +841,8 @@ body {
 .map-head h1,
 .profile-page h1,
 .explorer-dialog-header h2 {
-  font-family: Georgia, 'Iowan Old Style', 'Palatino Linotype', 'Book Antiqua', serif !important;
-  font-weight: 600 !important;
+  font-family: var(--font-display) !important;
+  font-weight: 700 !important;
   letter-spacing: -0.01em !important;
   color: #f2f4f6;
 }
@@ -850,8 +850,8 @@ body {
 .panel-heading h2,
 .unlock-head h2,
 .map-detail h2 {
-  font-family: Georgia, 'Iowan Old Style', 'Palatino Linotype', 'Book Antiqua', serif;
-  font-weight: 600;
+  font-family: var(--font-display);
+  font-weight: 650;
   letter-spacing: 0;
 }
 

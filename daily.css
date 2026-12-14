@@ -91,6 +91,7 @@
 }
 
 /* ---------- Leaderboard tab: tiles, Daily button, podium, ranked list ---------- */
+#app .lb-header { max-width: 720px; width: 100%; margin-left: auto; margin-right: auto; box-sizing: border-box; }
 #app .lb-header h1 { display: inline-flex; align-items: center; gap: 10px; }
 #app .lb-header h1 svg { color: #ffd27a; filter: drop-shadow(0 0 6px rgba(255, 210, 122, .45)); }
 #app .lb-page { --gold: #ffd27a; --silver: #d7dde5; --bronze: #e0a36b; display: grid; gap: 14px; max-width: 720px; margin: 0 auto; width: 100%; }

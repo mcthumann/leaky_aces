@@ -1,13 +1,13 @@
 /* My game: hands played, high-level leaks, closeness to GTO, and the Coach as a pop-up over it. */
 .leaks-page { max-width: 880px; margin: 0 auto; display: grid; gap: 18px; padding-bottom: 24px; }
 .leaks-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-.leaks-header h1 { margin: 0; font: 600 var(--fs-page, 1.5rem)/1.2 var(--font-serif); }
+.leaks-header h1 { margin: 0; font: 700 var(--fs-page, 1.5rem)/1.2 var(--font-display); }
 .leaks-header-actions { display: flex; gap: 8px; align-items: center; }
 .leaks-header-actions .button { display: inline-flex; align-items: center; gap: 6px; }
 .leaks-account span { max-width: 14ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .leaks-panel, .gto-panel { padding: 20px 22px; }
-.leaks-panel h2, .gto-panel h2 { margin: 0; font: 600 var(--fs-panel, 1.05rem)/1.3 var(--font-serif); }
+.leaks-panel h2, .gto-panel h2 { margin: 0; font: 650 var(--fs-panel, 1.05rem)/1.3 var(--font-display); }
 .leaks-counts { display: flex; flex-wrap: wrap; gap: 8px 18px; color: var(--text-muted); font-size: .8rem; }
 .leaks-counts b { color: var(--text); margin-left: 4px; font-variant-numeric: tabular-nums; }
 .lesson-feature, .leaks-empty { background: linear-gradient(118deg, rgba(136,92,232,.12), transparent 85%), var(--bg-panel); }

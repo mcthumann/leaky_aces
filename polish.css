@@ -423,9 +423,9 @@ body:has([data-raise-form]) { touch-action: pan-y pinch-zoom; }
 }
 
 #app .analysis-modal-title > strong {
-  font-family: Georgia, 'Iowan Old Style', 'Palatino Linotype', serif;
+  font-family: var(--font-display);
   font-size: 1.15rem;
-  font-weight: 600;
+  font-weight: 700;
   color: #f2f4f6;
 }
 

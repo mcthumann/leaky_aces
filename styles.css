@@ -32,6 +32,8 @@
   --positive: #49a478;
   --negative: #c9686e;
 
+  /* Page and panel titles: the same sans as the rest of the app, so every tab reads as one product. */
+  --font-display: var(--font-sans);
   --font-serif: Georgia, 'Iowan Old Style', 'Palatino Linotype', 'Book Antiqua', serif;
   --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;
   --font-mono: ui-monospace, 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;
