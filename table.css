@@ -477,6 +477,11 @@ details.ranges-collapsible { box-shadow: none; }
   #app .sidebar nav .nav-link:has(.nav-short) > span:not(.nav-short) { display: none; }
   #app .sidebar nav .nav-link .nav-short { display: block; }
 }
+/* "Leaderboard" is the longest tab name: on the narrowest phones the labels get a touch smaller so it never cuts off. */
+@media (max-width: 380px) {
+  #app .sidebar nav .nav-link .nav-short { font-size: 10.5px; letter-spacing: -.01em; }
+  #app .sidebar nav .nav-link { padding-left: 2px; padding-right: 2px; }
+}
 #app :is(button, a, select, summary, input, [tabindex]):focus-visible { outline: 2px solid var(--accent-bright); outline-offset: 2px; }
 #app summary { cursor: pointer; }
 

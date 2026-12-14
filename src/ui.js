@@ -102,7 +102,7 @@ export const roomData = {
   preflop: { nav:'Preflop', name:'Preflop Room', title:'Preflop', icon:'cards' },
   postflop: { nav:'Postflop', name:'Postflop Room', title:'Postflop', icon:'chart' },
   hand: { nav:'Full hand', name:'Full-Hand Room', title:'Full Hand', icon:'hand' },
-  daily: { nav:'Leaderboard', short:'Ranks', name:'Leaderboard', title:'Leaderboard', icon:'trophy' },
+  daily: { nav:'Leaderboard', short:'Leaderboard', name:'Leaderboard', title:'Leaderboard', icon:'trophy' },
   // My game: hands played, high-level leaks and the Coach on them. It replaced the Coach and Profile tabs.
   profile: { nav:'My game', short:'My game', name:'My game', title:'My game', icon:'coach' },
   coach: { nav:'Coach', short:'Coach', name:'Coach', title:'Coach', icon:'coach' },

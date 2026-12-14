@@ -106,7 +106,7 @@ test('the Leaderboard tab shows a podium, your row, and the points to pass the n
   });
   assert.match(html, /lb-podium/);
   assert.match(html, /lb-row is-me is-detached is-climb/);
-  assert.match(html, /\+4<\/span>/, 'needs 12 - 9 + 1 = 4 to pass #4');
+  assert.match(html, /\+4 to #4<\/span>/, 'needs 12 - 9 + 1 = 4 to pass #4');
   assert.match(html, /▲2/);
   assert.match(html, /data-board-tab="fifty"/);
   assert.doesNotMatch(html, /undefined|NaN/);

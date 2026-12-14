@@ -25,7 +25,7 @@ function rowHtml(row, { gap = null, climb = 0, detached = false } = {}) {
   return `<li class="lb-row${row.me ? ' is-me' : ''}${detached ? ' is-detached' : ''}${climb > 0 ? ' is-climb' : ''}">
     <span class="lb-rank">${row.rank}</span>
     <span class="lb-name"><span class="lb-avatar" aria-hidden="true">${initial(row.name)}</span><span class="lb-name-text">${safe(row.name || 'Player')}</span>${row.me ? '<em>you</em>' : ''}${climb > 0 ? `<b class="lb-climb">▲${climb}</b>` : ''}</span>
-    ${gap ? `<span class="lb-gap" title="Points to pass #${gap.rank}">+${gap.points}</span>` : '<span></span>'}
+    ${gap ? `<span class="lb-gap" title="Points to pass #${gap.rank}">+${gap.points} to #${gap.rank}</span>` : '<span></span>'}
     <span class="lb-score">${row.score}</span>
   </li>`;
 }
