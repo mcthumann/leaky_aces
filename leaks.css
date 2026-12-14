@@ -90,10 +90,13 @@
 /* The page behind holds still, so focusing the Coach's text box can't scroll it away. */
 html:has(.leak-coach-overlay), html:has(.leak-coach-overlay) body { overflow: hidden; overscroll-behavior: none; }
 .leak-coach-overlay {
-  position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 24px;
-  background: rgba(6, 5, 9, .72); backdrop-filter: blur(3px); animation: leak-coach-in .18s ease-out;
+  position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 12px;
+  /* The Coach is a full page in the app's own purple room, not a dark window over My game. */
+  background: radial-gradient(ellipse 65% 58% at 58% 44%, rgba(190, 170, 255, .085), transparent 72%),
+    radial-gradient(ellipse 125% 105% at 55% 40%, #30245b 0%, #241948 50%, #130e26 100%), #1f1640;
+  animation: leak-coach-in .18s ease-out;
 }
-.leak-coach-overlay .coach-scene { width: min(1280px, 100%); height: min(860px, calc(100dvh - 48px)); min-height: 0; box-shadow: 0 30px 80px rgba(0, 0, 0, .6), inset 0 0 0 1px rgba(255, 255, 255, .06); }
+.leak-coach-overlay .coach-scene { width: min(1280px, 100%); height: min(900px, calc(100dvh - 24px)); min-height: 0; background: none; box-shadow: none; }
 .leak-coach-close {
   all: unset; cursor: pointer; position: absolute; z-index: 3; top: max(30px, calc((100dvh - 860px) / 2 + 6px)); right: max(30px, calc((100vw - 1280px) / 2 + 6px));
   width: 36px; height: 36px; display: grid; place-items: center; border-radius: 999px;

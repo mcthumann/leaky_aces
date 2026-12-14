@@ -10,7 +10,7 @@
  * `data-coach-*` attributes that `app.js` routes.
  */
 import { GRAPH_NODES, GRAPH_STREETS } from './knowledge-graph.js';
-import { positionsFor, rangeMatrix } from './game.js';
+import { positionsFor, preflopCommitted, rangeMatrix } from './game.js';
 import { card as tableCard } from './table.js';
 import { cardTiles } from './card-tiles.js';
 import { LESSON_STAGES, lessonStage } from './coach-lessons.js';
@@ -251,7 +251,56 @@ const SEAT = (i, n) => {
   return { x: 50 + 43 * Math.cos(angle), y: 50 + 41 * Math.sin(angle) };
 };
 
-/** The newest hand the lesson is talking about, dealt on a felt behind the chat. */
+const round2 = (n) => Math.round(n * 100) / 100;
+/**
+ * What each seat has done so far, the way the trainer's own table shows it: who opened or bet,
+ * who folded, and who is still to act. Same rules as `spotView` in app.js.
+ */
+export function seatActions(spot, hero, villain, order) {
+  const preflop = (spot.street ?? 'preflop') === 'preflop';
+  const firstIn = preflop && spot.spotType === 'rfi';
+  const facing = !firstIn && (spot.toCall ?? 0) > 0;
+  const heroIdx = order.indexOf(hero);
+  const oppIdx = order.indexOf(villain);
+  const active = new Set(spot.activePositions?.length ? spot.activePositions : [hero, villain]);
+  let heroIn = 0;
+  try { heroIn = spot.heroCommitted ?? (preflop ? preflopCommitted({ ...spot, heroPosition: hero }) : 0); } catch { heroIn = 0; }
+
+  const postOrder = ['SB', 'BB', ...order.filter((p) => p !== 'SB' && p !== 'BB')];
+  const checked = !preflop && !facing && postOrder.indexOf(villain) >= 0 && postOrder.indexOf(villain) < postOrder.indexOf(hero);
+  // The hero already put in a raise when the villain re-raises from behind, or when it is a 4-bet spot.
+  const heroRaised = preflop && facing && (spot.decisionKind === 'vsThreeBet' || spot.spotType === 'four-bet' || (oppIdx > heroIdx && hero !== 'BB' && hero !== 'SB'));
+  // Without a recorded amount, the hero's open comes from the pot: both raises plus the dead blinds.
+  if (heroRaised && spot.heroCommitted == null && Number.isFinite(spot.pot)) {
+    const dead = ['SB', 'BB'].filter((p) => p !== hero && p !== villain).reduce((n, p) => n + (p === 'BB' ? 1 : 0.5), 0);
+    heroIn = Math.max(0, (spot.pot - spot.toCall - dead) / 2);
+  }
+  const villainIn = round2(heroIn + (spot.toCall ?? 0));
+  const map = new Map();
+  order.forEach((pos, idx) => {
+    if (pos === hero) {
+      if (heroRaised) map.set(pos, { label: heroIn > 0 ? `Opened ${round2(heroIn)}` : 'Opened', state: 'acted' });
+      return;
+    }
+    if (pos === villain && facing) {
+      const verb = !preflop ? 'Bets' : heroRaised ? '3-bets to' : 'Opens to';
+      map.set(pos, { label: `${verb} ${villainIn}`, state: 'acted' });
+      return;
+    }
+    if (pos === villain && checked) { map.set(pos, { label: 'Checks', state: 'acted' }); return; }
+    if (pos === villain && !preflop) { map.set(pos, { label: 'In the hand', state: 'live' }); return; }
+    const yetToAct = preflop && !heroRaised && idx > heroIdx && (firstIn || (oppIdx >= 0 && oppIdx < heroIdx));
+    if (pos === villain || yetToAct || (preflop && active.has(pos) && pos !== villain && !heroRaised && idx > heroIdx)) {
+      map.set(pos, { label: 'To act', state: 'waiting' });
+      return;
+    }
+    // A recorded hand only knows the two players in the decision, so the other seats stay unlabelled.
+    if (!spot.importedDecision) map.set(pos, { label: 'Folded', state: 'out' });
+  });
+  return map;
+}
+
+/** The newest hand the lesson is talking about, dealt on a felt beside the panel. */
 function tableScene(lesson, upto = Infinity) {
   const hand = [...(lesson?.messages ?? [])].slice(0, upto + 1).reverse().find((m) => m.card?.type === 'hand')?.card;
   const spot = lesson?.spot ?? {};
@@ -264,14 +313,17 @@ function tableScene(lesson, upto = Infinity) {
   const seats = [...order.slice(from), ...order.slice(0, from)];
   const pot = hand?.pot ?? lesson?.facts?.pot;
   const price = hand?.toCall ?? (lesson?.facts?.facing ? lesson.facts.toCall : 0);
+  const actions = seatActions({ ...spot, board, street: board.length ? spot.street ?? 'flop' : 'preflop', toCall: price || spot.toCall }, hero, villain, order);
   return `<div class="coach-table">
     <div class="rail"><div class="felt"><div class="felt-ring"></div></div></div>
     ${seats.map((pos, i) => {
       const { x, y } = SEAT(i, seats.length);
+      const act = actions.get(pos);
       const role = pos === hero ? 'is-hero' : pos === villain ? 'is-villain' : '';
-      return `<div class="coach-seat ${role}" style="left:${x.toFixed(1)}%;top:${y.toFixed(1)}%">
+      return `<div class="coach-seat ${role}${act ? ` is-${act.state}` : ''}" style="left:${x.toFixed(1)}%;top:${y.toFixed(1)}%">
         ${pos === hero ? `<span class="coach-seat-cards">${heroCards.map((c) => tableCard(c, { size: 'md' })).join('')}</span>` : pos === villain ? `<span class="coach-seat-cards">${tableCard(null, { size: 'sm', hidden: true })}${tableCard(null, { size: 'sm', hidden: true })}</span>` : ''}
         <span class="coach-seat-plate">${safe(pos)}${pos === hero ? ' <small>You</small>' : ''}</span>
+        ${act ? `<span class="coach-seat-act">${safe(act.label)}</span>` : ''}
       </div>`;
     }).join('')}
     <div class="coach-table-center">
