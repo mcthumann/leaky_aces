@@ -18,7 +18,7 @@ Apple's guideline 4.2 rejects apps that are only a website in a frame. RangeLab 
 ```
 capacitor.config.json        Wrapper settings: bundled files only, CapacitorHttp and cookies off
 ios/App/App.xcodeproj        The Xcode project (open this in Xcode)
-ios/App/App/Info.plist       App name, orientations, export-compliance answer, no permissions requested
+ios/App/App/Info.plist       App name, orientations (iPhone portrait only, iPad all four), export-compliance answer, no permissions requested
 ios/App/App/PrivacyInfo.xcprivacy  Apple privacy manifest: no tracking, no data collected
 ios/App/App/Assets.xcassets  App icon (1024 px) and launch screen
 ios/App/CapApp-SPM           Swift Package Manager glue that Capacitor manages (do not edit)

@@ -78,7 +78,7 @@ export function renderImportArea(uiState) {
   </div>`;
 
   if (uiState.compact) return `<section class="panel import-panel">
-    <div class="profile-import-heading"><h2>Import cash hands</h2><p>Choose a hand history file or paste the original text. Analysis runs in this browser.</p></div>
+    <div class="profile-import-heading"><h2>Import cash hands</h2><p>Choose a hand history file or paste the original text. Analysis runs on this device.</p></div>
     ${uploaderContent}
   </section>`;
   if (!hasUploaded) {

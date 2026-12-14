@@ -184,7 +184,7 @@ export function renderLeaksHome({ counts, leaks, trend, source, range, account =
     ${moreLessons(leaks.slice(1, 3))}
     ${played ? gtoChart(trend, { source, range, counts, grading }) : ''}
     ${bookmarkList(bookmarks)}
-    ${importOpen ? '' : '<p class="leaks-privacy">Hand histories stay in this browser. A small sample is a starting point for review.</p>'}
+    ${importOpen ? '' : '<p class="leaks-privacy">Hand histories stay on this device. A small sample is a starting point for review.</p>'}
   </div>`;
 }
 

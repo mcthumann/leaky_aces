@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { readFile, readdir } from 'node:fs/promises';
 import { iosAccountConfig } from '../scripts/ios-config.mjs';
-import { contentSecurityPolicy } from '../src/privacy.js';
+import { contentSecurityPolicy, privacyNoteHtml } from '../src/privacy.js';
 
 const root = new URL('../', import.meta.url);
 const read = (path) => readFile(new URL(path, root), 'utf8');
@@ -82,4 +82,26 @@ test('Apple privacy files declare no tracking and no collected data', async () =
   assert.doesNotMatch(plist, /NSAppTransportSecurity|NSAllowsArbitraryLoads/, 'no exceptions to iOS network security');
   assert.match(plist, /<key>ITSAppUsesNonExemptEncryption<\/key>\s*<false\/>/);
   assert.doesNotMatch(plist, /UsageDescription/, 'the app asks for no camera, location, contacts or other permissions');
+});
+
+test('the App Store build is a release build: no web inspector, iPhone held upright', async () => {
+  const config = JSON.parse(await read('capacitor.config.json'));
+  assert.equal(config.ios?.webContentsDebuggingEnabled, false, 'Safari Web Inspector stays off in the shipped app');
+  // Landscape on iPhone clips the raise slider and the 50/50 result card, so the iPhone app is portrait only.
+  // iPad keeps every orientation (its own ~ipad key), which iPad multitasking requires.
+  const plist = await read('ios/App/App/Info.plist');
+  const iphone = plist.match(/<key>UISupportedInterfaceOrientations<\/key>\s*<array>([\s\S]*?)<\/array>/)[1];
+  assert.deepEqual(iphone.match(/UIInterfaceOrientation\w+/g), ['UIInterfaceOrientationPortrait']);
+  const ipad = plist.match(/<key>UISupportedInterfaceOrientations~ipad<\/key>\s*<array>([\s\S]*?)<\/array>/)[1];
+  assert.equal(ipad.match(/UIInterfaceOrientation\w+/g).length, 4);
+});
+
+test('inside the app, the privacy note talks about the app, not a browser', () => {
+  const app = privacyNoteHtml({ provider: 'guest' }, { nativeApp: true });
+  assert.match(app, /stored only in this app/);
+  assert.match(app, /delete the app/);
+  assert.doesNotMatch(app, /browser|F12|developer tools/i);
+  const web = privacyNoteHtml({ provider: 'guest' }, { nativeApp: false });
+  assert.match(web, /this browser/);
+  assert.match(web, /developer tools/);
 });

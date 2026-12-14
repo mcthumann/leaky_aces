@@ -6,7 +6,7 @@
   "ios": {
     "contentInset": "never",
     "backgroundColor": "#111214",
-    "webContentsDebuggingEnabled": true
+    "webContentsDebuggingEnabled": false
   },
   "plugins": {
     "CapacitorHttp": { "enabled": false },
