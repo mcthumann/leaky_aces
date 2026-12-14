@@ -895,7 +895,7 @@ details.ranges-collapsible { box-shadow: none; }
 
 @media (max-width: 760px) {
   #app .poker-table .table-center { gap: 6px !important; }
-  #app .poker-table .board-row { flex-direction: column; gap: 5px !important; min-height: 0 !important; }
+  #app .poker-table .board-row { flex-direction: row; gap: 5px !important; min-height: 0 !important; } /* all five on one line; it fits down to 360px */
   #app .poker-table .table-center .pc-board {
     width: 37px !important; height: 48px !important; font-size: 14.5px !important; border-radius: 8px !important;
   }
