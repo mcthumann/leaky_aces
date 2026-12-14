@@ -355,9 +355,14 @@ function refreshAccountViews() {
 }
 
 // Show the signed-in name (or Sign in) without redrawing a table that is mid-hand.
+
+/** The tab to light in the nav. First-run setup isn't any tab, so nothing is lit while it shows. */
+function navMode() {
+  return S.mode === 'profile' && S.onboardingStage && !S.basicsCourse ? '' : S.mode;
+}
 function refreshSidebar() {
   const current = root()?.querySelector('.sidebar');
-  if (current) current.outerHTML = sidebar(S.mode, S.players, S.account);
+  if (current) current.outerHTML = sidebar(navMode(), S.players, S.account);
 }
 
 function openAccount(mode) {
@@ -3398,7 +3403,7 @@ function workspace() {
     return `${tabs}${body}`;
   }
   if (S.mode === 'profile') {
-    if (S.account.status === 'loading') return '<div class="profile-page"><div class="room-header"><h1>Player Profile</h1></div><p class="account-note" role="status">Loading your profile…</p></div>';
+    if (S.account.status === 'loading') return '<div class="profile-page"><div class="room-header"><h1>My game</h1></div><p class="account-note" role="status">Loading your hands…</p></div>';
     if (S.basicsCourse) return renderBasicsCourse(S.basicsCourse);
     if (S.onboardingStage) return renderOnboarding({
       ...setupView(),
@@ -3536,7 +3541,7 @@ function render({ animate = true } = {}) {
   const analysisScroll = el.querySelector('.analysis-modal-grid')?.scrollTop;
   const coachScroll = el.querySelector('.coach-thread')?.scrollTop;
   const html = `<div class="app-shell${S.fourColorDeck ? ' four-color-deck' : ''}">
-    ${sidebar(S.mode, S.players, S.account)}
+    ${sidebar(navMode(), S.players, S.account)}
     <div class="app-main">
       <main id="workspace" class="workspace" tabindex="-1">${workspace()}</main>
     </div>
