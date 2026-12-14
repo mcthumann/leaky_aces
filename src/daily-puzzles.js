@@ -11,7 +11,7 @@
  *   4. River Bet Sizing Lab (Live WASM postflop-solver with full 25%–150% size curve)
  *   5. Boss River Decision (Precomputed river drills + live WASM postflop-solver)
  */
-import { createSpot, updateSpot } from './game.js';
+import { createSpot, preflopCommitted, updateSpot } from './game.js';
 
 export const DAILY_EPOCH = '2026-12-01';
 export const DAILY_COUNT = 5;
@@ -619,7 +619,7 @@ export function dailyActionLog(spot) {
   const between = (from, to) => PREFLOP_ORDER.slice(order(from) + 1, to ? order(to) : PREFLOP_ORDER.length);
 
   if (spot.street === 'preflop') {
-    const heroIn = spot.heroCommitted ?? 0;
+    const heroIn = preflopCommitted(spot);
     if (heroIn > 1 && spot.toCall > 0) {
       // The hero opened and the opponent re-raised; everyone else folds.
       PREFLOP_ORDER.slice(0, order(hero)).forEach(fold);
@@ -643,16 +643,20 @@ export function dailyActionLog(spot) {
   const oop = ip === hero ? opp : hero;
   const raiser = ip === 'BB' || ip === 'SB' ? oop : ip;
   const caller = raiser === hero ? opp : hero;
-  PREFLOP_ORDER.slice(0, order(raiser)).forEach(fold);
-  raiseTo(raiser, 2.5);
-  between(raiser).filter((p) => p !== caller).forEach(fold);
-  call(caller);
-
   const streets = STREETS_AFTER_FLOP.slice(0, STREETS_AFTER_FLOP.indexOf(spot.street) + 1);
   const facing = spot.toCall > 0;
   const startPot = round2(spot.pot - (facing ? spot.toCall : 0));
   const probe = spot.street === 'turn' && facing;
   let streetPot = spot.street === 'flop' || probe ? startPot : raiser === 'CO' ? 6.5 : 5.5;
+  // This is an illustrative line into a solved starting pot. Both players
+  // contribute the open size and only folded blinds supply dead money.
+  const dead = ['SB', 'BB'].filter((p) => p !== raiser && p !== caller)
+    .reduce((sum, p) => sum + committed[p], 0);
+  PREFLOP_ORDER.slice(0, order(raiser)).forEach(fold);
+  raiseTo(raiser, round2((streetPot - dead) / 2));
+  between(raiser).filter((p) => p !== caller).forEach(fold);
+  call(caller);
+
   const growth = round2(Math.max(0, startPot - streetPot));
   const earlier = streets.slice(0, -1);
   const flopBet = earlier.length === 2 ? Math.min(Math.round((streetPot / 3) * 20) / 20, round2(growth / 2)) : round2(growth / 2);

@@ -56,6 +56,7 @@ const PRECACHE_ASSETS = [
   './src/graph.js',
   './src/knowledge-graph.js',
   './src/hand-history.js',
+  './src/hand-line.js',
   './src/profile-ui.js',
   './src/account.js',
   './src/account-config.js',

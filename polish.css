@@ -2010,83 +2010,69 @@ html, body {
 #app .history-handle:hover, #app .history-peek:focus-within .history-handle {
   background: rgba(168, 140, 255, .26); border-color: rgba(196, 178, 255, .6); color: #fff;
 }
-#app .history-pop {
-  display: none; position: absolute; left: 0; bottom: calc(100% + 10px); width: max-content;
-  min-width: 320px; max-width: min(640px, calc(100vw - 24px));
-  padding: 14px 16px; border-radius: 14px;
-  background: linear-gradient(180deg, rgba(28, 21, 50, .97), rgba(19, 14, 35, .98));
-  border: 1px solid rgba(168, 140, 255, .42);
-  box-shadow: 0 22px 54px rgba(0, 0, 0, .72), 0 0 0 1px rgba(255, 255, 255, .06) inset;
-  backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
-  text-align: left;
-  animation: history-pop-in .15s cubic-bezier(.2, .9, .3, 1) both;
-}
-@keyframes history-pop-in {
-  from { opacity: 0; translate: 0 6px; scale: .98; }
-  to { opacity: 1; translate: 0 0; scale: 1; }
-}
-/* A bridge over the gap, so the pointer can move from the handle into the popup. */
-#app .history-pop::after { content: ''; position: absolute; left: 0; right: 0; top: 100%; height: 12px; }
-#app .history-peek:hover .history-pop, #app .history-peek:focus-within .history-pop { display: grid; gap: 10px; }
-
-#app .history-pop-head {
-  display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap;
-  padding-bottom: 9px; border-bottom: 1px solid rgba(168, 140, 255, .18);
-}
-#app .history-pop-head strong {
-  font-size: .78rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: #dcd0ff;
-}
-#app .history-pop-legend {
-  display: inline-flex; align-items: center; gap: 10px; font-size: .72rem; font-weight: 650; color: #a79ec0;
-}
-#app .history-pop-legend .is-bet { color: #f6cf8a; }
-#app .history-pop-legend .is-call { color: #a9c8f2; }
-#app .history-pop-legend .is-check { color: #cfd6de; }
-#app .history-pop-legend .is-fold { color: #8a929c; }
-
-#app .history-pop-body { display: grid; gap: 8px; }
-#app .history-pop .action-trail { justify-items: stretch; gap: 7px !important; width: 100%; }
-#app .history-pop .at-row {
-  justify-content: flex-start !important; align-items: center; gap: 8px !important;
-  padding: 7px 10px; border-radius: 10px;
-  background: rgba(255, 255, 255, .035);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .06);
-}
-#app .history-pop .at-street {
-  min-width: 44px !important; font-size: .72rem !important; font-weight: 800;
-  letter-spacing: .07em; color: #c4b2ff !important;
-}
-#app .history-pop .at-cards .ls-card {
-  font-size: .82rem !important; padding: 2px 5px !important; border-radius: 4px !important;
-}
-#app .history-pop .ls-pot {
-  font-size: .74rem !important; padding: 2px 8px !important;
-  background: rgba(168, 140, 255, .16) !important; color: #ece4ff !important;
-}
-#app .history-pop .at-tiles { gap: 5px !important; }
-#app .history-pop .action-trail .ls-tile {
-  min-width: 48px !important; padding: 5px 8px 6px !important; border-radius: 8px !important; gap: 2px !important;
-}
-#app .history-pop .action-trail .ls-tile i { font-size: .64rem !important; }
-#app .history-pop .action-trail .ls-tile b { font-size: 1rem !important; }
-#app .history-pop .action-trail .ls-tile b small { font-size: .78rem !important; }
-#app .history-pop .ls-share { font-size: .62rem !important; }
-/* When historyPeek wraps a line-strip inside a question popup, hide the duplicate inner legend */
-#app .history-pop .ls-legend { display: none !important; }
-
-/* In a question popup the handle sits at the top, so it opens downward. */
 #app .pq-panel-top .history-peek { flex: 1 1 auto; justify-content: center; }
-#app .pq-panel-top .history-pop { top: calc(100% + 10px); bottom: auto; left: 50%; transform: translateX(-50%); }
-#app .pq-panel-top .history-pop::after { top: auto; bottom: 100%; }
-#app .pq-panel-top .history-pop .line-strip { justify-content: center; }
-@media (max-width: 920px) {
-  /* Phones: open as a clean floating card above the status bar & decision buttons */
-  #app .table-status .history-pop {
-    position: fixed; left: 12px; right: 12px; bottom: calc(134px + env(safe-area-inset-bottom)); top: auto;
-    width: auto; min-width: 0; max-width: none;
-    max-height: 55dvh; overflow-y: auto;
-  }
-  #app .table-status .history-pop::after { display: none; }
+#app .history-peek { z-index: auto; }
+#app .history-handle { min-height: 36px; }
+#app .hl-dialog {
+  width: min(520px, calc(100vw - 24px)); max-width: none; max-height: min(86dvh, 760px); padding: 0;
+  margin: auto; border: 1px solid #ffffff26; border-radius: 20px; background: #181520; color: #f8f5ff;
+  font: 400 1rem/1.35 var(--font-sans); text-align: left; letter-spacing: normal; text-transform: none;
+  white-space: normal; overflow: auto; overscroll-behavior: contain; box-shadow: 0 24px 90px #000a;
+}
+#app .hl-dialog::backdrop { background: #08060db5; backdrop-filter: blur(4px); }
+#app .hl-dialog > header {
+  position: sticky; top: 0; display: flex; justify-content: space-between; align-items: center; padding: 8px 10px 8px 20px;
+  font-size: 1.15rem; background: #201c2b; border-bottom: 1px solid #ffffff16;
+}
+#app .hl-dialog > header button {
+  width: 42px; height: 42px; border: 0; border-radius: 50%; background: #ffffff0b; color: inherit; display: grid; place-items: center; cursor: pointer;
+}
+#app .hl-body { padding: 0 clamp(14px, 4vw, 22px); }
+.hl-line { padding: 14px 0; font-variant-numeric: tabular-nums; }
+.hl-line + .hl-line { border-top: 2px solid #9975d9; }
+.hl-player, .hl-pair, .hl-pair > span, .hl-heading, .hl-price { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; }
+.hl-player > span:last-child:not(.hl-card), .hl-pot { margin-left: auto; font-size: .89rem; color: #c5bcd4; }
+.hl-pair, .hl-price { justify-content: space-between; }
+.hl-player b, .hl-you b, .hl-price b { color: #d1baff; }
+.hl-card { display: inline-block; border-radius: 5px; background: #f5f3fa; font-size: .96rem; font-weight: 750; color: #15131b; padding: 4px; }
+.hl-h, .hl-d { color: #c22443; }
+.four-color-deck .hl-d { color: #1465bf; }
+.four-color-deck .hl-c { color: #09754e; }
+.hl-shared, .hl-note { margin-top: 8px; color: #ddd3eb; font-size: .94rem; }
+.hl-note { color: #bdb1cf; font-size: .85rem; }
+.hl-street { margin: 0; padding: 13px 0; border-bottom: 1px solid #ffffff19; }
+.hl-heading { margin-bottom: 6px; }
+.hl-heading strong { margin-right: 4px; }
+.hl-moves { color: #eae4f2; line-height: 1.75; text-wrap: pretty; }
+.hl-move { display: inline-block; }
+.hl-arrow { margin: 0 6px; color: #9489aa; }
+.hl-folds { color: #b7aec6; font-size: .9em; }
+.hl-price { padding-top: 12px; }
+#app .quick-coach > .history-peek { position: absolute; top: 9px; right: 60px; }
+#app .analysis-modal .history-handle { padding: 5px 10px; }
+#app .brief-tools { margin-top: 14px; }
+#app .analysis-brief { padding: 16px 4px; }
+#app .analysis-verdict { gap: 10px; }
+.analysis-verdict .quick-grade > span { margin-left: auto; color: #d2baff; font-weight: 700; font-size: 1.1rem; }
+#app .analysis-verdict .action-table-head, #app .analysis-verdict .action-row {
+  display: grid; grid-template-columns: minmax(0, 1fr) 78px 60px; gap: 5px; padding: 6px 5px; align-items: center;
+}
+#app .analysis-verdict .action-name { flex-wrap: wrap; gap: 4px; }
+#app .analysis-verdict .action-row { font-size: .97rem; cursor: default; }
+#app .analysis-verdict .action-row::after, #app .analysis-verdict .mix-ev-note { display: none; }
+#app .analysis-verdict .action-ev { padding-right: 0; }
+#app .analysis-verdict .action-chosen { border-left-color: var(--tone-color); background: color-mix(in srgb, var(--tone-color) 12%, transparent); }
+#app .analysis-verdict > p { font-size: 1rem; }
+#app .analysis-verdict .sz-review { margin: 0; }
+#app .sz-review-head { flex-wrap: wrap; }
+#app .sz-legend { margin-top: 0; font-size: .92rem; }
+.sz-ungraded { color: #c9bed8; font-size: .92rem; }
+@media (max-width: 500px) {
+  #app .analysis-modal-head .history-handle span { display: none; }
+  #app .analysis-modal-head .history-handle { padding: 6px; }
+  #app .analysis-verdict .action-row { font-size: .9rem; }
+  #app .quick-coach > .history-peek { top: calc(6px + env(safe-area-inset-top)); right: 54px; }
+  #app .quick-coach > .history-peek .history-handle { padding-inline: 9px; }
 }
 
 /* ---------- Seat count picker (Claude) ----------
@@ -3038,3 +3024,11 @@ html, body {
 #app .pq-simple .brief-more .pq-pair-item { max-width: 340px; margin: 0 auto 12px; }
 #app .pq-simple .brief-more .pq-grid { width: 100%; max-width: 320px !important; }
 #app .pq-simple > .btn { min-height: 44px; font-size: 1rem; width: 100%; justify-content: center; }
+@media (max-width: 500px) {
+  #app .analysis-modal-head { gap: 6px; }
+  #app .analysis-modal-title { gap: 7px; }
+  #app .analysis-modal-head .scenario-trigger { margin-left: 0; padding-inline: 9px; }
+  #app .analysis-modal-head .history-peek { margin-left: auto; }
+}
+.analysis-verdict .quick-grade small { display: block; font-size: .8rem; font-weight: 500; line-height: 1.5; color: #c9c1d8; }
+.analysis-verdict .quick-grade > span { text-align: right; }

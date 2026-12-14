@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { newHand, advance, applyHeroAction, heroToAct, toSpot, createRng } from '../src/simulation.js';
+import { renderHandLine } from '../src/hand-line.js';
 import { DECK } from '../src/game.js';
 import { resetConceptHistory } from '../src/concept-questions.js';
 import {
@@ -275,8 +276,7 @@ test('equity bands name the numbers around the price', async () => {
   assert.deepEqual(equityBands(30), { below: 'Under 26%', about: '26–34%', above: 'Over 34%' });
 });
 
-test('the line strip shows each street with the hero and the opponent only', async () => {
-  const { renderLineStrip } = await import('../src/pre-act-questions.js');
+test('range question history keeps all seats and shows the streets in play order', () => {
   const hand = {
     log: [
       { street: 'preflop', position: 'UTG', type: 'fold', label: 'Fold' },
@@ -287,34 +287,27 @@ test('the line strip shows each street with the hero and the opponent only', asy
       { street: 'flop', position: 'CO', type: 'bet', label: 'Bet 1.8', amount: 1.8 },
     ],
   };
-  const html = renderLineStrip(hand, 'CO');
-  assert.match(html, /Preflop[\s\S]*Raise 2\.5/);
-  assert.match(html, /Flop[\s\S]*Bet 1\.8/);
-  assert.match(html, /1 other player folded/);
-  // One tile per action: the seat (or YOU), a symbol and the amount, coloured by kind.
-  assert.match(html, /ls-tile is-bet[^>]*><i>CO<\/i><b>↑<small>2\.5/);
-  assert.match(html, /ls-tile is-call is-hero[^>]*><i>YOU<\/i><b>=/);
-  assert.match(html, /ls-tile is-check is-hero/);
-  assert.doesNotMatch(html, /UTG/);
-  // Newest street first in the markup (laid out reversed by CSS).
-  assert.ok(html.indexOf('Flop') < html.indexOf('Preflop'));
+  const html = renderHandLine(hand.log);
+  assert.match(html, /UTG folds/);
+  assert.match(html, /CO<\/b> raises to 2\.5 BB/);
+  assert.match(html, /You<\/b> call/);
+  assert.match(html, /You<\/b> check/);
+  assert.match(html, /CO<\/b> bets 1\.8 BB/);
+  assert.ok(html.indexOf('Preflop') < html.indexOf('Flop'));
 });
 
-test('the action trail shows every street as tiles, with runs of folds collapsed', async () => {
-  const { renderActionTrail } = await import('../src/pre-act-questions.js');
-  const html = renderActionTrail([
+test('the action trail groups adjacent folds and labels the hero’s chips', () => {
+  const html = renderHandLine([
     { street: 'preflop', position: 'UTG', type: 'fold', label: 'Fold' },
     { street: 'preflop', position: 'HJ', type: 'fold', label: 'Fold' },
     { street: 'preflop', position: 'CO', type: 'raise', label: 'Raise 2.5', amount: 2.5 },
     { street: 'preflop', position: 'BB', isHero: true, type: 'call', label: 'Call', amount: 1.5 },
     { street: 'flop', type: 'deal', label: 'Flop', cards: ['As', '7d', '2c'] },
-  ], '3 BB to call');
-  assert.match(html, /at-street">Pre</);
-  assert.match(html, /title="UTG, HJ fold"><b class="ls-fold-label">2 folds<\/b>/);
-  assert.match(html, /ls-tile is-bet[^>]*><i>CO<\/i><b>↑<small>2\.5/);
-  assert.match(html, /<i>YOU<\/i><b>=<small>1\.5/);
-  assert.match(html, /at-street">Flop<\/span><span class="at-cards">/);
-  assert.match(html, /at-status">3 BB to call/);
+  ]);
+  assert.match(html, /UTG, HJ fold/);
+  assert.match(html, /CO<\/b> raises to 2\.5 BB/);
+  assert.match(html, /You<\/b> call 1\.5 BB/);
+  assert.match(html, /Flop.*A♠.*7♦.*2♣/s);
 });
 
 test('a range question is not asked again while that range has barely changed', () => {
@@ -341,7 +334,6 @@ test('a range question is not asked again while that range has barely changed', 
 });
 
 test('the history shows the pot at the start of each street and bets as a share of it', async () => {
-  const { renderActionTrail, renderLineStrip } = await import('../src/pre-act-questions.js');
   const log = [
     { street: 'preflop', position: 'CO', type: 'raise', label: 'Raise 2.5', amount: 2.5, pot: 4 },
     { street: 'preflop', position: 'BB', isHero: true, type: 'call', label: 'Call', amount: 1.5, pot: 5.5 },
@@ -349,12 +341,10 @@ test('the history shows the pot at the start of each street and bets as a share 
     { street: 'flop', position: 'BB', isHero: true, type: 'check', label: 'Check', pot: 6 },
     { street: 'flop', position: 'CO', type: 'bet', label: 'Bet 4', amount: 4, pot: 10 },
   ];
-  for (const html of [renderActionTrail(log), renderLineStrip({ log }, 'CO')]) {
-    assert.match(html, /Pot 6</);
-    assert.match(html, /67% pot/);
-  }
-  assert.doesNotMatch(renderActionTrail(log, 'Unopened pot'), /Pot 1\.5|Unopened pot/);
-  assert.match(renderLineStrip({ log }, 'CO'), /Pot 1\.5/);
+  const html = renderHandLine(log);
+  assert.match(html, /Pot 6 BB/);
+  assert.match(html, /67% pot/);
+  assert.match(html, /Pot 1\.5 BB/);
 });
 
 test('a wrong equity answer is marked wrong on each step, with the formula and the actual equity before acting', () => {

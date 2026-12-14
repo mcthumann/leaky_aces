@@ -228,3 +228,13 @@
 .ff-table:has(.ff-board) .ff-center { top: 47%; gap: .6cqw; }
 .ff-table:has(.ff-board) .ff-price { font-size: max(.72rem, 2.2cqw); }
 @media (max-width: 370px) { .ff-head h1 small { display: block; margin-top: 4px; } }
+
+.ff-context { display: flex; align-items: center; justify-content: center; gap: 12px; }
+.ff-controls:has(.history-peek) { grid-template-columns: auto auto 1fr; align-items: center; }
+#app .ff-controls .history-handle { min-height: 44px; }
+@media (max-width: 760px) {
+  .ff-context { gap: 8px; }
+  #app .ff-controls .history-handle span { display: none; }
+  .ff-controls:has(.history-peek) { gap: 6px; }
+  .ff-table { width: min(100%, 440px, max(198px, calc((100dvh - 374px) / 2 * 16 / 11))); }
+}

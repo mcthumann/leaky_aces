@@ -14,6 +14,7 @@ import { card as tableCard } from './table.js';
 import { cardTiles } from './card-tiles.js';
 import { LESSON_STAGES, lessonStage } from './coach-lessons.js';
 import { actionTones, icon, safe } from './ui.js';
+import { historyControl, studyLine } from './hand-line.js';
 import { quickAction, quickVerdict } from './verdict.js';
 import { actionTone, leadingAction } from './strategy.js';
 
@@ -378,6 +379,7 @@ export function renderQuickCoach({ lesson, choice, drill }) {
   const next = '<button type="button" class="btn btn-primary" data-coach-command="next">Next hand →</button>';
   return `<div class="coach-scene quick-coach">
     <h1 class="coach-scene-title">Coach · ${from}</h1>
+    ${historyControl(studyLine(spot, line))}
     <div class="quick-felt">${tableScene(lesson)}</div>
     <section class="quick-panel" aria-label="Practice hand">
       <div class="quick-context">${safe(context)} · ${safe(String(facts.effectiveStack ?? spot.effectiveStack))} BB</div>

@@ -1,0 +1,84 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { buildSpotFromGraphNode } from '../src/knowledge-graph.js';
+import { createSpot } from '../src/game.js';
+import { dailyActionLog, buildDailySpot, DAILY_PUZZLE_BANK } from '../src/daily-puzzles.js';
+import { pairHistory, renderHandLine, studyLine } from '../src/hand-line.js';
+import { analysisVerdict } from '../src/verdict.js';
+import { calculateStrategy, evaluateCustomSizing } from '../src/strategy.js';
+
+test('50/50 shows each opener and counts the posted BB once', () => {
+  const a = buildSpotFromGraphNode('pf-bb-defend');
+  const b = { ...a, opponentPosition: 'HJ' };
+  const html = pairHistory({ tables: [{ spot: a }, { spot: b }] });
+  assert.match(html, /Table 1.*BTN<\/b> raises to 2\.5 BB.*Table 2.*HJ<\/b> raises to 2\.5 BB/s);
+  assert.equal(html.match(/1\.5 BB to call/g).length, 2);
+  assert.equal(dailyActionLog(a).at(-1).pot, a.pot);
+  const fourBet = buildSpotFromGraphNode('pf-4bet-oop');
+  const line = renderHandLine(dailyActionLog(fourBet), { spot: fourBet });
+  assert.match(line, /You<\/b> raise to 2\.5 BB.*BTN<\/b> 3-bets to 7\.5 BB.*5 BB to call/s);
+});
+
+test('card-only pairs share a single history with the runout, opening pots, and price', () => {
+  const spot = createSpot('river-bluff-catch');
+  const html = pairHistory({ tables: [{ spot }, { spot: { ...spot, heroCards: ['Ac', 'Qh'] } }] });
+  assert.equal(html.match(/class="hl-street"/g).length, 4);
+  assert.match(html, /reconstructed/);
+  assert.match(html, /Preflop.*Flop.*Q♦.*Turn.*9♠.*River.*3♣.*Pot 22 BB.*bets 17 BB.*Pot 39 BB.*17 BB to call/s);
+});
+
+test('all reconstructed Daily histories reconcile contributions and street pots', () => {
+  for (const puzzle of DAILY_PUZZLE_BANK) {
+    const spot = buildDailySpot(puzzle);
+    let pot = 1.5;
+    for (const event of dailyActionLog(spot)) {
+      pot += event.amount ?? 0;
+      assert.ok(Math.abs(event.pot - pot) < .011, puzzle.id);
+    }
+    assert.ok(Math.abs(pot - spot.pot) < .011, puzzle.id);
+  }
+});
+
+test('logged raises use the total and calls use the added chips, without unseen streets', () => {
+  const html = renderHandLine([
+    { street: 'preflop', position: 'BB', isHero: true, type: 'raise', label: '3-bet 10', amount: 9 },
+    { street: 'preflop', position: 'BTN', type: 'call', label: 'Call', amount: 7.5 },
+  ]);
+  assert.match(html, /You<\/b> 3-bet to 10 BB.*BTN<\/b> calls 7\.5 BB/s);
+  assert.doesNotMatch(html, /Flop|Turn|River/);
+  const imported = studyLine({ ...createSpot('river-thin-value'), importedDecision: true, description: 'invented action' });
+  assert.match(imported, /Partial history/);
+  assert.doesNotMatch(imported, /invented action/);
+});
+
+test('analysis shows individual frequencies and EVs even when a slider grades all bets together', () => {
+  const spot = createSpot('flop-wet-cbet');
+  const result = calculateStrategy(spot, null, { group: 'bet' });
+  const action = result.actions.at(-1);
+  result.sizingMeta = { size: 4.77 };
+  const html = analysisVerdict({ spot, result, action, best: action, tone: 'good' }, 'You 4.77 BB · Best 4 BB');
+  assert.match(html, /You 4\.77 BB · Best 4 BB/);
+  assert.equal(html.match(/class="action-row /g).length, result.sizeActions.length);
+  assert.match(html, /Frequency.*EV \(BB\).*Check.*Bet [\d.]+ BB.*Bet [\d.]+ BB.*All-in/s);
+  assert.doesNotMatch(html, /action-chosen/);
+});
+
+test('blind-defense sizing labels and play breakdown use the full raise to', () => {
+  const spot = buildSpotFromGraphNode('pf-bb-defend');
+  const raw = evaluateCustomSizing(spot, 9);
+  assert.equal(raw.actions.at(-1).label, 'Raise to 10 BB');
+  const result = { ...raw, ...raw.actionLevel };
+  const action = result.actions.at(-1);
+  const html = analysisVerdict({ spot, result, action, best: action, tone: 'good' });
+  assert.match(html, /action-chosen.*Raise to 10 BB/s);
+  assert.doesNotMatch(html, /Raise to 9 BB/);
+});
+
+test('a correct minority play is distinguished from the more common alternative', () => {
+  const spot = buildSpotFromGraphNode('pf-bb-defend');
+  const best = { id: 'fold', label: 'Fold', frequency: 66.9, ev: 0 };
+  const action = { id: 'call', label: 'Call', frequency: 33.1, ev: -0.04, size: 1.5 };
+  const html = analysisVerdict({ spot, result: { actions: [best, action] }, action, best, tone: 'good', loss: .04 });
+  assert.match(html, /You chose Call.*Correct.*Most used.*Fold · 66.9%/s);
+  assert.match(html, /within 0.04 BB/);
+});

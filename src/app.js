@@ -59,13 +59,14 @@ import {
 import {
   PROFILES, PROFILE_IDS, advance, advanceFrames, applyHeroAction, applyHeroActionFrames, chenScore, heroSeat, heroToAct, newHand, snapshot, toSpot,
 } from './simulation.js';
-import { card as cardHtml, renderHandLog, renderTable, winSparks } from './table.js';
+import { historyControl, puzzleLine, renderHandLine, studyLine } from './hand-line.js';
+import { card as cardHtml, renderTable, winSparks } from './table.js';
 import { handRecap, narrowSpotRanges } from './range-recap.js';
 import { rangeRead, rangeSummary, decidingFactor, explanationNeed, handKind } from './hand-read.js';
 import { decisionInsight, insightHtml, installGlossary } from './insight.js';
 import { createReasoner } from './reasoning.js';
-import { QUESTION_TYPES, allAnswered, answerQuestion, buildPreActQuestions, headsUpOpponent, opponentLine, perceivedRange, renderActionTrail, renderAsk as renderPreActAsk, renderLineStrip, renderRangeFeedback, renderReview as renderPreActReview } from './pre-act-questions.js';
-import { VERDICT_WORD, verdictCard, quickVerdict } from './verdict.js';
+import { QUESTION_TYPES, allAnswered, answerQuestion, buildPreActQuestions, headsUpOpponent, opponentLine, perceivedRange, renderAsk as renderPreActAsk, renderRangeFeedback, renderReview as renderPreActReview } from './pre-act-questions.js';
+import { VERDICT_WORD, verdictCard, analysisVerdict } from './verdict.js';
 import { play as sfx, setSound, soundOn } from './sound.js';
 import { classifyDrillDomain, decodeHandHistory, HAND_HISTORY_IMPORT_VERSION, handToProfileRecord, parseHandHistory, PROFILE_MIN_SAMPLES } from './hand-history.js';
 import { renderImportArea } from './profile-ui.js';
@@ -86,7 +87,7 @@ import { dealFiftyFifty, gradeFiftyFifty, FIFTY_TEMPLATES } from './fifty-fifty.
 import { buildFiftyLibrary, dealPostflop, LATE_PACK_URL, postflopTopic } from './fifty-postflop.js';
 import { renderFifty } from './fifty-ui.js';
 import {
-  DAILY_COUNT, DAILY_EPOCH, dailyActionLog, dailySetForDate, formatDailyShareText,
+  DAILY_COUNT, DAILY_EPOCH, dailySetForDate, formatDailyShareText,
   isValidDateString, scoreDailyDecision, summarizeDailyRun, utcDateString,
 } from './daily-puzzles.js';
 import {
@@ -191,7 +192,6 @@ const S = {
   result: null,
   previous: null,
   deltaReason: '',
-  logOpen: null,
   rangesOpen: false,
   siteGuideOpen: false,
   editorOpen: false,
@@ -679,11 +679,12 @@ function activeRaiseBounds() {
 function sliderBounds(spot) {
   const bounds = spot && betSizeBounds(spot);
   if (!bounds || bounds.minSize >= bounds.maxSize) return null;
-  const stops = sizingStops(bounds, spot);
+  const committed = preflopCommitted(spot);
+  const stops = sizingStops(bounds, { ...spot, heroCommitted: committed });
   const marks = potSizingMarks(bounds, spot);
   const track = sizingTrack(stops, marks);
   const rulerMarks = potRulerMarks(bounds, spot, stops, track);
-  return { ...bounds, committed: spot.heroCommitted ?? 0, pot: spot.pot, toCall: spot.toCall ?? 0,
+  return { ...bounds, committed, pot: spot.pot, toCall: spot.toCall ?? 0,
     showPotShare: spot.pot > 0, stops, marks, rulerMarks, track };
 }
 
@@ -1204,28 +1205,13 @@ function bindPeek(container) {
 // Range answers are final once the model range has been revealed.
 const HISTORY_QUESTIONS = new Set(['rangeQuestions', 'perceivedQuestions']);
 
-function historyPeek(content, { label = 'History', title = '' } = {}) {
-  if (!content) return '';
-  const legend = title ? `<div class="history-pop-head"><strong>${safe(title)}</strong></div>` : `<div class="history-pop-head">
-    <strong>Hand History</strong>
-    <span class="history-pop-legend" aria-hidden="true">
-      <span class="is-bet">↑ Bet / Raise</span>
-      <span class="is-call">= Call</span>
-      <span class="is-check">✓ Check</span>
-      <span class="is-fold">✕ Fold</span>
-    </span>
-  </div>`;
-  return `<div class="history-peek"><button type="button" class="history-handle" aria-label="Show the hand so far">${icon('history', 14)}<span>${label}</span></button><div class="history-pop" role="region" aria-label="Hand history by street">${legend}<div class="history-pop-body">${content}</div></div></div>`;
-}
-
 function preActPanel() {
   if (S.preActDismissed) return '';
   const p = preActReady();
   if (!p) return '';
-  if (p.rangeFeedback) return `<div class="pq-panel">${renderRangeFeedback(p.rangeFeedback)}</div>`;
-  if (allAnswered(p.list)) return '';
-  const current = p.list.find((q) => !q.answerId);
-  const strip = historyPeek(renderLineStrip(S.hand, current?.villain ?? current?.position));
+  if (!p.rangeFeedback && allAnswered(p.list)) return '';
+  const strip = historyControl(actionTrailHtml());
+  if (p.rangeFeedback) return `<div class="pq-panel"><div class="pq-panel-top">${strip}</div>${renderRangeFeedback(p.rangeFeedback)}</div>`;
   return `<div class="pq-panel">
     <div class="pq-panel-top">${strip}${peekButton('dismiss-preact')}</div>
     ${renderPreActAsk(p.list)}
@@ -1854,7 +1840,7 @@ function loadDailyPuzzle(index, { openReview = false } = {}) {
   if (existing) {
     let feedbackResult = baseResult;
     let action = baseResult.actions.find((a) => a.id === existing.actionId) ?? baseResult.actions[0];
-    if (existing.sizeGraded && existing.chosenSize != null) {
+    if (existing.chosenSize != null) {
       const raw = evaluateCustomSizing(spot, existing.chosenSize, SOLVERS.provider);
       if (raw?.sizingMeta) {
         feedbackResult = { ...raw, ...raw.actionLevel, sizedActions: raw.actions };
@@ -2346,7 +2332,7 @@ function raisePopup() {
 function continuationLabel(choice, spot) {
   if (choice.id === 'all-in') return 'all-in';
   if (['fold', 'check', 'call'].includes(choice.id)) return choice.label?.toLowerCase() || choice.id;
-  const amount = round2((spot.heroCommitted ?? 0) + choice.size);
+  const amount = round2(preflopCommitted(spot) + choice.size);
   return spot.street === 'preflop' || spot.toCall > 0 ? `raise to ${amount} BB` : `bet ${amount} BB`;
 }
 
@@ -2444,9 +2430,14 @@ function decisionBar() {
   </div>`;
 }
 
-function raiseSizingReview(spot, meta, guide, actionLoss = 0) {
+function raiseSizingReview({ spot, result, sizeGraded, tone: actionTone }) {
+  const { sizingMeta: meta, sizingGuide: guide } = result;
   if (!meta) return '';
-  const committed = spot.heroCommitted ?? 0;
+  const committed = preflopCommitted(spot);
+  const verb = spot.street === 'preflop' || spot.toCall > 0 ? 'Raise to' : 'Bet';
+  if (sizeGraded === false || actionTone === 'miss') {
+    return `<div class="sz-ungraded">You ${verb === 'Bet' ? 'bet' : 'raised to'} ${round2(committed + meta.size)} BB · Size ungraded</div>`;
+  }
   const bestSize = guide?.bestSize ?? meta.optimalSize;
   const mine = round2(committed + meta.size);
   const top = round2(committed + bestSize);
@@ -2458,8 +2449,8 @@ function raiseSizingReview(spot, meta, guide, actionLoss = 0) {
   const ruler = guide ? `<div class="sz-track sz-ruler" aria-hidden="true">${zoneMarks(guide, range)}
       <span class="sz-you sz-you-${tone}" style="--p:${sizePct(meta.size, range)}"></span>
     </div>` : '';
-  return `<div class="sz-review sz-review-${tone}" aria-label="Raise size: yours ${mine} BB, best ${top} BB" title="${safe([benchmark, meta.methodNote].filter(Boolean).join(' · '))}">
-    <div class="sz-review-head"><strong>${word}</strong><span class="sz-legend"><span class="sz-key-you sz-you-${tone}">You ${mine} BB</span><span class="sz-key-best">★ Best ${top} BB</span></span>${evGap ? `<span class="v-ev">${evGap}</span>` : ''}</div>
+  return `<div class="sz-review sz-review-${tone}" aria-label="${verb} · yours ${mine} BB, best ${top} BB" title="${safe([benchmark, meta.methodNote].filter(Boolean).join(' · '))}">
+    <div class="sz-review-head"><strong>${word}</strong><span class="sz-legend"><span class="sz-key-you sz-you-${tone}">You ${mine} BB</span><span class="sz-key-best">★ Best ${guide?.exact === false ? '≈' : ''}${top} BB</span></span>${evGap ? `<span class="v-ev">${evGap}</span>` : ''}</div>
     ${ruler}
   </div>`;
 }
@@ -2475,7 +2466,7 @@ function feedbackBox() {
   const mixed = S.practice?.mode === 'mix';
   const mistakeMode = S.practice?.mode === 'mistakes';
   const round = mixed ? S.practice.round : null;
-  const sizeBlock = f.sizeGraded === false ? '' : raiseSizingReview(f.spot, f.result.sizingMeta, f.result.sizingGuide, f.loss ?? 0);
+  const sizeBlock = raiseSizingReview(f);
   if (S.mode === 'daily') {
     return verdictCard(f, { history: [], review: sizeBlock });
   }
@@ -2678,14 +2669,15 @@ function popupRestoreFloatingPill() {
 // (the part after the dash: 'Checked to you', '3 BB to call').
 const tickerText = (text) => (S.hand && !S.whatIf && text.includes(' — ') ? text.split(' — ').at(-1) : text);
 
-// The hand so far as tiles (pre-act-questions.js renderActionTrail), up to the frame on screen. It sits
-// behind the History handle (historyPeek); the price or situation stays in the ticker.
+// Keep replay history in lockstep with visible frames. Never expose future cards.
 function actionTrailHtml() {
+  if (S.mode === 'daily' && S.daily.set) return puzzleLine(S.daily.set.puzzles[S.daily.index].spot);
+  if (S.practice || S.whatIf) return S.spot ? studyLine(S.spot) : '';
   if (!S.hand) return '';
   const log = S.hand.log;
-  const shown = S.playing ? log.length - S.frames.reduce((n, f) => n + f.entries.length, 0) : (S.reviewReplay?.logLength ?? log.length);
-  // The price or situation shows in the ticker; the trail itself sits behind the History handle.
-  return renderActionTrail(log.slice(0, Math.max(0, shown)), '');
+  const shown = S.playing ? log.length - S.frames.reduce((n, f) => n + f.entries.length, 0) : log.length;
+  const spot = !S.playing && !S.hand.complete ? S.realSpot : null;
+  return renderHandLine(log.slice(0, Math.max(0, shown)), { spot });
 }
 
 function tablePanelHtml() {
@@ -2706,24 +2698,14 @@ function tablePanelHtml() {
     : S.practice?.mode === 'mix'
       ? 'Your turn'
       : S.whatIf ? S.deltaReason || S.spot.title || S.ticker : tickerText(S.ticker);
-  const dailyPuzzle = S.mode === 'daily' && S.daily.set ? S.daily.set.puzzles[S.daily.index] : null;
-  const trail = dailyPuzzle ? `${renderActionTrail(dailyActionLog(dailyPuzzle.spot), '')}<p class="daily-brief">${safe(dailyPuzzle.brief)}</p>` : S.whatIf || S.practice ? '' : actionTrailHtml();
   return `<section class="panel table-shell ${questions ? 'has-preact-modal' : ''}" aria-label="${players}-handed table">
     <div id="table-host">${tableMarkup()}${questions ? `<div class="preact-modal-backdrop">${questions}</div>` : ''}${raisePopup()}</div>
-    <div class="table-status">${historyPeek(trail, dailyPuzzle ? { title: `Puzzle ${S.daily.index + 1} of ${DAILY_COUNT}` } : undefined)}<div class="ticker" role="status" aria-live="polite">${safe(status)}</div>${metrics}</div>
+    <div class="table-status">${historyControl(actionTrailHtml())}<div class="ticker" role="status" aria-live="polite">${safe(status)}</div>${metrics}</div>
     ${decisionBar()}
     ${S.mode === 'daily' ? '' : sessionStats()}
   </section>`;
 }
 
-function logPanel() {
-  const log = S.hand?.log ?? [];
-  const logLength = S.playing ? log.length - S.frames.reduce((n, frame) => n + frame.entries.length, 0) : log.length;
-  return `<details class="panel log-panel" ${S.logOpen ? 'open' : ''}><summary>Hand log</summary>
-    <div class="log-body">${S.hand ? renderHandLog(log.slice(0, Math.max(0, logLength))) : ''}</div></details>`;
-}
-
-// The existing decision explanation is the takeaway. Show supporting detail up front in harder spots.
 function explanationHtml(result) {
   if (result?.solverMeta?.gradeWarning) return '';
   const f = S.whatIf && !S.practice ? null : visibleReview();
@@ -2787,6 +2769,7 @@ function analysisModal(revealed) {
           ${dailyBanner}
           ${solverConfidenceBadge(result, { includeSizing })}
         </div>
+        ${historyControl(actionTrailHtml())}
         ${isDaily ? '' : scenarioButton({ editorOpen: S.editorOpen })}
         ${solveNotice(spot)}
       </header>
@@ -2794,7 +2777,7 @@ function analysisModal(revealed) {
         // The verdict carries the frequencies and EV. Preview and unsupported decisions use the standalone chart.
         if (brief) return `<div class="analysis-brief">
           ${!feedback.result.exact ? '<div class="brief-estimate">Training estimate</div>' : ''}
-          ${quickVerdict(feedback)}
+          ${analysisVerdict(feedback, raiseSizingReview(feedback))}
           <div class="brief-tools">
             <button class="btn btn-ghost" type="button" data-command="analysis-more">Say more ${icon('down', 15)}</button>
             ${isDaily ? '' : `<button class="btn btn-ghost" type="button" data-command="toggle-bookmark" aria-pressed="${bookmark}">${icon('bookmark', 15)} ${bookmark ? 'Bookmarked' : 'Bookmark'}</button>`}
@@ -3612,13 +3595,8 @@ function renderTableOnly() {
   host.innerHTML = tableMarkup();
   const ticker = document.querySelector('.ticker');
   if (ticker) ticker.textContent = tickerText(S.ticker);
-  const trail = document.querySelector('.table-status .action-trail');
-  if (trail) trail.outerHTML = actionTrailHtml() || '<div class="action-trail"></div>';
-  const log = document.querySelector('.log-body');
-  if (log && S.hand) {
-    const length = S.hand.log.length - S.frames.reduce((n, f) => n + f.entries.length, 0);
-    log.innerHTML = renderHandLog(S.hand.log.slice(0, Math.max(0, length)));
-  }
+  const trail = document.querySelector('.table-status .hl-body');
+  if (trail) trail.innerHTML = actionTrailHtml();
 }
 
 function animateBars(animate) {
@@ -3785,6 +3763,15 @@ function onClick(event) {
   if (!t) return;
   const el = (sel) => t.closest(sel);
 
+  if (el('[data-hand-line]')) {
+    el('.history-peek').querySelector('dialog').showModal();
+    return;
+  }
+  if (el('.hl-dialog')) {
+    const dialog = el('.hl-dialog');
+    if (el('[data-close-line]') || t === dialog) dialog.close();
+    return;
+  }
   if (el('[data-mode]')) {
     const mode = el('[data-mode]').dataset.mode;
     if (mode === S.mode) return;
@@ -3833,7 +3820,6 @@ function onClick(event) {
     return S.playing ? renderTableOnly() : render({ animate: false });
   }
   if (S.openSeat && !el('.profile-pop')) { S.openSeat = null; render({ animate: false }); }
-  if (el('.log-panel > summary')) { S.logOpen = !el('.log-panel').open; return; }
   if (el('.ranges-collapsible > summary')) { S.rangesOpen = !el('.ranges-collapsible').open; return; }
   if (el('.guide-disclosure > summary')) { S.siteGuideOpen = !el('.guide-disclosure').open; return; }
   if (el('.decision-review > summary')) { S.reviewOpen = !el('.decision-review').open; return; }
@@ -4533,6 +4519,7 @@ function replayHandInTrainer(handId, site) {
 }
 
 function onKey(event) {
+  if (document.querySelector('.hl-dialog[open]')) return;
   // Escape closes the Coach's pop-up over My game (unless a dialog of its own is open).
   if (S.mode === 'coach' && event.key === 'Escape' && !document.querySelector('dialog[open]')) { event.preventDefault(); return closeLeakCoach(); }
   // 50/50 tab: W or ? opens the explanation, Escape shows the tables behind the pop-up.

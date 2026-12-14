@@ -4,6 +4,7 @@
  * Each table offers the same two plays and is answered on its own: half the time the right play is
  * the same at both. Once both tables have a pick, both reveal the solver's answer. The changed detail glows.
  */
+import { historyControl, pairHistory } from './hand-line.js';
 import { explainFiftyFifty } from './fifty-fifty.js';
 import { positionsFor } from './ranges.js';
 import { card as tableCard } from './table.js';
@@ -121,6 +122,7 @@ function roundPop(view) {
       ${view.goal ? `<p class="ff-why-text">${scoreLine(view)}</p>` : ''}
       ${view.newBest ? `<button type="button" class="ff-record" data-command="open-boards" data-board-tab="fifty">${icon('trophy', 15)} New best · ${view.score.streak} ${view.score.streak === 1 ? 'pair' : 'in a row'} ${icon('chevron', 14)}</button>` : ''}
       <div class="ff-controls">
+        ${historyControl(pairHistory(deal))}
         <button type="button" class="ff-why" data-command="fifty-why" aria-expanded="${Boolean(view.why)}">${view.why ? 'Less' : 'Say more'}</button>
         <button type="button" class="ff-next-big" data-command="fifty-next">${nextLabel(view)}</button>
       </div>
@@ -161,9 +163,12 @@ export function renderFifty(view) {
   }
   return `<div class="ff-page${answered ? ' is-answered' : ''}">
     ${head}
+    <div class="ff-context">
     <p class="ff-guide" role="status">${view.goal ? `${safe(view.topic)} · ${Math.min(score.played + (answered ? 0 : 1), view.goal)}/${view.goal} · Unranked<br>` : ''}${answered ? 'Both plays revealed' : view.picks?.some(Boolean)
       ? 'Pick at the other table.'
       : 'Pick at each table. Plays can match.'}</p>
+    ${!answered || view.peek ? historyControl(pairHistory(deal)) : ''}
+    </div>
     <div class="ff-split">
       ${table(deal.tables[0], 0, deal, view)}
       <div class="ff-vs"${answered && view.peek ? '' : ' aria-hidden="true"'}>${answered && view.peek ? peekBar(view) : '<span>vs</span>'}</div>

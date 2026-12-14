@@ -101,7 +101,7 @@ export function verdictCard(f, { history = [], review = '' } = {}) {
   return `<div class="feedback v-card v-card-${tone}">
     <div class="v-card-head">${emblem(tone, 30)}<strong class="v-card-word" role="status">${VERDICT_WORD[tone]}</strong>${gap}${trail(history)}</div>
     ${bar}
-    ${actionMixTable(result, { chosenId: action.id })}
+    ${reviewMix(f)}
     <details class="v-grade-reason"><summary>How grades work</summary><p>${safe(gradeReason(f))}</p><p>${GRADE_RULES}</p></details>
     ${review}
   </div>`;
@@ -151,5 +151,43 @@ export function quickVerdict({ spot, result, action, best, tone, sizeWord }) {
     <div class="quick-grade">${action ? `${emblem(tone, 34)}<strong>${VERDICT_WORD[tone]}</strong>${picked}${sizeWord ? ' · ' + safe(sizeWord) : ''}` : 'Suggested play'}</div>
     <h2>${describe(best)}${other ? `<small>or ${describe(other)}</small>` : ''}</h2>
     <p>${safe(quickCue(spot, best))}</p>
+  </section>`;
+}
+
+// The slider grades "bet or check" separately from the size. An aggregate bet
+// frequency is never the frequency of the individual wager the player entered.
+function reviewMix({ spot, result, action }) {
+  const tree = result.exploitActive ? null : result.sizeActions;
+  const rows = tree ?? result.actions;
+  const selected = tree && result.sizingMeta
+    ? rows.find((a) => !['call', 'fold', 'check'].includes(a.id) && a.size === result.sizingMeta.size)
+    : action;
+  const actions = rows.map((a) => {
+    // Standalone verdict cards may lack the spot and its blind commitments.
+    if (!spot || (result.grouped && !tree)) return a;
+    const label = a.id === 'all-in' && a.size > 0 ? `All-in ${r2(preflopCommitted(spot) + a.size)} BB`
+      : a.id === 'call' && a.size > 0 ? `${a.label} ${r2(a.size)} BB` : quickAction(spot, a);
+    return { ...a, label };
+  });
+  return actionMixTable({ ...result, actions }, { chosenId: selected?.id ?? '' });
+}
+
+/** The primary review keeps the numbers visible and longer coaching optional. */
+export function analysisVerdict(f, sizing = '') {
+  const { tone, best, result, spot, action } = f;
+  const family = result.grouped && (best.id === 'raise' || best.id.startsWith('bet'));
+  const lead = family ? best.label : quickAction(spot, best);
+  const differs = action.id !== best.id;
+  const cue = differs && tone === 'good' && action.frequency < 40 && !action.evModel
+    ? `Your ${action.label.toLowerCase()} is within 0.04 BB of the best EV, even though ${best.label.toLowerCase()} is more common.`
+    : quickCue(spot, best);
+  return `<section class="quick-verdict analysis-verdict">
+    <div class="quick-grade" role="status">${emblem(tone, 32)}
+      <strong>${differs ? `<small>You chose ${safe(action.label)}</small>` : ''}${VERDICT_WORD[tone]}</strong>
+      <span>${differs ? '<small>Most used</small>' : ''}${safe(lead)} · ${r2(best.frequency)}%</span>
+    </div>
+    ${sizing}
+    ${reviewMix(f)}
+    <p>${safe(cue)}</p>
   </section>`;
 }

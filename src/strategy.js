@@ -890,6 +890,8 @@ export function calculateStrategy(state, solverProvider, { group, exploit = fals
     solverMeta: exact ? (exact.solverMeta ?? { algorithm: 'Imported-Solver' }) : evidence,
     exact: Boolean(exact),
     grouped: group ?? null,
+    // Grade the decision family once, but keep the actual tree for the play breakdown.
+    ...(group ? { sizeActions: studyActions(solved.actions, context) } : {}),
     multiwayEstimate: !exact && !context.preflop && (state.playersInPot ?? state.activePositions?.length ?? 2) > 2,
     equity: context.equity * 100,
     potOdds: context.potOdds === null ? null : context.potOdds * 100,
@@ -1055,7 +1057,7 @@ function scoreContinuousWager(state, context, size) {
   const potPct = Math.round((size / pot) * 100);
   const isRaise = preflop || toCall > 0;
   const id = isAllIn ? 'all-in' : isRaise ? 'raise' : potPct <= 50 ? 'bet-small' : 'bet-large';
-  const label = isAllIn ? 'All-in' : isRaise ? `Raise to ${roundBB(size + (state.heroCommitted ?? 0))} BB` : `Bet ${potPct}%`;
+  const label = isAllIn ? 'All-in' : isRaise ? `Raise to ${roundBB(size + preflopCommitted(state))} BB` : `Bet ${potPct}%`;
   return { id, label, size: roundBB(size), ev, foldRate, score: ev / pot + preference, potPct };
 }
 
@@ -1183,7 +1185,7 @@ export function evaluateCustomSizing(state, customSizeBB, solverProvider) {
       const finalAggFreq = completeMix ? solvedWager.frequency : Math.max(0, Math.round((100 - fixedPassiveSum) * 10) / 10);
       const isAllIn = size >= bounds.maxSize;
       const customId = isAllIn ? 'all-in' : bounds.isRaise ? 'raise' : potPct <= 50 ? 'bet-small' : 'bet-large';
-      const customLabel = isAllIn ? 'All-in' : bounds.isRaise ? `Raise to ${roundBB(size + (state.heroCommitted ?? 0))} BB` : `Bet ${potPct}%`;
+      const customLabel = isAllIn ? 'All-in' : bounds.isRaise ? `Raise to ${roundBB(size + preflopCommitted(state))} BB` : `Bet ${potPct}%`;
       finalActions = [
         ...scaledPassive,
         { id: customId, label: customLabel, size, frequency: finalAggFreq, ev: translatedEv, potPct },
@@ -1210,7 +1212,7 @@ export function evaluateCustomSizing(state, customSizeBB, solverProvider) {
   if (!finalActions) {
     const isAllIn = size >= bounds.maxSize - 0.05;
     const customId = isAllIn ? 'all-in' : bounds.isRaise ? 'raise' : potPct <= 50 ? 'bet-small' : 'bet-large';
-    const customLabel = isAllIn ? 'All-in' : bounds.isRaise ? `Raise to ${roundBB(size + (state.heroCommitted ?? 0))} BB` : `Bet ${potPct}%`;
+    const customLabel = isAllIn ? 'All-in' : bounds.isRaise ? `Raise to ${roundBB(size + preflopCommitted(state))} BB` : `Bet ${potPct}%`;
     const customAction = { id: customId, label: customLabel, size, potPct };
 
     if (state.street !== 'preflop' && state.board?.length >= 3) {
@@ -1376,7 +1378,7 @@ export function sizingGuide(state, solverProvider) {
     minSize: bounds.minSize,
     maxSize: bounds.maxSize,
     isRaise: bounds.isRaise,
-    committed: state.heroCommitted ?? 0,
+    committed: preflopCommitted(state),
     bestSize: best.size,
     bestPotPct: Math.round((best.size / pot) * 100),
     best: zone(0.08),
