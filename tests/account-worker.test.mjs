@@ -181,8 +181,10 @@ test('preserves full-ring positions and PokerNow hands with hidden or partially 
     importedHand('full-ring-2', { players: 10, heroPosition: 'MP', opponentPosition: 'UTG+2' }),
     cardless,
     partlyRevealed,
+    { ...parseHandHistory(readFileSync(new URL('../data/sample-hands/sample-6max-session.txt', import.meta.url), 'utf8')).hands[0],
+      id: 'action-snapshots', source: 'import', importVersion: HAND_HISTORY_IMPORT_VERSION },
   ];
-  assert.deepEqual(await request('/api/hands', { user: 'alice', method: 'POST', body: { hands } }), [200, { count: 4 }]);
+  assert.deepEqual(await request('/api/hands', { user: 'alice', method: 'POST', body: { hands } }), [200, { count: 5 }]);
   assert.deepEqual((await request('/api/hands', { user: 'alice' }))[1].hands, hands);
 });
 
@@ -194,6 +196,7 @@ test('rejects raw logs, malformed or unsupported imports, cross-origin writes, a
   const save = (body, headers) => request(path, { ...post, body, headers });
   const invalid = [
     { hands: [], raw: 'Dealt to Player [As Ad]' },
+    { hands: [{ ...hand, decisions: [{ raw: 'Dealt to Player [As Ad]' }] }] },
     { hands: [hand, { ...hand, id: 'other', raw: 'Dealt to Player [As Ad]' }] },
     { hands: [hand, { ...hand, id: 'other', heroCards: ['As', 'As'] }] },
     { hands: [hand, { ...hand, id: 'other', heroCards: [] }] },

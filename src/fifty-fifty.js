@@ -126,8 +126,8 @@ function templateSpot(template, stackDepth, random) {
  * Null when no pair can be found with the solver data on hand (a pack still loading, an unsolved
  * stack depth).
  */
-export function dealFiftyFifty({ solve, random = Math.random, stackDepth = 100, avoid = [], budget = 260, sameChance = 0.5, same = random() < sameChance } = {}) {
-  const templates = shuffle([...FIFTY_TEMPLATES], random);
+export function dealFiftyFifty({ solve, random = Math.random, stackDepth = 100, avoid = [], budget = 260, nodeId = null, sameChance = 0.5, same = random() < sameChance } = {}) {
+  const templates = shuffle(FIFTY_TEMPLATES.filter((t) => !nodeId || t.nodeId === nodeId), random);
   const seen = new Set(avoid);
   let solves = 0;
   const solveCount = (spot) => { solves += 1; return solve(spot); };

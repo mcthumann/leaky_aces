@@ -169,3 +169,16 @@ test('the lesson compares relative EV, even when both actions earn more at the s
   assert.match(html, /data-board-tab="fifty"/);
   assert.doesNotMatch(renderFifty({ deal, picks: ['raise', null] }), /ff-why-tables|ff-why-text|Different plays/);
 });
+
+test('a focused practice set stays on the lesson and can deal either answer pattern', () => {
+  for (const nodeId of ['pf-bb-defend', 'pf-rfi', 'pf-3bet-ip', 'pf-4bet-oop']) {
+    for (const same of [true, false]) {
+      const deal = dealFiftyFifty({ nodeId, same, random, solve: (spot) => exactBenchmark(spot, provider) });
+      assert.equal(deal?.nodeId, nodeId);
+      assert.equal(deal.same, same);
+      const html = renderFifty({ deal, goal: 3, topic: 'Lesson', score: { right: 1, played: 3 }, picks: deal.tables.map((t) => t.family) });
+      assert.match(html, /Set complete · 1\/3 perfect pairs/);
+      assert.doesNotMatch(html, /data-command="open-boards"/);
+    }
+  }
+});

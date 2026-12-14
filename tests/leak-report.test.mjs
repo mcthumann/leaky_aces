@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { analyzeProfile, parseHandHistory } from '../src/hand-history.js';
+import { parseHandHistory } from '../src/hand-history.js';
+import { startLesson, advanceLesson } from '../src/coach-lessons.js';
 import { buildCoachProfile } from '../src/coach-profile.js';
-import { LEAK_THEMES, decisionScore, drillScore, gradeHand, gtoTrend, highLevelLeaks, leakLessonNodes, playSources, spotForHand } from '../src/leak-report.js';
+import { LEAK_THEMES, decisionScore, drillScore, gradeHand, gtoTrend, highLevelLeaks, uploadedReviews, handKey, handDecisions, leakLessonNodes, playSources, spotForHand } from '../src/leak-report.js';
 import { actionTone, calculateStrategy } from '../src/strategy.js';
 import { GRAPH_NODES } from '../src/knowledge-graph.js';
 import { renderLeaksHome } from '../src/leaks-ui.js';
@@ -35,18 +36,75 @@ test('a big-blind leak is named in plain words, says which way, and scopes the C
   const leaks = highLevelLeaks(buildCoachProfile(sources), sources);
   assert.equal(leaks[0].id, 'blinds');
   assert.equal(leaks[0].headline, 'You fold your big blind too often.');
-  assert.match(leaks[0].evidence, /solver/);
+  assert.match(leaks[0].evidence, /20% of 30 trainer decisions/);
   assert.deepEqual(leakLessonNodes(leaks), ['pf-bb-defend']);
 });
 
-test('hand-history stat leaks join their theme', () => {
-  const sources = { imported: imports };
-  const stats = analyzeProfile(playSources(sources).uploaded);
-  const leaks = highLevelLeaks(buildCoachProfile(sources), sources, stats.leaks);
-  for (const leak of leaks) {
-    assert.ok(leak.headline.endsWith('.'));
-    assert.ok(leak.nodeIds.length > 0);
-  }
+test('the price, opponent and pot are captured before each action, regardless of later streets', () => {
+  const [first, limped, multiway] = imports;
+  assert.deepEqual(handDecisions(first).map(({ decision: d }) => [d.kind, d.pot, d.toCall]),
+    [['open', 1.5, 1], ['cbet', 5.5, 0], ['barrel', 9.5, 0]]);
+  assert.deepEqual(handDecisions(limped).map((e) => e.decision.kind), ['open']);
+  assert.deepEqual(handDecisions(multiway).map((e) => e.decision.kind), ['open']);
+  assert.equal(multiway.turnBarrelOpp, false);
+  const spot = spotForHand('pf-4bet-oop', imports[7]);
+  assert.deepEqual([spot.heroPosition, spot.opponentPosition, spot.pot, spot.toCall, spot.heroCommitted],
+    ['CO', 'BTN', 12, 5.5, 2.5]);
+  assert.equal(spotForHand('fl-srp-hu-dry', { ...first, board: [] }), null);
+  assert.equal(spotForHand('pf-rfi', { ...first, tournament: true }), null);
+  assert.equal(spotForHand('pf-rfi', { ...first, heroCards: ['As', 'As'] }), null);
+});
+
+test('an all-in raise is never graded as the standard open size', () => {
+  const prefix = fixture.split('Hero: raises')[0];
+  const [hand] = parseHandHistory(prefix + [
+    'Hero: raises $99 to $100 and is all-in', 'MapleLeaf: folds', 'RiverFox: folds',
+    'Uncalled bet ($99) returned to Hero', 'Hero collected $2.50 from pot',
+  ].join('\n')).hands;
+  assert.equal(hand.decisions[0].jam, true);
+  const result = gradeHand(hand, {
+    spotFor: spotForHand,
+    solve: () => ({ exact: true, actions: [{ id: 'raise', frequency: 100, ev: 2 }, { id: 'all-in', frequency: 0, ev: 0 }] }),
+    tone: actionTone,
+  });
+  assert.equal(result.decisions[0].loss, 2);
+  assert.equal(result.decisions[0].miss, true);
+});
+
+test('calling a flop continuation bet then folding turn is not folding to a flop bet', () => {
+  const input = fixture.split('PokerStars Hand #')[6];
+  const revised = input.split('Hero: folds')[0] + [
+    'Hero: calls $3.00', '*** TURN *** [Qc 8s 4d] [2s]', 'Hero: checks', 'Grinder99: bets $5.00',
+    'Hero: folds', 'Uncalled bet ($5.00) returned to Grinder99', 'Grinder99 collected $12.00 from pot',
+  ].join('\n');
+  const [hand] = parseHandHistory('PokerStars Hand #' + revised).hands;
+  assert.ok(hand.foldToCbetOpp);
+  assert.equal(hand.foldToCbet, false);
+  assert.equal(handDecisions(hand).at(-1).bucket, 'passive');
+});
+
+test('Coach reviews the actual flagged upload even when another hand has the same topic', () => {
+  const hand = imports[10];
+  const key = handKey(hand);
+  const grades = new Map([[key, { key, decisions: [{ nodeId: 'pf-bb-defend', miss: true, score: 0, estimate: true }] }]]);
+  const [review] = uploadedReviews(imports, grades);
+  assert.deepEqual(review.reviewKeys, [key]);
+  assert.match(review.evidence, /1 of 1 decision worth reviewing · 1 estimate/);
+  const ctx = { profile: buildCoachProfile({ imported: imports }), solve: (spot) => calculateStrategy(spot), reviewKeys: review.reviewKeys, topic: review.title };
+  const lesson = startLesson(review.nodeIds[0], ctx);
+  assert.equal(lesson.origin, 'imported');
+  assert.deepEqual(lesson.spot.heroCards, hand.heroCards);
+  assert.equal(lesson.spot.opponentPosition, 'CO');
+  assert.equal(lesson.facts.toCall, 1.5);
+  assert.equal(lesson.facts.bet.risk, lesson.facts.mix.find((a) => a.id === 'raise').size);
+  assert.equal(advanceLesson(lesson, { choice: 'thought:0' }, ctx).concept, 'price');
+  assert.equal(uploadedReviews(imports, new Map()).length, 0);
+});
+
+test('empty grades are excluded from the trend, including the EV loss denominator', () => {
+  const grades = new Map(imports.map((h, i) => [handKey(h), { decisions: i < 15 ? [{ score: 90, loss: 1, estimate: true }] : [] }]));
+  const trend = gtoTrend({ imported: imports }, { source: 'uploaded', grades });
+  assert.deepEqual([trend.enough, trend.total, trend.current, trend.estimates, trend.lostPer100], [true, 15, 90, 15, 100]);
 });
 
 test('a decision scores 100 when free and 0 at a tenth of the pot lost', () => {

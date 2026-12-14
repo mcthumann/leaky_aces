@@ -92,7 +92,7 @@ export function leaderboardPageHtml({ tab, boards, tiles, daily, canSignIn, clim
 
   const playCta = daily.done
     ? `<div class="lb-cta is-done"><span class="lb-cta-score"><strong>${daily.points}</strong><small>/${daily.maxPoints}</small></span><button type="button" class="btn btn-ghost" data-command="daily-show-summary">Results</button></div>`
-    : `<button type="button" class="lb-cta lb-play" data-command="daily-play">${icon('trophy', 18)}<span>${daily.started ? 'Finish' : 'Play'} Daily #${daily.number}</span>${icon('chevron', 16)}</button>`;
+    : `<button type="button" class="lb-cta lb-play" data-command="daily-play">${icon('trophy', 18)}<span>${daily.started ? 'Finish' : 'Play'} Daily #${daily.number}</span>${daily.remaining ? `<small class="daily-remaining">· ${daily.remaining} ${daily.started ? 'left' : 'hands'}</small>` : ''}${icon('chevron', 16)}</button>`;
   const selected = BOARD_TABS.find((t) => t.id === tab);
   const best = Math.max(tiles[tab]?.value ?? 0, boards[tab]?.mine?.score ?? 0);
   const current = tiles[tab]?.current ?? 0;

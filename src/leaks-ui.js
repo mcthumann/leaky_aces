@@ -12,37 +12,48 @@ const RANGES = [50, 100, 250, 0];
 const fmt = (n) => Number(n ?? 0).toLocaleString();
 const pts = (n) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n).toFixed(1)}`;
 
-function countTile(label, value, note, extra = '') {
-  return `<div class="leaks-count">
-    <span class="leaks-count-label">${safe(label)}</span>
-    <strong class="leaks-count-value">${fmt(value)}</strong>
-    <span class="leaks-count-note">${note}</span>${extra}
-  </div>`;
+function lessonCard(leak, active) {
+  const { studied, drill } = leak;
+  const resume = leak.nodeIds.includes(active);
+  return `<section class="panel leaks-panel lesson-feature" aria-labelledby="leaks-title">
+    <div class="lesson-kicker">${coachAvatar(36)}<div><span>Recommended lesson</span><strong>${safe(leak.title)}</strong></div></div>
+    <h2 id="leaks-title">${safe(leak.headline)}</h2>
+    <p>${safe(leak.why)}</p>
+    ${leak.evidence ? `<p class="lesson-proof">${safe(leak.evidence)}</p>` : ''}
+    ${studied ? `<p class="lesson-check">✓ Lesson complete${studied.after.n ? ' · ' : ''}${studied.after.n ? `${studied.after.accuracy}% in strategy over ${studied.after.n} trainer decisions since` : ''}</p>` : ''}
+    ${leak.lastSet ? `<p class="lesson-check">Last 50/50 set · ${fmt(leak.lastSet.right)}/${fmt(leak.lastSet.played)} perfect pairs</p>` : ''}
+    <div class="lesson-actions">
+      <button type="button" class="leaks-cta" data-leaks-command="coach" data-leak-id="${safe(leak.id)}">
+        <b>${resume ? 'Continue lesson' : studied ? 'Review with Coach' : 'Start with Coach'}</b>${icon('chevron', 17)}
+      </button>
+      ${drill ? `<button type="button" class="button button-muted" data-leak-drill="${safe(drill)}">50/50 · 3 pairs</button>` : ''}
+    </div>
+  </section>`;
 }
 
-function leakList(leaks) {
-  return `<ol class="leaks-list">${leaks.map((leak, i) => `<li class="leaks-item">
-    <span class="leaks-rank" aria-hidden="true">${i + 1}</span>
-    <div class="leaks-text">
-      <span class="leaks-theme">${safe(leak.title)}</span>
-      <h3>${safe(leak.headline)}</h3>
-      <p>${safe(leak.why)}</p>
-      ${leak.evidence ? `<p class="leaks-evidence">${safe(leak.evidence)}</p>` : ''}
-    </div>
-  </li>`).join('')}</ol>`;
+function moreLessons(leaks) {
+  if (!leaks.length) return '';
+  return `<section class="panel leaks-panel more-lessons">
+    <h2>Also worth reviewing</h2>
+    ${leaks.map((l) => `<button class="lesson-row" type="button" data-leaks-command="coach" data-leak-id="${safe(l.id)}">
+      <span><b>${safe(l.title)}${l.studied ? ' ✓' : ''}</b><small>${safe(l.evidence || l.headline)}</small></span>${icon('chevron', 16)}
+    </button>`).join('')}
+  </section>`;
 }
 
-function emptyLeaks({ app, uploaded, decisions }) {
-  const played = app + uploaded + decisions;
-  return `<div class="leaks-empty">
-    <p><b>${played ? 'No clear leaks yet.' : 'Nothing to go on yet.'}</b> ${played
-    ? 'Your play so far is close enough to the solver, or there are not enough hands in any one spot to be sure. Keep playing and this fills in.'
-    : 'Play some hands here or upload your hand histories, and your biggest leaks show up here in plain words.'}</p>
-    <div class="leaks-empty-actions">
-      <button type="button" class="button button-primary" data-mode="hand">${icon('hand', 16)} Play hands</button>
-      <button type="button" class="button button-muted" data-leaks-command="import">${icon('upload', 16)} Upload hands</button>
-    </div>
-  </div>`;
+function emptyLeaks(counts, grading) {
+  const { uploaded, app, decisions } = counts;
+  const title = grading ? 'Checking your decisions…' : uploaded ? 'No supported decisions yet' : app + decisions ? 'Keep building your sample' : 'What should you work on next?';
+  const detail = grading ? 'Coach is looking for hands to review.' : uploaded
+    ? 'Try a cash session with hole cards and full action histories. Tournament and unsupported spots stay out of the score.'
+    : 'Import a cash session to find decisions worth another look. Coach walks you through one hand, then you can practice the spot.';
+  return `<section class="panel leaks-panel leaks-empty">
+    ${coachAvatar(48)}<h2>${title}</h2><p>${detail}</p>
+    ${grading ? '' : `<div class="leaks-empty-actions">
+      <button type="button" class="button button-primary" data-leaks-command="import">${icon('upload', 16)} Import hands</button>
+      <button type="button" class="button button-muted" data-mode="hand">${icon('hand', 16)} Play hands</button>
+    </div>`}
+  </section>`;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -84,11 +95,9 @@ function chartSvg(trend) {
 /** The scoring rules, folded away under the chart for anyone curious. */
 function rules(trend) {
   return `<details class="gto-rules"><summary>How it's scored</summary>
-    <p>Every decision is graded against the solver by the expected value (EV) it gives up, as a share of the pot. A decision that costs nothing scores 100, and the score falls in a straight line to 0 at a tenth of the pot lost or more. The line is the average score over your previous ${trend.window} ${trend.source === 'app' ? 'graded decisions' : 'uploaded hands'}.</p>
-    <p>${trend.source === 'app'
-    ? 'In the trainer, the loss is the one shown after each decision. Where the strategy has no EV to compare, a strong play counts 100, a mixed one 50 and a miss 0.'
-    : 'Uploaded hands are replayed decision by decision through the same engine: opening, defending, 3-betting and facing 3-bets preflop from the solver packs, and the flop c-bet or defense and the turn barrel from solves or estimates. A raise counts at the strategy\'s main size.'}</p>
-    <p>bb lost per 100 is the EV given up per 100 ${trend.unit} in the range shown.</p>
+    <p>The line averages decision scores over up to ${trend.window} ${trend.source === 'app' ? 'trainer decisions' : 'scored hands in import order'}. A play scores 100 at zero expected value (EV) loss and 0 at a loss of 10% of the pot or more. With no comparable EV, a strong play scores 100, a mixed play 50 and a miss 0.</p>
+    ${trend.source === 'uploaded' ? '<p>We check supported cash decisions from the latest 1,500 imports against saved solves or training estimates. Raises and bets use a standard size. Ranges, rake and bet sizes may differ from your game. Unscored hands are excluded.</p>' : ''}
+    ${trend.source === 'app' ? '<p>EV loss per 100 measures trainer decisions. Actual winnings can differ.</p>' : ''}
   </details>`;
 }
 
@@ -100,23 +109,23 @@ function gtoChart(trend, { source, range, counts, grading = false }) {
   return `<section class="panel gto-panel" aria-labelledby="gto-title">
     <div class="gto-head">
       <div>
-        <h2 id="gto-title">Closeness to GTO</h2>
+        <h2 id="gto-title">Decision score</h2>
         ${trend.enough ? `<p class="gto-quote"><strong>${trend.current.toFixed(1)}</strong>
-          <span class="gto-change ${up ? 'is-up' : 'is-down'}">${up ? '▲' : '▼'} ${pts(trend.change)}</span>
-          <small>last ${fmt(trend.span)} ${safe(trend.unit)} · ${trend.lostPer100.toFixed(1)} bb lost per 100</small></p>` : ''}
+          ${trend.change == null ? '' : `<span class="gto-change ${up ? 'is-up' : 'is-down'}">${up ? '▲' : '▼'} ${pts(trend.change)}</span>`}
+          <small>Last ${fmt(trend.span)} scored ${safe(trend.unit)}${source === 'app' ? ` · ${trend.lostPer100.toFixed(1)} BB EV loss / 100` : ''}</small></p>` : ''}
       </div>
       <div class="gto-controls">
         <div class="gto-segs" role="tablist" aria-label="Which hands">${sourceTab('app', 'In app', counts.decisions)}${sourceTab('uploaded', 'Uploaded', counts.uploaded)}</div>
-        <div class="gto-ranges" role="group" aria-label="How far back">${RANGES.map(rangeTab).join('')}</div>
+        ${trend.enough ? `<div class="gto-ranges" role="group" aria-label="How far back">${RANGES.map(rangeTab).join('')}</div>` : ''}
       </div>
     </div>
     ${trend.enough
     ? `<div class="gto-chart ${up ? 'is-up' : 'is-down'}">${chartSvg(trend)}</div>
+       ${source === 'uploaded' ? `<p class="lesson-proof">${fmt(trend.graded)} of ${fmt(counts.uploaded)} hands scored · ${fmt(trend.estimates)} of ${fmt(trend.scored)} decisions shown use estimates</p>` : ''}
        ${rules(trend)}`
     : `<div class="gto-none"><p>${source === 'app'
       ? `The chart starts after ${need} graded decisions in the trainer. You have ${fmt(trend.total)}.`
-      : grading ? 'Grading your uploaded hands against the solver…' : trend.total ? `The chart starts after ${need} graded uploaded hands. You have ${fmt(trend.graded)}.` : 'Upload your hand histories to see how close to GTO your real games are.'}</p>
-      ${source === 'app' ? '<button type="button" class="button button-muted" data-mode="hand">Play hands</button>' : '<button type="button" class="button button-muted" data-leaks-command="import">Upload hands</button>'}</div>`}
+      : grading ? 'Checking supported hands…' : `${fmt(trend.total)} of ${need} scored hands needed for a trend.`}</p></div>`}
   </section>`;
 }
 
@@ -152,33 +161,29 @@ function bookmarkList(bookmarks = []) {
  * @param {object[]} [view.bookmarks] Hands bookmarked from the hand analysis, newest first.
  * @param {string} [view.importArea]  The hand-history uploader, when open.
  */
-export function renderLeaksHome({ counts, leaks, trend, source, range, account = '', bookmarks = [], importArea = '', importOpen = false, grading = false }) {
-  const shown = leaks.slice(0, 3);
+export function renderLeaksHome({ counts, leaks, trend, source, range, account = '', bookmarks = [], importArea = '', importOpen = false, grading = false, active, notice, older }) {
+  const played = counts.app + counts.uploaded + counts.decisions;
   return `<div class="leaks-page">
     <header class="leaks-header">
       <h1>My game</h1>
       <div class="leaks-header-actions">
-        <button type="button" class="button button-muted" data-leaks-command="import" aria-expanded="${importOpen}">${icon('upload', 16)} <span>Upload hands</span></button>
+        ${played || importOpen ? `<button type="button" class="button button-muted" data-leaks-command="import" aria-expanded="${importOpen}">${icon(importOpen ? 'close' : 'upload', 16)} <span>${importOpen ? 'Close' : 'Import hands'}</span></button>` : ''}
         ${account}
       </div>
     </header>
     ${importOpen ? `<div class="leaks-import">${importArea}</div>` : ''}
-    <section class="leaks-counts" aria-label="Hands played">
-      ${countTile('Hands played in app', counts.app, `${fmt(counts.decisions)} graded ${counts.decisions === 1 ? 'decision' : 'decisions'}`)}
-      ${countTile('Hands uploaded', counts.uploaded, counts.uploaded ? `from ${safe(counts.sites || 'your hand histories')}` : '<button type="button" class="leaks-link" data-leaks-command="import">Upload your hand histories</button>')}
-    </section>
-    <section class="panel leaks-panel" aria-labelledby="leaks-title">
-      <h2 id="leaks-title">Your biggest leaks</h2>
-      ${shown.length ? `${leakList(shown)}
-      <button type="button" class="leaks-cta" data-leaks-command="coach">
-        ${coachAvatar(40)}
-        <span><b>Work on my leaks</b><small>The Coach takes you through ${shown.length === 1 ? 'this leak' : `these ${shown.length} leaks`} with your own spots</small></span>
-        ${icon('chevron', 18)}
-      </button>` : emptyLeaks(counts)}
-    </section>
-    ${gtoChart(trend, { source, range, counts, grading })}
+    ${notice && !importOpen ? `<div class="lesson-notice" role="status">${safe(notice)}</div>` : ''}
+    ${grading && leaks.length ? '<p class="lesson-proof" role="status">Still checking hands. Your recommendations may change.</p>' : ''}
+    ${older ? '<p class="lesson-proof">Reimport older files to score decisions with their original pot and price.</p>' : ''}
+    ${leaks.length ? lessonCard(leaks[0], active) : importOpen ? '' : emptyLeaks(counts, grading)}
+    ${played ? `<div class="leaks-counts">
+      <span>Hands uploaded <b>${fmt(counts.uploaded)}</b></span>
+      <span>Hands played in app <b>${fmt(counts.app)}</b></span>
+    </div>` : ''}
+    ${moreLessons(leaks.slice(1, 3))}
+    ${played ? gtoChart(trend, { source, range, counts, grading }) : ''}
     ${bookmarkList(bookmarks)}
-    <p class="leaks-privacy">Your hands stay on this device. Leaks need a few hands in the same spot before they show.</p>
+    ${importOpen ? '' : '<p class="leaks-privacy">Hand histories stay in this browser. A small sample is a starting point for review.</p>'}
   </div>`;
 }
 

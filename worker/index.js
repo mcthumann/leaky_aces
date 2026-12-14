@@ -20,7 +20,7 @@ const amountKeys = new Set(['potBB', 'heroStartStackBB', 'effectiveStackBB', 'ne
 const countKeys = new Set(['postflopBetsRaises', 'postflopCalls', 'importVersion']);
 const fields = new Set([
   'id', 'site', 'source', 'heroName', 'players', 'bb', 'heroPosition', 'opponentPosition',
-  'heroCards', 'board', 'streetReached', 'practiceSpots', ...statKeys, ...amountKeys, ...countKeys,
+  'heroCards', 'board', 'streetReached', 'practiceSpots', 'decisions', ...statKeys, ...amountKeys, ...countKeys,
 ]);
 const maxBatch = 75;
 const maxBodyBytes = 256 * 1024;
@@ -60,7 +60,17 @@ function validatePreferences(value) {
   return value;
 }
 
+function validDecision(d) {
+  return objectLike(d) && Object.keys(d).length === 10 && typeof d.jam === 'boolean'
+    && ['open', 'vsOpen', 'vsThreeBet', 'cbet', 'vsCbet', 'barrel'].includes(d.kind)
+    && positions.has(d.opponentPosition) && ['agg', 'fold', 'passive'].includes(d.bucket)
+    && [0, 1, 2].includes(d.preflopRaises)
+    && ['pot', 'toCall', 'heroCommitted', 'stackDepth', 'effectiveStack'].every(k => Number.isFinite(d[k]) && d[k] >= 0);
+}
+
 function validateHand(hand) {
+  if (hand?.decisions !== undefined && (!Array.isArray(hand.decisions)
+    || hand.decisions.length > 4 || !hand.decisions.every(validDecision))) return false;
   if (!objectLike(hand) || Object.keys(hand).some(key => !fields.has(key))) return false;
   const { id, site, source, heroName, players, bb, heroPosition, opponentPosition, heroCards, board, streetReached, netBB } = hand;
   if (typeof id !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(id) || !importSites.has(site)

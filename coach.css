@@ -49,6 +49,7 @@
   padding: 4px 12px; border-radius: 999px; background: rgba(4, 12, 9, .6); color: rgba(233, 243, 238, .75); font-size: .78rem;
   box-shadow: inset 0 0 0 1px rgba(232, 205, 150, .16);
 }
+.coach-price { font: 600 clamp(.7rem, 2.1cqw, .96rem)/1.2 var(--font-sans); color: #fff; white-space: nowrap; }
 .coach-pot b { color: #fff; font-variant-numeric: tabular-nums; }
 .coach-board { display: flex; gap: .6cqw; }
 .coach-board .pc-board { width: 6cqw; height: 8.4cqw; min-width: 0; min-height: 0; font-size: max(.7rem, 1.4cqw); }
@@ -97,7 +98,7 @@
   .coach-page { padding: 10px 12px; }
   #app .coach-page .coach-msg.is-coach { font-size: .96rem; line-height: 1.45; }
   .coach-page .coach-card { margin-top: 8px; padding: 8px 10px; }
-  .coach-page .coach-source { display: none; }
+  .coach-page .coach-source { font-size: .72rem; line-height: 1.4; }
   .coach-echo { font-size: .76rem; padding: 3px 9px; }
 }
 .coach-dock.coach-pager { display: flex; flex-direction: row; align-items: center; gap: 10px; }
@@ -401,24 +402,24 @@
   }
   @keyframes coach-sheet-in { from { transform: translateY(40%); opacity: 0; } to { transform: none; opacity: 1; } }
   .coach-pop::before { content: ''; position: absolute; top: 6px; left: 50%; width: 36px; height: 4px; margin-left: -18px; border-radius: 2px; background: rgba(255, 255, 255, .16); }
-  .coach-pop-head { padding: 14px 12px 8px; gap: 10px; }
+  .coach-pop-head { padding: 14px 12px 8px; gap: 8px; }
+  .coach-pop-status { white-space: normal; line-height: 1.25; }
+  .coach-pop-status i { display: none; }
   .coach-pop-head .coach-avatar { --size: 44px !important; width: 44px; height: 44px; }
   .coach-pop-head .coach-avatar svg { width: 44px; height: 44px; }
   .coach-pop > .coach-progress { padding: 0 12px 8px; }
   .coach-thread { padding: 10px 12px 12px; }
   .coach-dock { padding: 8px 10px 10px; border-radius: 0; }
-  /* One swipeable row of small chips; the row fades at the right edge when more replies are off screen. */
+  /* Wrap short answers and allow vertical scrolling for longer lists. */
   .coach-replies {
-    flex-wrap: nowrap; gap: 6px; max-height: none; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain;
-    margin: 0 -10px; padding: 0 28px 2px 10px; scroll-padding-left: 10px; scrollbar-width: none; touch-action: pan-x;
-    -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent);
-    mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent);
+    flex-wrap: wrap; gap: 6px; max-height: 28dvh; overflow-y: auto;
+    overscroll-behavior: contain; padding-bottom: 2px;
   }
-  .coach-replies::-webkit-scrollbar { display: none; }
+  .coach-reply kbd { display: none; }
   .coach-progress span { visibility: hidden; }
   .coach-progress li.is-now span { visibility: visible; overflow: visible; }
   .coach-msg.is-coach { font-size: .96rem; }
-  .coach-reply { flex: none; white-space: nowrap; font-size: .8rem; padding: 4px 11px; min-height: 32px; border-radius: 16px; gap: 6px; }
+  .coach-reply { flex: 1 1 auto; justify-content: center; white-space: normal; font-size: .82rem; padding: 6px 11px; min-height: 36px; border-radius: 16px; gap: 6px; }
   .coach-dock { gap: 8px; }
   .coach-input input, .coach-send, .coach-undo { height: 38px; }
   .coach-send, .coach-undo { width: 38px; }
@@ -428,7 +429,7 @@
   .coach-fab-bubble { max-width: calc(100vw - 110px); margin-bottom: 26px; }
 }
 
-/* Short phones: one swipeable row of replies, a smaller table, and the table gives way to the
+/* Short phones: a smaller table that gives way to the
    chat while the keyboard is up, so the conversation always has room to be read. */
 @media (max-width: 760px) and (max-height: 760px) {
   .coach-stage { height: 30%; padding-top: 24px; }

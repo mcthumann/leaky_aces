@@ -259,6 +259,7 @@ function tableScene(lesson, upto = Infinity) {
   const from = Math.max(0, order.indexOf(hero));
   const seats = [...order.slice(from), ...order.slice(0, from)];
   const pot = hand?.pot ?? lesson?.facts?.pot;
+  const price = hand?.toCall ?? (lesson?.facts?.facing ? lesson.facts.toCall : 0);
   return `<div class="coach-table">
     <div class="rail"><div class="felt"><div class="felt-ring"></div></div></div>
     ${seats.map((pos, i) => {
@@ -271,6 +272,7 @@ function tableScene(lesson, upto = Infinity) {
     }).join('')}
     <div class="coach-table-center">
       ${Number.isFinite(pot) ? `<span class="coach-pot">Pot <b>${safe(String(pot))} BB</b></span>` : ''}
+      ${price > 0 ? `<span class="coach-price">${safe(String(price))} BB to call</span>` : ''}
       <span class="coach-board">${Array.from({ length: 5 }, (_, i) => tableCard(board[i], { size: 'board' })).join('')}</span>
     </div>
   </div>`;
@@ -292,12 +294,13 @@ function coachBubble(lesson) {
  * The Coach tab.
  * @param {{ profile: object, lesson: object|null, topicsOpen?: boolean, gameOpen?: boolean, minimized?: boolean }} view
  */
-export function renderCoach({ profile, lesson, topicsOpen = false, streak = null, canUndo = false, gameOpen = false, minimized = false, thinking = false, mood = '', voice = null, page = 0, transcript = false, scope = null, focus = null }) {
+export function renderCoach({ profile, lesson, drill, topicsOpen = false, streak = null, canUndo = false, gameOpen = false, minimized = false, thinking = false, mood = '', voice = null, page = 0, transcript = false, scope = null, focus = null }) {
   const msgs = lesson?.messages ?? [];
   const { you, pages } = coachPages(msgs);
   const at = Math.max(0, Math.min(page, pages.length - 1));
   const more = !transcript && !thinking && at < pages.length - 1;
-  const choices = more ? [] : lesson?.choices ?? [];
+  const choices = more ? [] : (lesson?.choices ?? []).filter((c) =>
+    !scope?.length || lesson?.step !== 'done' || !['topics', 'map'].includes(c.id));
   const shown = pages[at] ?? [];
   const upto = transcript || !shown.length ? Infinity : shown.at(-1).i;
   const keys = choices.length <= 9;
@@ -333,6 +336,7 @@ export function renderCoach({ profile, lesson, topicsOpen = false, streak = null
         <span class="coach-dots" aria-label="Message ${at + 1} of ${pages.length}">${pages.map((_, i) => `<i class="${i === at ? 'is-now' : i < at ? 'is-done' : ''}"></i>`).join('')}</span>
         <button type="button" class="coach-next" data-coach-command="page-next">Next <kbd aria-hidden="true">↵</kbd></button>
       </div>` : `<div class="coach-dock${thinking ? ' is-busy' : ''}">
+        ${done && drill && !thinking && !more ? `<button class="coach-next" data-leak-drill="${safe(drill)}">Practice 50/50 · 3 pairs</button>` : ''}
         ${choices.length ? `<div class="coach-replies" role="group" aria-label="Replies">${choices.map((c, i) => `<button type="button" class="coach-reply${c.id === 'tell' || c.id === 'walk' || c.id === 'hint' || c.id === 'why' || c.id === 'show' ? ' is-quiet' : ''}" data-coach-choice="${safe(c.id)}">${keys ? `<kbd aria-hidden="true">${i + 1}</kbd>` : ''}${tiles(c.text)}</button>`).join('')}</div>` : ''}
         <form class="coach-input" data-coach-form autocomplete="off">
           ${canUndo ? `<button type="button" class="coach-undo" data-coach-command="undo" title="Take back your last answer" aria-label="Take back your last answer">${icon('undo', 16)}</button>` : ''}

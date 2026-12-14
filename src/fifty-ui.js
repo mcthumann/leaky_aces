@@ -93,6 +93,10 @@ function answers(deal, picks, why, expanded) {
 }
 
 /** After a round: a pop-up with a big Next and an optional Why. Tap outside to look at the tables. */
+function nextLabel(view) {
+  return view.goal && view.score.played >= view.goal ? 'Back to My game' : `${icon('shuffle', 18)} Next pair`;
+}
+
 function roundPop(view) {
   const { deal, picks } = view;
   const right = deal.tables.map((t, i) => picks[i] === t.family);
@@ -112,10 +116,11 @@ function roundPop(view) {
         <p class="ff-why-text">${safe(lesson.why)}</p>
         <small>GTOpen · 6-max · No rake · Modeled postflop play</small>
       </div>` : `<p class="ff-why-text">${safe(lesson.takeaway)}</p>`}
+      ${view.goal ? `<p class="ff-why-text">${scoreLine(view)}</p>` : ''}
       ${view.newBest ? `<button type="button" class="ff-record" data-command="open-boards" data-board-tab="fifty">${icon('trophy', 15)} New best · ${view.score.streak} ${view.score.streak === 1 ? 'pair' : 'in a row'} ${icon('chevron', 14)}</button>` : ''}
       <div class="ff-controls">
         <button type="button" class="ff-why" data-command="fifty-why" aria-expanded="${Boolean(view.why)}">${view.why ? 'Less' : 'Why?'}</button>
-        <button type="button" class="ff-next-big" data-command="fifty-next">${icon('shuffle', 18)} Next pair</button>
+        <button type="button" class="ff-next-big" data-command="fifty-next">${nextLabel(view)}</button>
       </div>
     </div>
   </div>`;
@@ -126,11 +131,15 @@ function peekBar(view) {
   const right = view.deal.tables.map((t, i) => view.picks[i] === t.family);
   return `<div class="ff-peek">
     <button type="button" class="ff-pop-back" data-command="fifty-peek" aria-label="Show results">${right.map((r) => `<span class="${r ? 'is-right' : 'is-miss'}">${icon(r ? 'check' : 'close', 14)}</span>`).join('')}</button>
-    <button type="button" class="ff-next-big" data-command="fifty-next">${icon('shuffle', 18)} Next pair</button>
+    <button type="button" class="ff-next-big" data-command="fifty-next">${nextLabel(view)}</button>
   </div>`;
 }
 
 /** The whole tab. `view`: { deal, picks, score: { right, played, streak, best }, stackDepth, loading, why, newBest, peek }. */
+function scoreLine({ score, goal }) {
+  return score.played === goal ? `Set complete · ${score.right}/${goal} perfect pairs` : `Pair ${score.played} of ${goal} · Unranked`;
+}
+
 export function renderFifty(view) {
   const { deal, score = {}, stackDepth = 100 } = view;
   const answered = isAnswered(view.picks);
@@ -139,9 +148,9 @@ export function renderFifty(view) {
     <div class="ff-score" aria-label="Score">
       <span class="ff-stack" title="Stack depth">${amount(stackDepth)} BB</span>
       <span class="ff-tally" title="Perfect pairs / pairs played">${icon('check', 14)} ${score.right ?? 0}<small>/${score.played ?? 0}</small></span>
-      <button type="button" class="ff-rank" data-command="open-boards" data-board-tab="fifty" aria-label="50/50 leaderboard. Current streak ${score.streak ?? 0}, personal best ${score.best ?? 0}">
+      ${view.goal ? '<button type="button" class="ff-rank" data-mode="profile">My game</button>' : `<button type="button" class="ff-rank" data-command="open-boards" data-board-tab="fifty" aria-label="50/50 leaderboard. Current streak ${score.streak ?? 0}, personal best ${score.best ?? 0}">
         ${score.streak ? `<span>🔥 ${score.streak}</span>` : ''}${icon('trophy', 15)} Best ${score.best ?? 0}
-      </button>
+      </button>`}
     </div>
   </header>`;
   if (!deal) {
@@ -150,7 +159,7 @@ export function renderFifty(view) {
   }
   return `<div class="ff-page${answered ? ' is-answered' : ''}">
     ${head}
-    <p class="ff-guide" role="status">${answered ? 'Both plays revealed' : view.picks?.some(Boolean)
+    <p class="ff-guide" role="status">${view.goal ? `${safe(view.topic)} · ${Math.min(score.played + (answered ? 0 : 1), view.goal)}/${view.goal} · Unranked<br>` : ''}${answered ? 'Both plays revealed' : view.picks?.some(Boolean)
       ? 'Pick at the other table.'
       : 'Pick at each table. Plays can match.'}</p>
     <div class="ff-split">

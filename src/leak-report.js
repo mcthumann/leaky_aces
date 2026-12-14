@@ -7,9 +7,8 @@
  * decisions) and the Coach profile (`coach-profile.js`). No number here is invented: each leak
  * names its sample, and each chart point is a rate over real decisions or hands.
  */
-import { GRAPH_NODES, buildPersonalGraph, buildSpotFromGraphNode, classifyHandToGraphEvents } from './knowledge-graph.js';
+import { buildPersonalGraph, buildSpotFromGraphNode, classifyHandToGraphEvents } from './knowledge-graph.js';
 import { updateSpot } from './game.js';
-import { STAT_LEAK_NODES } from './coach-profile.js';
 import { isSampleHand } from './profile-practice.js';
 
 /**
@@ -85,7 +84,6 @@ export const LEAK_THEMES = Object.freeze([
 ]);
 
 const THEME_OF = new Map(LEAK_THEMES.flatMap((theme) => theme.nodes.map((id) => [id, theme])));
-const VERB = { agg: 'raise or bet', passive: 'call or check', fold: 'fold' };
 
 /** The records split by where they came from. Sample hands never count. */
 export function playSources({ imported = [], simulated = [], drills = [] } = {}) {
@@ -104,28 +102,56 @@ function mixGap(stat) {
   return best && best.gap >= 8 ? best : null;
 }
 
-/** Which way a hand-history stat leak points, so it can be worded like the rest. */
-const STAT_DIRECTION = {
-  'leak-vpip-pfr-gap': 'passive', 'leak-vpip-high': 'agg', 'leak-vpip-low': 'fold', 'leak-utg-wide': 'agg',
-  'leak-3bet-low': 'passive', 'leak-3bet-high': 'agg', 'leak-fold-3bet': 'fold',
-  'leak-bb-overfold': 'fold', 'leak-bb-overcall': 'passive', 'leak-cbet-high': 'agg', 'leak-cbet-low': 'passive',
-  'leak-fold-cbet': 'fold', 'leak-af-low': 'passive', 'leak-wtsd-high': 'passive', 'leak-wtsd-low': 'fold',
+// Imported cash hands are judged one decision at a time. A player's overall VPIP,
+// aggression factor or showdown rate cannot establish a mistake on any particular street.
+const REVIEW = {
+  opening: ['Which hands can you open?', 'Compare the same hand from early and late position. Count the players still to act.'],
+  blinds: ['When is your big blind worth defending?', 'Check the price to call, then see how the opener’s position changes your decision.'],
+  'three-bet': ['Call or 3-bet against an open?', 'Compare the opener’s range with the hands that will continue against a raise.'],
+  'vs-three-bet': ['What should you continue against a 3-bet?', 'Check the extra chips you owe and who will act last after the flop.'],
+  'flop-betting': ['Which flops should you bet?', 'Look for worse hands that call and better hands that fold.'],
+  'flop-defense': ['Can you continue against this flop bet?', 'Compare the price with your draws and the hands you already beat.'],
+  turn: ['Is this turn worth a second bet?', 'Check which flop calls improved and which can fold to another bet.'],
 };
 
-/**
- * The player's high-level leaks, biggest first: one per theme, each a plain sentence with why it
- * costs and what it is based on.
- * @param {object} profile  `buildCoachProfile()` result.
- * @param {object} sources  `{ imported, simulated, drills }` as given to the Coach profile.
- * @param {object[]} [statLeaks]  `analyzeProfile().leaks` over the player's hands, when there are any.
- */
-export function highLevelLeaks(profile, sources = {}, statLeaks = []) {
-  const { uploaded, app, drills } = playSources(sources);
-  const graph = buildPersonalGraph(drills, [...uploaded, ...app]);
+export function uploadedReviews(uploaded, grades) {
+  const groups = new Map();
+  for (const hand of uploaded) {
+    for (const d of grades.get(handKey(hand))?.decisions ?? []) {
+      const theme = THEME_OF.get(d.nodeId);
+      if (!theme || !REVIEW[theme.id]) continue;
+      const group = groups.get(d.nodeId) ?? { theme, n: 0, misses: [], estimates: 0 };
+      group.n++;
+      if (d.estimate) group.estimates++;
+      if (d.miss) group.misses.push({ key: handKey(hand), score: d.score });
+      groups.set(d.nodeId, group);
+    }
+  }
+  const ranked = [...groups].map(([nodeId, { theme, n, misses, estimates }]) => {
+    const [headline, why] = REVIEW[theme.id];
+    const detail = misses.length ? `${misses.length} of ${n} ${n === 1 ? 'decision' : 'decisions'} worth reviewing`
+      : `${n} ${n === 1 ? 'decision' : 'decisions'} · No clear misses`;
+    return {
+      id: theme.id, nodeIds: [nodeId], title: theme.title, headline, why,
+      evidence: `${detail} · ${estimates ? estimates + (estimates === 1 ? ' estimate' : ' estimates') : 'Solver matched'}`,
+      reviewKeys: misses.sort((a, b) => a.score - b.score).map((m) => m.key),
+      score: misses.reduce((total, m) => total + 1 + (100 - m.score) / 100, 0),
+      practice: !misses.length, n,
+    };
+  }).sort((a, b) => b.score - a.score || b.n - a.n);
+  // One topic per theme, or a single practice suggestion when no pattern stands out.
+  return ranked.filter((r, i) => !i || (r.score && ranked.findIndex((v) => v.id === r.id) === i));
+}
+
+/** Trainer recommendations use the curriculum as a rough frequency reference. */
+export function highLevelLeaks(profile, sources = {}) {
+  const { app, drills } = playSources(sources);
+  const graph = buildPersonalGraph(drills, app);
   const themes = new Map();
   const theme = (t) => themes.get(t.id) ?? themes.set(t.id, { theme: t, score: 0, nodes: [], nodeBucket: {}, votes: {}, evidence: [] }).get(t.id);
 
   for (const leak of profile?.leaks ?? []) {
+    if (!leak.reasons.some((r) => ['trainer', 'mistakes', 'hands'].includes(r.source))) continue;
     const t = THEME_OF.get(leak.nodeId);
     if (!t) continue;
     const entry = theme(t);
@@ -133,34 +159,21 @@ export function highLevelLeaks(profile, sources = {}, statLeaks = []) {
     entry.nodes.push(leak.nodeId);
     const gap = mixGap(graph.nodeStats[leak.nodeId]);
     const stat = graph.nodeStats[leak.nodeId];
-    if (gap && stat?.status === 'leak') {
+    const node = profile.nodes?.find((n) => n.id === leak.nodeId);
+    if (gap && stat?.status === 'leak' && node?.drills?.accuracy < 65 && node.drills.n >= 4) {
       entry.votes[gap.bucket] = (entry.votes[gap.bucket] ?? 0) + gap.gap;
       entry.nodeBucket[leak.nodeId] = gap.bucket;
-      entry.evidence.push({ weight: gap.gap, bucket: gap.bucket, text: `You ${VERB[gap.bucket]} ${gap.hero}% of the time in ${lower(nodeTitle(leak.nodeId))}; the solver does about ${gap.gto}%. Based on ${stat.seen} spots.` });
     }
-    const node = profile.nodes?.find((n) => n.id === leak.nodeId);
-    if (node?.drills?.n >= 4 && node.drills.accuracy != null) {
-      entry.evidence.push({ weight: 0, text: `${node.drills.accuracy}% of your ${node.drills.n} trainer decisions in ${lower(node.title)} matched the solver.` });
+    if (node?.drills?.n >= 4 && node.drills.accuracy < 65) {
+      entry.evidence.push({ weight: node.drills.n, bucket: entry.nodeBucket[leak.nodeId], text: `${node.drills.accuracy}% of ${node.drills.n} trainer decisions matched the strategy.` });
     }
   }
-  for (const leak of statLeaks ?? []) {
-    const nodeId = STAT_LEAK_NODES[leak.id];
-    const t = nodeId && THEME_OF.get(nodeId);
-    if (!t) continue;
-    const entry = theme(t);
-    if (!entry.nodes.includes(nodeId)) entry.nodes.push(nodeId);
-    const bucket = STAT_DIRECTION[leak.id];
-    if (bucket) entry.votes[bucket] = (entry.votes[bucket] ?? 0) + 20;
-    if (bucket && !entry.nodeBucket[nodeId]) entry.nodeBucket[nodeId] = bucket;
-    entry.evidence.push({ weight: 20, bucket, text: leak.metricDetail ? `${leak.metricDetail.replace(/\s*\(recency-weighted[^)]*\)/i, '')} (typical ${leak.target}).` : `${leak.title}: ${leak.actual} (typical ${leak.target}).` });
-  }
-
   return [...themes.values()]
-    .filter((entry) => entry.score > 0 || entry.evidence.length)
+    .filter((entry) => entry.evidence.length || entry.nodes.some((id) => profile.examples?.mistakesByNode?.get(id)?.length))
     .map((entry) => {
       const bucket = Object.entries(entry.votes).sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
       const [headline, why] = bucket ? entry.theme.too[bucket]
-        : [`Your ${lower(entry.theme.title)} decisions often differ from the solver.`, 'Mistakes here repeat in many hands, so they add up fast.'];
+        : [`Review your ${lower(entry.theme.title)} decisions.`, 'Mistakes here repeat in many hands, so they add up fast.'];
       const evidence = entry.evidence
         .filter((e) => !bucket || !e.bucket || e.bucket === bucket)
         .sort((a, b) => b.weight - a.weight)[0]?.text ?? '';
@@ -178,7 +191,6 @@ export function highLevelLeaks(profile, sources = {}, statLeaks = []) {
     .sort((a, b) => b.score - a.score);
 }
 
-const nodeTitle = (id) => GRAPH_NODES.find((n) => n.id === id)?.title ?? id;
 const lower = (text = '') => text.charAt(0).toLowerCase() + text.slice(1);
 
 // ---------------------------------------------------------------------------------------------
@@ -211,43 +223,34 @@ export function drillScore(drill = {}) {
 /** The key an uploaded hand's grade is saved under. */
 export const handKey = (hand) => `${hand.site}|${hand.id}`;
 
-/**
- * The hero decisions an uploaded hand history records, as curriculum spots and what the hero did
- * (raise or bet, call or check, fold). Postflop spots come from the hand's preflop action, since
- * the history keeps only the final pot.
- */
+// Only score supported cash decisions recorded at the time of action. Legacy uploads
+// can still inform frequency summaries, but need a fresh import for decision scores.
 export function handDecisions(hand = {}) {
-  const out = [];
-  const preflop = classifyHandToGraphEvents(hand).filter((ev) => ev.nodeId.startsWith('pf-'));
-  out.push(...preflop.map((ev) => ({ nodeId: ev.nodeId, bucket: ev.bucket })));
-  if (hand.sawFlop && (hand.board?.length ?? 0) >= 3 && !(hand.playersInPot >= 3)) {
-    const threeBet = hand.threeBetAttempt || (hand.foldTo3BetOpp && !hand.foldTo3Bet);
-    if (hand.cbetOpp) out.push({ nodeId: threeBet ? 'fl-3bp-ip-cbet' : 'fl-srp-hu-dry', bucket: hand.cbetAttempt ? 'agg' : 'passive' });
-    else if (hand.foldToCbetOpp && !threeBet) out.push({ nodeId: 'fl-srp-hu-xr', bucket: hand.foldToCbet ? 'fold' : 'passive' });
-    if (hand.turnBarrelOpp && (hand.board?.length ?? 0) >= 4) out.push({ nodeId: threeBet ? 'tn-3bp-geo' : 'tn-double-barrel', bucket: hand.turnBarrelAttempt ? 'agg' : 'passive' });
-  }
-  return out;
+  if (hand.tournament || !Array.isArray(hand.decisions)) return [];
+  return classifyHandToGraphEvents(hand);
 }
 
 const BOARD_CARDS = { preflop: 0, flop: 3, turn: 4, river: 5 };
 
-/**
- * The spot of one decision in an uploaded hand: the curriculum spot's line and pot, with the hand's
- * own seats, cards and board. Seats the spot cannot take (say, a limped pot) keep the spot's own.
- */
+// Share the replay between Coach and grading. Reject invalid seats or cards rather
+// than accepting the editor's automatic replacements. Ranges and bet sizes are modeled.
 export function spotForHand(nodeId, hand = {}) {
-  // The nearest depth the solver packs cover.
-  const stack = Number(hand.effectiveStackBB) || 100;
-  const depth = [40, 100, 200].reduce((a, b) => (Math.abs(b - stack) < Math.abs(a - stack) ? b : a));
-  const base = buildSpotFromGraphNode(nodeId, depth);
-  const cards = BOARD_CARDS[base.street] ?? 0;
-  if (hand.heroCards?.length !== 2 || (hand.board?.length ?? 0) < cards) return null;
-  const own = { heroCards: hand.heroCards, board: cards ? hand.board.slice(0, cards) : [] };
-  try {
-    return updateSpot(base, { ...own, players: Math.max(2, Math.min(9, hand.players || 6)), heroPosition: hand.heroPosition, opponentPosition: hand.opponentPosition });
-  } catch {
-    try { return updateSpot(base, own); } catch { return null; }
-  }
+  const decision = handDecisions(hand).find((event) => event.nodeId === nodeId)?.decision;
+  if (!decision) return null;
+  const { stackDepth, effectiveStack, pot, toCall, heroCommitted, opponentPosition } = decision;
+  const { players, heroPosition, heroCards } = hand;
+  if (!(stackDepth >= 1 && stackDepth <= 1000 && effectiveStack > toCall && effectiveStack <= stackDepth
+    && pot >= 0.5 && pot <= 2000 && toCall >= 0 && toCall <= pot)) return null;
+  const base = buildSpotFromGraphNode(nodeId);
+  const board = (hand.board ?? []).slice(0, BOARD_CARDS[base.street]);
+  if (heroCards?.length !== 2 || board.length !== BOARD_CARDS[base.street]) return null;
+  const spot = updateSpot(base, { heroCards, board, players, heroPosition, opponentPosition, stackDepth, effectiveStack, pot, toCall });
+  if (spot.players !== players || spot.heroPosition !== heroPosition || spot.opponentPosition !== opponentPosition
+    || spot.heroCards.join() !== heroCards.join() || spot.board.join() !== board.join()) return null;
+  const title = `${heroPosition} · ${THEME_OF.get(nodeId).title}`;
+  const description = decision.kind === 'open' ? `Folded to ${heroPosition}`
+    : `${heroPosition} vs ${opponentPosition} · ${spot.street} · Pot ${pot} BB`;
+  return { ...spot, title, shortLabel: title, description, importedDecision: true, heroCommitted, activePositions: [heroPosition, opponentPosition] };
 }
 
 const AGG = (id) => !['fold', 'check', 'call'].includes(id);
@@ -255,7 +258,7 @@ const AGG = (id) => !['fold', 'check', 'call'].includes(id);
 /** The strategy's action that stands for what the hero did; a raise takes the strategy's main size. */
 function chosenAction(actions, bucket) {
   const live = actions.filter((a) => !a.offTree);
-  if (bucket === 'fold') return live.find((a) => a.id === 'fold') ?? live.find((a) => a.id === 'check');
+  if (bucket === 'fold') return live.find((a) => a.id === 'fold');
   if (bucket === 'passive') return live.find((a) => a.id === 'call') ?? live.find((a) => a.id === 'check');
   const raises = live.filter((a) => AGG(a.id));
   const sized = raises.filter((a) => a.id !== 'all-in');
@@ -271,17 +274,18 @@ function chosenAction(actions, bucket) {
  */
 export function gradeHand(hand, { spotFor, solve, tone }) {
   const decisions = [];
-  for (const { nodeId, bucket } of handDecisions(hand)) {
+  for (const { nodeId, bucket, decision } of handDecisions(hand)) {
     let spot = null;
     try { spot = spotFor(nodeId, hand); } catch { spot = null; }
     const result = spot && solve(spot);
     if (result?.solverMeta?.gradeWarning) continue;
-    const action = result?.actions?.length ? chosenAction(result.actions, bucket) : null;
+    const action = decision.jam ? result?.actions?.find((a) => a.id === 'all-in' && !a.offTree)
+      : result?.actions?.length ? chosenAction(result.actions, bucket) : null;
     if (!action) continue;
     const { loss, tone: grade } = tone(action, result.actions);
     // Without EV to compare, the grade stands in, as for trainer decisions.
     const score = action.evModel ? (grade === 'good' ? 100 : grade === 'mixed' ? 50 : 0) : decisionScore(loss, spot.pot);
-    decisions.push({ nodeId, score: Math.round(score * 10) / 10, loss: Math.round((loss || 0) * 100) / 100, pot: spot.pot, estimate: !result.exact && spot.street !== 'preflop' });
+    decisions.push({ nodeId, miss: grade === 'miss', score: Math.round(score * 10) / 10, loss: Math.round((loss || 0) * 100) / 100, pot: spot.pot, estimate: !result.exact || Boolean(result.solverMeta?.estimatedTree) });
   }
   return { key: handKey(hand), ts: hand.ts ?? null, decisions };
 }
@@ -305,7 +309,7 @@ export function gtoTrend(sources = {}, { source = 'app', last = 100, grades = ne
   const rows = source === 'app'
     ? [...drills].sort((a, b) => (a.ts ?? 0) - (b.ts ?? 0)).map((d) => ({ scores: [drillScore(d)], loss: Math.abs(Number(d.evLoss) || 0), ts: d.ts ?? null }))
     : [...uploaded].sort((a, b) => (a.ts ?? 0) - (b.ts ?? 0)).map((h) => grades.get(handKey(h)))
-      .filter(Boolean).map((g) => ({ scores: g.decisions.map((d) => d.score), loss: g.decisions.reduce((t, d) => t + d.loss, 0), ts: g.ts }));
+      .filter((g) => g?.decisions?.length).map((g) => ({ estimates: g.decisions.filter((d) => d.estimate).length, scores: g.decisions.map((d) => d.score), loss: g.decisions.reduce((t, d) => t + d.loss, 0), ts: g.ts }));
   const total = rows.length;
   const span = Number.isFinite(last) && last > 0 ? Math.min(last, total) : total;
   const from = total - span;
@@ -326,12 +330,14 @@ export function gtoTrend(sources = {}, { source = 'app', last = 100, grades = ne
   return {
     source, unit, window, points, total, span,
     graded: total,
+    scored: shown.reduce((n, r) => n + r.scores.length, 0),
+    estimates: shown.reduce((n, r) => n + (r.estimates ?? 0), 0),
     current, start,
     change: values.length > 1 ? current - start : null,
     high: values.length ? Math.max(...values) : null,
     low: values.length ? Math.min(...values) : null,
     lostPer100: shown.length ? (lost / shown.length) * 100 : null,
-    enough: points.length >= 2,
+    enough: points.length > 0,
   };
 }
 

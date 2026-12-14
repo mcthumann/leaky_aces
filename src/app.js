@@ -36,7 +36,7 @@ import './privacy.js';
 import {
   MAX_PLAYERS, MIN_PLAYERS, createSpot, getSpots, legalActions, positionsFor, preflopCommitted, registerSpot, updateSpot,
 } from './game.js';
-import { betSizeBounds, calculateStrategy, exactBenchmark, createDatasetProvider, evaluateCustomSizing, leadingAction, sizeGrade, sizingGuide, actionTone } from './strategy.js';
+import { betSizeBounds, calculateStrategy, decisionBenchmark, exactBenchmark, createDatasetProvider, evaluateCustomSizing, leadingAction, sizeGrade, sizingGuide, actionTone } from './strategy.js';
 import { createRealSolver, workerRunner } from './real-solver.js';
 import { buildFeatures } from './build-features.js';
 import { actionLabel, actionTones, coachingPanel, distributionPanel, icon, roomData, roomHeader, safe, scenarioButton, sidebar, solverConfidenceBadge, strategyStudyContent, titleCase } from './ui.js';
@@ -67,9 +67,9 @@ import { createReasoner } from './reasoning.js';
 import { QUESTION_TYPES, allAnswered, answerQuestion, buildPreActQuestions, headsUpOpponent, opponentLine, perceivedRange, renderActionTrail, renderAsk as renderPreActAsk, renderLineStrip, renderRangeFeedback, renderReview as renderPreActReview } from './pre-act-questions.js';
 import { VERDICT_WORD, verdictCard } from './verdict.js';
 import { play as sfx, setSound, soundOn } from './sound.js';
-import { analyzeProfile, classifyDrillDomain, decodeHandHistory, HAND_HISTORY_IMPORT_VERSION, handToProfileRecord, parseHandHistory, PROFILE_MIN_SAMPLES } from './hand-history.js';
+import { classifyDrillDomain, decodeHandHistory, HAND_HISTORY_IMPORT_VERSION, handToProfileRecord, parseHandHistory, PROFILE_MIN_SAMPLES } from './hand-history.js';
 import { renderImportArea } from './profile-ui.js';
-import { gradeHand, gtoTrend, handKey as gradeKey, highLevelLeaks, leakLessonNodes, playSources, spotForHand } from './leak-report.js';
+import { gradeHand, gtoTrend, handKey as gradeKey, highLevelLeaks, leakLessonNodes, playSources, spotForHand, uploadedReviews } from './leak-report.js';
 import { gtoChartHover, renderLeaksHome } from './leaks-ui.js';
 import { shareChallenge } from './share.js';
 import { isSampleHand, nextProfileDrill, profileDrillSpot } from './profile-practice.js';
@@ -82,7 +82,7 @@ import { buildCoachProfile, coachStreak } from './coach-profile.js';
 import { advanceLesson, lessonLogEntry, pickNextLesson, startLesson } from './coach-lessons.js';
 import { coachPages, renderCoach } from './coach-ui.js';
 import { chromeVoice } from './coach-voice.js';
-import { dealFiftyFifty, gradeFiftyFifty } from './fifty-fifty.js';
+import { dealFiftyFifty, gradeFiftyFifty, FIFTY_TEMPLATES } from './fifty-fifty.js';
 import { renderFifty } from './fifty-ui.js';
 import {
   DAILY_COUNT, DAILY_EPOCH, dailyActionLog, dailySetForDate, formatDailyShareText,
@@ -263,7 +263,7 @@ const S = {
   basicsCourse: null,
   drillHistory: readStoredJson(STORAGE_DRILLS_KEY, []),
   // Coach tab: the open lesson and the lesson log (coach-lessons.js).
-  leaksView: { source: 'app', range: 100 },
+  leaksView: { source: localHands.length ? 'uploaded' : 'app', range: 100 },
   tutor: { scope: null, lesson: null, log: readStoredJson(STORAGE_COACH_KEY, []), topicsOpen: false, history: [], gameOpen: false, minimized: false },
   // 50/50 tab: the pair on screen, the player's picks once they answer, and the score.
   fifty: { deal: null, picks: null, loading: false, failed: false, newBest: false, seen: [], score: readStoredJson(STORAGE_FIFTY_KEY, { right: 0, played: 0, streak: 0, best: 0 }) },
@@ -416,7 +416,9 @@ async function initializeAccount(room) {
       S.bookmarks = readStoredJson(localProfileKey(STORAGE_BOOKMARKS_KEY), []);
       S.tutor = { lesson: null, log: readStoredJson(localProfileKey(STORAGE_COACH_KEY), []), topicsOpen: false, history: [], gameOpen: false, minimized: false };
       S.profileAiSaved = readStoredJson(localProfileKey(STORAGE_PROFILE_AI), null);
-      handGrades = null;
+      S.focusResults = null;
+      handGrades = gradingRun = null;
+      coachProfileMemo.value = null;
       if (S.mode === 'daily' && S.daily.view === 'summary') void loadDailyBoard(S.daily.date, dailyRunFor(S.daily.date));
     }
   } catch {
@@ -455,6 +457,9 @@ async function clearImportedHands() {
   writeStoredJson(STORAGE_HANDS_KEY, []);
   writeStoredJson(STORAGE_FILES_KEY, []);
   S.profileHands = [];
+  resetImportAnalysis(true);
+  S.leaksView.source = 'app';
+  S.importOpen = false;
   S.profileFiles = [];
   S.sampleHands = [];
   try { sessionStorage.removeItem('rangelab.sampleLoaded'); } catch { /* ignore */ }
@@ -508,6 +513,7 @@ function loadFlopPack() {
   flopPackLoad ??= fetch(FLOP_PACK_URL).then(async (response) => {
     if (!response.ok) throw new Error('Flop pack unavailable');
     S.flopPack = createFlopPackProvider(await response.json());
+    refreshCoachLesson();
     const spot = S.spot;
     if (spot && !isMixedPractice(spot) && S.flopPack(spot) && refreshSolvedSpot(spot)) render({ animate: false });
     else refreshGraphStudy();
@@ -528,6 +534,7 @@ function loadBundledReference() {
   referencePackLoad ??= fetch('./data/solver-drills/river-100bb.json').then(async (response) => {
     if (!response.ok) throw new Error('River dataset unavailable');
     S.bundledReference = createDatasetProvider(await response.json(), { verified: true });
+    coachSolves.clear();
     return S.bundledReference;
   }).catch((error) => { referencePackLoad = null; throw error; });
   return referencePackLoad;
@@ -1658,6 +1665,7 @@ async function loadBoard(tab) {
 
 // The Leaderboard tab (it was the Daily tab): every board, with today's Daily one tap away.
 function openBoards(tab) {
+  S.fiftyPractice = null;
   if (BOARD_IDS.includes(tab)) S.boards.tab = tab;
   S.boards.climb = 0;
   S.mode = 'daily';
@@ -1696,7 +1704,7 @@ function boardPage() {
     tab: S.boards.tab,
     boards: S.boards.data,
     tiles,
-    daily: { number: set.number, done, started: Boolean(run?.entries?.some(Boolean)), points: summary?.totalPoints ?? 0, maxPoints: summary?.maxPoints ?? 0 },
+    daily: { number: set.number, done, remaining: DAILY_COUNT - (run?.entries?.filter(Boolean).length ?? 0), started: Boolean(run?.entries?.some(Boolean)), points: summary?.totalPoints ?? 0, maxPoints: summary?.maxPoints ?? 0 },
     canSignIn,
     climb: S.boards.climb,
   });
@@ -2821,10 +2829,10 @@ function coachProfile() {
 // cache keeps a reply quick. Keyed by the whole spot, so any change to it is a new solve.
 const coachSolves = new Map();
 function coachSolve(spot) {
-  const key = `${SOLVERS.provider}|${JSON.stringify(spot)}`;
+  const key = JSON.stringify(spot);
   if (coachSolves.has(key)) return coachSolves.get(key);
   let result = null;
-  try { result = calculateStrategy(spot, SOLVERS.provider); } catch (error) { console.error(error); }
+  try { result = calculateStrategy(spot, spot.importedDecision ? GRADE_SOLVERS.provider : SOLVERS.provider); } catch (error) { console.error(error); }
   coachSolves.set(key, result);
   if (coachSolves.size > 400) coachSolves.delete(coachSolves.keys().next().value);
   return result;
@@ -2849,7 +2857,10 @@ function openLesson(nodeId = null, { exclude = [], said = '' } = {}) {
   // "Did it stick?" only means something after a break; straight after the lesson it is just another hand.
   const recent = node?.lastTaught && Date.now() - node.lastTaught < 6 * 60 * 60 * 1000;
   const why = pick.reason || (node?.lastTaught ? (recent ? 'Same topic again, with a new hand' : 'We studied this before; let\'s see if it stuck') : '');
-  const lesson = startLesson(pick.nodeId, coachContext(profile, { reason: why }));
+  const topic = myLeaks(profile).find((l) => l.nodeIds.includes(pick.nodeId));
+  const lesson = startLesson(pick.nodeId, coachContext(profile, { reason: why, topic: topic?.title, reviewKeys: topic?.reviewKeys }));
+  S.tutor.page = null;
+  S.tutor.transcript = false;
   // A typed topic request stays in the conversation above the lesson it opened.
   S.tutor.lesson = said ? { ...lesson, messages: [{ from: 'you', text: said }, ...lesson.messages] } : lesson;
   S.tutor.topicsOpen = false;
@@ -2858,10 +2869,12 @@ function openLesson(nodeId = null, { exclude = [], said = '' } = {}) {
 // A solver pack that arrives while a lesson is still at its opening question (no numbers shown
 // yet) reopens it, so the lesson teaches from the solve and not from the chart estimate.
 function refreshCoachLesson() {
+  coachSolves.clear();
   const lesson = S.tutor.lesson;
   if (S.mode !== 'coach' || S.tutor.thinking || !lesson || lesson.step !== 'open' || lesson.messages.some((m, i) => i > 0 && m.from === 'you')) return;
   const reason = lesson.messages.find((m) => m.facts && 'reason' in m.facts)?.facts.reason ?? '';
-  S.tutor.lesson = startLesson(lesson.nodeId, coachContext(coachProfile(), { reason }));
+  const topic = myLeaks().find((l) => l.nodeIds.includes(lesson.nodeId));
+  S.tutor.lesson = startLesson(lesson.nodeId, coachContext(coachProfile(), { reason, topic: topic?.title, reviewKeys: topic?.reviewKeys }));
   render({ animate: false });
 }
 // ---------- My game: hands played, high-level leaks, closeness to GTO ----------
@@ -2869,24 +2882,33 @@ function leakSources() {
   return { imported: S.profileHands, simulated: S.trainingHands, drills: S.drillHistory };
 }
 function myLeaks(profile = coachProfile()) {
-  const { uploaded, app } = playSources(leakSources());
-  const cash = uploaded.filter((hand) => !hand.tournament);
-  // The same hands the Coach profile takes its stats from.
-  const statsHands = cash.length ? cash : uploaded.length ? uploaded : app.filter((hand) => hand.fullHand);
-  const stats = statsHands.length ? analyzeProfile(statsHands) : null;
-  return highLevelLeaks(profile, leakSources(), stats?.leaks ?? []).slice(0, 3);
+  const { uploaded } = playSources(leakSources());
+  S.focusResults ??= readStoredJson(localProfileKey('rangelab.focusResults'), {});
+  const reviews = uploaded.length ? uploadedReviews(uploaded.slice(-MAX_GRADED_HANDS), savedHandGrades()) : [];
+  const topics = uploaded.length ? reviews : highLevelLeaks(profile, leakSources());
+  // Keep the current recommendation stable during the lesson and its practice set.
+  // On the next day, make room for topics the player has not reviewed yet.
+  const yesterday = (topic) => profile.taught.some((entry) => topic.nodeIds.includes(entry.nodeId)
+    && Date.now() - entry.ts >= 86400000 && Date.now() - entry.ts < 2 * 86400000);
+  topics.sort((a, b) => Number(yesterday(a)) - Number(yesterday(b)));
+  return topics.slice(0, 3).map((topic) => ({
+    ...topic, lastSet: S.focusResults?.[topic.nodeIds[0]], studied: profile.taught.find((entry) => topic.nodeIds.includes(entry.nodeId)),
+    drill: FIFTY_TEMPLATES.find((item) => topic.nodeIds.includes(item.nodeId))?.nodeId,
+  }));
 }
 function leaksHome() {
   gradeUploadedHands();
   const { uploaded, app, drills } = playSources(leakSources());
-  const sites = [...new Set(uploaded.map((hand) => hand.site).filter(Boolean))];
   const view = S.leaksView;
   const accountButton = S.account.provider === 'supabase' && S.account.status !== 'unavailable' && S.account.status !== 'loading'
     ? `<button type="button" class="button button-muted leaks-account" data-command="account-open"${S.account.user ? '' : ' data-auth-mode="signin"'}>${icon('user', 16)} <span>${safe(S.account.user?.name || 'Sign in')}</span></button>`
     : '';
   return renderLeaksHome({
-    counts: { app: app.length, uploaded: uploaded.length, decisions: drills.length, sites: sites.slice(0, 3).join(', ') },
+    counts: { app: app.length, uploaded: uploaded.length, decisions: drills.length },
     leaks: myLeaks(),
+    older: uploaded.some((h) => !Array.isArray(h.decisions)),
+    notice: S.uploadNotice?.text,
+    active: S.tutor.lesson?.step !== 'done' ? S.tutor.lesson?.nodeId : null,
     trend: gtoTrend(leakSources(), { source: view.source, last: view.range || Infinity, grades: savedHandGrades() }),
     grading: Boolean(gradingRun),
     source: view.source,
@@ -2896,6 +2918,7 @@ function leaksHome() {
     importOpen: S.importOpen,
     importArea: S.importOpen ? renderImportArea({
       ...setupView(),
+      compact: true,
       uploadedFiles: S.profileFiles,
       uploadedCount: S.profileHands.length,
       heroFilter: S.heroFilter,
@@ -2903,7 +2926,6 @@ function leaksHome() {
       activeSiteGuide: S.activeSiteGuide,
       siteGuideOpen: S.siteGuideOpen,
       importOpen: true,
-      sampleLoaded: !S.profileHands.length && S.sampleHands.length > 0,
       importing: S.importing,
       pasteText: S.pasteText,
     }) : '',
@@ -2912,7 +2934,7 @@ function leaksHome() {
 // Uploaded hands are graded decision by decision against the saved solves (never the live solver,
 // which would queue hundreds of solves), a few at a time while the browser is idle. Grades are
 // kept on the device, so each hand is graded once.
-const STORAGE_HAND_GRADES = 'rangelab.handGrades.v2';
+const STORAGE_HAND_GRADES = 'rangelab.handGrades.v3';
 const GRADE_SOLVERS = createSolverRouter([
   { lookup: (spot) => S.bundledReference?.(spot) },
   { lookup: (spot) => S.gtopenPreflop?.(spot) ?? null },
@@ -2921,6 +2943,17 @@ const GRADE_SOLVERS = createSolverRouter([
 const MAX_GRADED_HANDS = 1500;
 let handGrades = null;
 let gradingRun = null;
+function resetImportAnalysis(clearGrades) {
+  coachProfileMemo.value = null;
+  coachSolves.clear();
+  Object.assign(S.tutor, { scope: null, lesson: null, history: [], thinking: false });
+  gradingRun = null;
+  if (clearGrades) {
+    writeStoredJson(localProfileKey(STORAGE_HAND_GRADES), []);
+    writeStoredJson(localProfileKey('rangelab.handGrades.v2'), []);
+  }
+  handGrades = null;
+}
 function savedHandGrades() {
   if (!handGrades) handGrades = new Map(readStoredJson(localProfileKey(STORAGE_HAND_GRADES), []).map((g) => [g.key, g]));
   return handGrades;
@@ -2929,26 +2962,37 @@ function gradeUploadedHands() {
   if (gradingRun) return;
   const grades = savedHandGrades();
   const { uploaded } = playSources(leakSources());
-  const todo = uploaded.slice(-MAX_GRADED_HANDS).filter((hand) => !grades.has(gradeKey(hand)));
+  const recent = uploaded.slice(-MAX_GRADED_HANDS);
+  const eligible = new Set(recent.map(gradeKey));
+  for (const key of grades.keys()) if (!eligible.has(key)) grades.delete(key);
+  const todo = recent.filter((hand) => hand.decisions?.length && !grades.has(gradeKey(hand)));
   if (!todo.length) return;
   const idle = (fn) => (typeof requestIdleCallback === 'function' ? requestIdleCallback(fn, { timeout: 500 }) : setTimeout(() => fn({ timeRemaining: () => 12 }), 16));
   gradingRun = Promise.all([loadGtopenPreflop(40), loadGtopenPreflop(100), loadGtopenPreflop(200), loadFlopPack()]).catch(() => {}).then(() => new Promise((done) => {
     let i = 0;
+    let lastPaint = 0;
     const step = (deadline) => {
+      if (grades !== handGrades) return done();
       const until = performance.now() + Math.max(8, Math.min(30, deadline.timeRemaining()));
       while (i < todo.length && performance.now() < until) {
         try {
-          const grade = gradeHand(todo[i], { spotFor: spotForHand, solve: (spot) => calculateStrategy(spot, GRADE_SOLVERS.provider), tone: actionTone });
+          const grade = gradeHand(todo[i], { spotFor: spotForHand, solve: (spot) => decisionBenchmark(spot, GRADE_SOLVERS.provider), tone: actionTone });
           grades.set(grade.key, grade);
-        } catch (error) { console.error(error); }
+        } catch (error) {
+          console.error(error);
+          const key = gradeKey(todo[i]);
+          grades.set(key, { key, decisions: [] });
+        }
         i += 1;
       }
       const finished = i >= todo.length;
-      if (finished || i % 60 < 4) {
+      if (finished) gradingRun = null;
+      if (finished || i - lastPaint >= 100) {
+        lastPaint = i;
         writeStoredJson(localProfileKey(STORAGE_HAND_GRADES), [...grades.values()].slice(-MAX_GRADED_HANDS));
-        if (S.mode === 'profile' && S.leaksView.source === 'uploaded') render({ animate: false });
+        if (S.mode === 'profile' && !S.importOpen) render({ animate: false });
       }
-      if (finished) { gradingRun = null; return done(); }
+      if (finished) return done();
       idle(step);
     };
     idle(step);
@@ -2956,22 +3000,29 @@ function gradeUploadedHands() {
 }
 
 // "Work on my leaks": the Coach pops up over My game and teaches only the spots behind those leaks.
-function openLeakCoach() {
-  const scope = leakLessonNodes(myLeaks());
+function openLeakCoach(id) {
+  S.uploadNotice = null;
+  const topics = myLeaks();
+  const selected = topics.find((l) => l.id === id);
+  const scope = leakLessonNodes(topics);
   if (!scope.length) return;
   S.tutor.scope = scope;
-  if (!S.tutor.lesson || !scope.includes(S.tutor.lesson.nodeId)) openLesson();
+  if (!S.tutor.lesson || S.tutor.lesson.step === 'done' || !(selected?.nodeIds ?? scope).includes(S.tutor.lesson.nodeId)) {
+    openLesson(selected?.nodeIds[0]);
+  }
   S.tutor.minimized = false;
   S.tutor.gameOpen = false;
   S.mode = 'coach';
   syncUrl();
   renderCoach_();
+  document.querySelector('.leak-coach-close')?.focus({ preventScroll: true });
 }
 function closeLeakCoach() {
   S.mode = 'profile';
   syncUrl();
   render({ animate: false });
-  document.querySelector('[data-leaks-command="coach"]')?.focus({ preventScroll: true });
+  const topic = myLeaks().find((l) => l.nodeIds.includes(S.tutor.lesson?.nodeId));
+  document.querySelector(`[data-leak-id="${topic?.id}"]`)?.focus({ preventScroll: true });
 }
 /**
  * The next lesson inside the leak scope. The scope runs biggest leak first; a new session starts at
@@ -3001,6 +3052,7 @@ function coachWorkspace() {
     gameOpen: S.tutor.gameOpen || S.tutor.topicsOpen, minimized: S.tutor.minimized,
     canUndo: S.tutor.history.length > 0 && lesson?.step !== 'done',
     thinking: Boolean(S.tutor.thinking), mood: S.tutor.mood ?? '', voice: S.tutor.voice,
+    drill: lesson?.step === 'done' ? myLeaks().find((l) => l.drill === lesson.nodeId)?.drill : null,
     page: coachPage(), transcript: Boolean(S.tutor.transcript), scope: S.tutor.scope ?? null, focus: S.tutor.scope?.length ? myLeaks() : null,
   });
 }
@@ -3089,6 +3141,7 @@ function coachReply(input) {
       console.error(error);
       next = { ...lesson, messages: [...lesson.messages, { from: 'coach', text: 'Something went wrong on my side. Try that again, or pick a different lesson.' }] };
     }
+    if (S.tutor.lesson !== lesson) return;
     S.tutor.thinking = false;
     finishCoachReply(lesson, next);
   }, 30);
@@ -3157,8 +3210,18 @@ function undoCoach() {
 // Two spots one detail apart; half the time their solved plays differ, half the time they match. Pairs are dealt from the GTOpen preflop
 // packs (40, 100 and 200 BB), so the tab plays at the nearest of those to the chosen stack depth.
 const fiftyDepth = () => [40, 100, 200].reduce((a, b) => (Math.abs(b - S.stackDepth) < Math.abs(a - S.stackDepth) ? b : a));
+const currentFifty = () => S.fiftyPractice ?? S.fifty;
+function startFocusSet(nodeId) {
+  if (!FIFTY_TEMPLATES.some((t) => t.nodeId === nodeId)) return;
+  const topic = myLeaks().find((l) => l.drill === nodeId);
+  if (!topic) return;
+  S.uploadNotice = null;
+  S.fiftyPractice = { nodeId, topic: topic.title, goal: 3, seen: [], score: { right: 0, played: 0, streak: 0, best: 0 } };
+  setRoom('fifty');
+}
 function dealFifty() {
-  const F = S.fifty;
+  const F = currentFifty();
+  if (F.goal && F.score.played >= F.goal) return setRoom('profile');
   if (F.loading) return;
   if (F.failed) {
     for (const { url } of GTOPEN_PACKS) if (gtopenPacks.get(url) === null) gtopenPacks.delete(url);
@@ -3174,7 +3237,8 @@ function dealFifty() {
   const depth = fiftyDepth();
   loadGtopenPreflop(depth).catch(() => {}).then(() => new Promise((done) => setTimeout(done, 0))).then(() => {
     let deal = null;
-    try { deal = dealFiftyFifty({ solve: (spot) => exactBenchmark(spot, S.gtopenPreflop), stackDepth: depth, avoid: F.seen }); } catch (error) { console.error(error); }
+    if (F.nodeId && F !== S.fiftyPractice) return;
+    try { deal = dealFiftyFifty({ nodeId: F.nodeId, solve: (spot) => exactBenchmark(spot, S.gtopenPreflop), stackDepth: depth, avoid: F.seen }); } catch (error) { console.error(error); }
     F.loading = false;
     F.failed = !deal;
     F.deal = deal;
@@ -3185,7 +3249,7 @@ function dealFifty() {
 // Each table is answered on its own (half the time both have the same right play). A table's pick
 // can change until the other table has one; then both reveal.
 function pickFifty(table, play) {
-  const F = S.fifty;
+  const F = currentFifty();
   if (!F.deal || F.picks?.every(Boolean)) return;
   F.picks = [...(F.picks ?? [null, null])];
   F.picks[table] = play;
@@ -3198,16 +3262,22 @@ function pickFifty(table, play) {
   const streak = correct ? F.score.streak + 1 : 0;
   const newBest = streak > F.score.best;
   F.score = { right: F.score.right + (correct ? 1 : 0), played: F.score.played + 1, streak, best: Math.max(F.score.best, streak) };
-  writeStoredJson(STORAGE_FIFTY_KEY, F.score);
-  F.newBest = newBest;
-  if (newBest) queueStreakSubmit('fifty');
+  if (!F.nodeId) {
+    writeStoredJson(STORAGE_FIFTY_KEY, F.score);
+    F.newBest = newBest;
+    if (newBest) queueStreakSubmit('fifty');
+  } else if (F.score.played === F.goal) {
+    S.focusResults ??= {};
+    S.focusResults[F.nodeId] = { right: F.score.right, played: F.goal };
+    writeStoredJson(localProfileKey('rangelab.focusResults'), S.focusResults);
+  }
   F.fresh = true;
   render({ animate: false });
   document.querySelector('.ff-next-big')?.focus({ preventScroll: true });
 }
 // The round's pop-up: Why opens the solver's explanation; tapping outside it shows the tables.
 function toggleFifty(key) {
-  const F = S.fifty;
+  const F = currentFifty();
   if (!F.deal || !F.picks?.every(Boolean)) return;
   F[key] = !F[key];
   if (key === 'why') F.peek = false;
@@ -3215,8 +3285,8 @@ function toggleFifty(key) {
   document.querySelector(key === 'why' ? '.ff-why' : '.ff-next-big')?.focus({ preventScroll: true });
 }
 function fiftyWorkspace() {
-  const F = S.fifty;
-  if (!F.deal && !F.loading && !F.failed) setTimeout(dealFifty, 0);
+  const F = currentFifty();
+  if (!F.deal && !F.loading && !F.failed) setTimeout(() => { if (S.mode === 'fifty' && F === currentFifty()) dealFifty(); }, 0);
   const html = renderFifty({
     ...F,
     stackDepth: F.deal?.tables[0].spot.stackDepth ?? fiftyDepth(),
@@ -3264,7 +3334,7 @@ function workspace() {
       ${analysisModal(revealed)}`;
   }
   // The Coach opens as a pop-up over My game, on the player's high-level leaks only.
-  if (S.mode === 'coach') return `${leaksHome()}<div class="leak-coach-overlay" role="dialog" aria-modal="true" aria-label="Coach: work on my leaks">
+  if (S.mode === 'coach') return `<div inert>${leaksHome()}</div><div class="leak-coach-overlay" role="dialog" aria-modal="true" aria-label="Coach: work on my leaks">
     <button type="button" class="leak-coach-close" data-leaks-command="close-coach" aria-label="Close the Coach">${icon('close', 18)}</button>
     ${coachWorkspace()}
   </div>`;
@@ -3530,6 +3600,7 @@ function setRoom(mode, { initial = false, playToday = false } = {}) {
   S.awaitingSolve = null;
   stopPlayback();
   if (!initial && S.mode !== mode) S.replaySpeedOverride = null;
+  if (mode !== 'fifty') S.fiftyPractice = null;
   S.mode = mode;
   S.reviewReplay = null;
   S.editorOpen = false;
@@ -3668,7 +3739,7 @@ function onClick(event) {
   if (el('[data-mode]')) {
     const mode = el('[data-mode]').dataset.mode;
     if (mode === S.mode) return;
-    if (onBoardPage() && mode === 'fifty' && S.fifty.picks?.every(Boolean)) dealFifty();
+    if (onBoardPage() && mode === 'fifty' && currentFifty().picks?.every(Boolean)) dealFifty();
     const practice = ROOMS.includes(mode) || mode === 'fifty';
     if (practice && !S.profileHands.length && !S.account.user && S.account.status !== 'loading') writeStoredJson(STORAGE_PRACTICE_FIRST, true);
     if (practice && S.onboardingStage && !S.basicsCourse) {
@@ -3747,14 +3818,16 @@ function onClick(event) {
     const { replayHand, replaySite } = el('[data-replay-hand]').dataset;
     return replayHandInTrainer(replayHand, replaySite);
   }
+  if (el('[data-leak-drill]')) return startFocusSet(el('[data-leak-drill]').dataset.leakDrill);
   if (el('[data-leaks-command]')) {
     const command = el('[data-leaks-command]').dataset.leaksCommand;
-    if (command === 'coach') return openLeakCoach();
+    if (command === 'coach') return openLeakCoach(el('[data-leaks-command]').dataset.leakId);
     if (command === 'close-coach') return closeLeakCoach();
     if (command === 'play-bookmark') return playBookmark(el('[data-leaks-command]').dataset.bookmark);
     if (command === 'remove-bookmark') { removeBookmark(el('[data-leaks-command]').dataset.bookmark); return render({ animate: false }); }
     if (command === 'import') {
       S.importOpen = !S.importOpen;
+      S.uploadNotice = null;
       if (S.mode === 'coach') S.mode = 'profile';
       render({ animate: false });
       return S.importOpen && document.querySelector('.leaks-import')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
@@ -4289,6 +4362,8 @@ function ingestHandHistoryFiles(entries) {
     return false;
   }
 
+  if (added || updated) resetImportAnalysis(Boolean(updated));
+  S.leaksView.source = 'uploaded';
   S.profileFiles = [...files.values()];
   const saved = writeStoredJson(STORAGE_HANDS_KEY, S.profileHands) && writeStoredJson(STORAGE_FILES_KEY, S.profileFiles);
   S.sampleHands = [];
@@ -4300,7 +4375,9 @@ function ingestHandHistoryFiles(entries) {
     S.uploadNotice = { type: 'warning', text: 'Browser storage is full or unavailable. Some import changes may be limited to this visit.', issues };
   } else if (issues.length) {
     S.uploadNotice = { type: 'warning', text: 'Some files or hands were skipped.', issues };
-  } else if (!added) {
+  } else if (added) {
+    S.uploadNotice = { type: 'ok', text: `${added} new ${added === 1 ? 'hand' : 'hands'} imported` };
+  } else {
     S.uploadNotice = { type: 'ok', text: updated ? 'Imported hands updated.' : 'These hands are already imported.' };
   }
   return true;
@@ -4378,13 +4455,13 @@ function onKey(event) {
   // Escape closes the Coach's pop-up over My game (unless a dialog of its own is open).
   if (S.mode === 'coach' && event.key === 'Escape' && !document.querySelector('dialog[open]')) { event.preventDefault(); return closeLeakCoach(); }
   // 50/50 tab: W or ? opens the explanation, Escape shows the tables behind the pop-up.
-  if (S.mode === 'fifty' && !document.querySelector('dialog[open]') && S.fifty.picks?.every(Boolean) && !event.metaKey && !event.ctrlKey && !event.altKey
+  if (S.mode === 'fifty' && !document.querySelector('dialog[open]') && currentFifty().picks?.every(Boolean) && !event.metaKey && !event.ctrlKey && !event.altKey
     && ['w', 'W', '?', 'Escape'].includes(event.key) && !event.target.closest?.('input, textarea, select')) {
     event.preventDefault();
     return toggleFifty(event.key === 'Escape' ? 'peek' : 'why');
   }
   // 50/50 tab: once both tables show their answer, Enter, Space or the right arrow deals the next pair.
-  if (S.mode === 'fifty' && !document.querySelector('dialog[open]') && S.fifty.picks?.every(Boolean) && ['Enter', ' ', 'ArrowRight'].includes(event.key) && !event.metaKey && !event.ctrlKey && !event.altKey
+  if (S.mode === 'fifty' && !document.querySelector('dialog[open]') && currentFifty().picks?.every(Boolean) && ['Enter', ' ', 'ArrowRight'].includes(event.key) && !event.metaKey && !event.ctrlKey && !event.altKey
     && !event.target.closest?.('input, textarea, select, button:not(.ff-next-big)')) {
     event.preventDefault();
     return dealFifty();

@@ -864,14 +864,28 @@ export function classifyDrillToGraphNode(entry = {}) {
 export function classifyHandToGraphEvents(hand = {}) {
   const events = [];
   const pos = hand.heroPosition || '';
-  const opp = hand.opponentPosition || '';
-  const isBvb = (pos === 'SB' && opp === 'BB') || (pos === 'BB' && opp === 'SB');
-  const potBB = Number(hand.potBB || 0);
-  const board = Array.isArray(hand.board) ? hand.board : [];
-  const texture = board.length >= 3 ? getBoardTexture(board.slice(0, 3)) : '';
-  const multiway = Boolean(hand.playersInPot >= 3 || (hand.potBB >= 7.5 && hand.sawFlop && !hand.threeBetAttempt && !hand.foldTo3BetOpp && pos !== 'BB' && potBB < 12));
+  const texture = hand.board?.length >= 3 ? getBoardTexture(hand.board.slice(0, 3)) : '';
+  const wet = texture === 'wet' || texture === 'monotone';
+  const multiway = hand.playersInPot >= 3;
   const ts = hand.ts || Date.now();
+  if (Array.isArray(hand.decisions)) {
+    for (const decision of hand.decisions) {
+      const nodes = {
+        open: pos === 'SB' ? 'pf-bvb-open' : 'pf-rfi',
+        vsOpen: pos === 'BB' ? 'pf-bb-defend' : 'pf-3bet-ip',
+        vsThreeBet: 'pf-4bet-oop',
+        cbet: decision.preflopRaises === 2 ? 'fl-3bp-ip-cbet' : wet ? 'fl-srp-hu-wet' : 'fl-srp-hu-dry',
+        vsCbet: 'fl-srp-hu-xr',
+        barrel: decision.preflopRaises === 2 ? 'tn-3bp-geo' : 'tn-double-barrel',
+      };
+      const nodeId = nodes[decision.kind];
+      if (nodeId) events.push({ nodeId, bucket: decision.bucket, decision, source: 'hand', ts });
+    }
+    return events;
+  }
 
+  // Older records only carry opportunity flags. Never infer a street from the final pot.
+  const threeBet = hand.threeBetAttempt || (hand.foldTo3BetOpp && !hand.foldTo3Bet);
   if (hand.rfiOpp) {
     events.push({
       nodeId: pos === 'SB' ? 'pf-bvb-open' : 'pf-rfi',
@@ -906,23 +920,19 @@ export function classifyHandToGraphEvents(hand = {}) {
 
   if (hand.sawFlop) {
     if (hand.cbetOpp) {
-      let flopNode = 'fl-srp-hu-dry';
-      if (multiway) flopNode = 'fl-srp-3way-cbet';
-      else if (potBB >= 34) flopNode = 'fl-4bp-oop-cbet';
-      else if (potBB >= 14) flopNode = 'fl-3bp-ip-cbet';
-      else if (isBvb && pos === 'SB') flopNode = 'fl-bvb-donk';
-      else if (texture === 'wet' || texture === 'monotone') flopNode = 'fl-srp-hu-wet';
+      const flopNode = multiway ? 'fl-srp-3way-cbet' : threeBet ? 'fl-3bp-ip-cbet'
+        : wet ? 'fl-srp-hu-wet' : 'fl-srp-hu-dry';
       events.push({
         nodeId: flopNode,
         bucket: hand.cbetAttempt ? 'agg' : 'passive',
         source: 'hand',
         ts,
       });
-    } else if (hand.foldToCbetOpp) {
+    } else if (hand.foldToCbetOpp && !hand.postflopBetsRaises) {
       const flopDefNode = multiway && pos !== 'BB' ? 'fl-srp-3way-middle' : 'fl-srp-hu-xr';
       events.push({
         nodeId: flopDefNode,
-        bucket: hand.foldToCbet ? 'fold' : (hand.postflopBetsRaises > 0 ? 'agg' : 'passive'),
+        bucket: hand.foldToCbet ? 'fold' : 'passive',
         source: 'hand',
         ts,
       });
@@ -930,34 +940,10 @@ export function classifyHandToGraphEvents(hand = {}) {
   }
 
   if (hand.turnBarrelOpp) {
-    const turnNode = multiway ? 'tn-3way-barrel' : potBB >= 24 ? 'tn-3bp-geo' : 'tn-double-barrel';
+    const turnNode = multiway ? 'tn-3way-barrel' : threeBet ? 'tn-3bp-geo' : 'tn-double-barrel';
     events.push({
       nodeId: turnNode,
       bucket: hand.turnBarrelAttempt ? 'agg' : 'passive',
-      source: 'hand',
-      ts,
-    });
-  } else if (hand.streetReached === 'turn' && hand.sawFlop && !hand.cbetAttempt && !hand.foldToCbet) {
-    const turnNode = pos === 'BB' || pos === 'SB' ? 'tn-probe-oop' : 'tn-delayed-cbet';
-    events.push({
-      nodeId: turnNode,
-      bucket: hand.postflopBetsRaises > 0 ? 'agg' : 'passive',
-      source: 'hand',
-      ts,
-    });
-  }
-
-  if (hand.streetReached === 'river') {
-    const riverNode = multiway
-      ? 'rv-3way-showdown'
-      : potBB >= 42
-        ? 'rv-3bp-jam'
-        : hand.postflopBetsRaises > 0
-          ? 'rv-thin-value'
-          : 'rv-bluff-catch';
-    events.push({
-      nodeId: riverNode,
-      bucket: hand.postflopBetsRaises > 0 ? 'agg' : hand.wtsd ? 'passive' : 'fold',
       source: 'hand',
       ts,
     });

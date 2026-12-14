@@ -62,13 +62,13 @@ export function renderImportArea(uiState) {
           <span class="sr-only">PokerNow display name</span>
           <input type="text" data-profile-hero-filter value="${safe(heroFilter)}" placeholder="PokerNow display name (optional)">
         </label>
-        ${hasUploaded ? '' : `<button type="button" class="button button-ghost" data-command="load-sample-hands" ${sampleLoaded ? 'disabled' : ''}>Sample session</button>`}
+        ${hasUploaded || uiState.compact ? '' : `<button type="button" class="button button-ghost" data-command="load-sample-hands" ${sampleLoaded ? 'disabled' : ''}>Sample session</button>`}
         ${hasUploaded ? `<button type="button" class="button button-ghost" data-command="clear-profile-hands" ${uploadBlocked ? 'disabled' : ''}>Clear uploads</button>` : ''}
       </div>
       ${uploadedFiles.length ? `<div class="upload-files-list">
         ${uploadedFiles.map((file) => `<span class="upload-file-pill">${safe(file.site)} · ${safe(file.name)} · ${file.count} ${file.count === 1 ? 'hand' : 'hands'}</span>`).join('')}
       </div>` : ''}
-      ${hasUploaded ? '' : renderUploadNotice(uploadNotice)}
+      ${hasUploaded && !uiState.compact ? '' : renderUploadNotice(uploadNotice)}
     </div>
 
     <details class="guide-disclosure" ${siteGuideOpen ? 'open' : ''}>
@@ -77,6 +77,10 @@ export function renderImportArea(uiState) {
     </details>
   </div>`;
 
+  if (uiState.compact) return `<section class="panel import-panel">
+    <div class="profile-import-heading"><h2>Import cash hands</h2><p>Choose a hand history file or paste the original text. Analysis runs in this browser.</p></div>
+    ${uploaderContent}
+  </section>`;
   if (!hasUploaded) {
     return `<section class="panel import-panel profile-onboarding" aria-labelledby="import-heading">
       <div class="profile-import-heading">

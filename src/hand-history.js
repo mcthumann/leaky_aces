@@ -5,7 +5,7 @@
 const SUIT_SET = new Set(['s', 'h', 'd', 'c']);
 const RANK_SET = new Set([...'AKQJT98765432']);
 
-export const HAND_HISTORY_IMPORT_VERSION = 2;
+export const HAND_HISTORY_IMPORT_VERSION = 3;
 
 export function decodeHandHistory(buffer) {
   const bytes = new Uint8Array(buffer);
@@ -399,6 +399,7 @@ function parseStandardHand(input, heroOverride, metadata = {}) {
   let flopBetSeen = false;
   let flopCbetByVillain = false;
   let heroCbetFlop = false;
+  let raisedCbet = false;
   let cbetOpp = false;
   let cbetAttempt = false;
   let foldToCbetOpp = false;
@@ -416,6 +417,8 @@ function parseStandardHand(input, heroOverride, metadata = {}) {
   let streetReached = 'preflop';
   const folded = new Set();
   const practiceSpots = new Set();
+  const decisions = [];
+  let standard = !metadata.nonstandard;
   const headsUp = () => seats.length - folded.size === 2;
   const cashHand = !/\b(?:Tournament|Sit\s*&\s*Go)\b/i.test(gameType);
   let riverWager = false;
@@ -530,11 +533,13 @@ function parseStandardHand(input, heroOverride, metadata = {}) {
     }
     const straddle = actionText.match(/^posts\s+(?:the\s+)?straddle\s+[$€£¥]?([\d,.]+)/i);
     if (straddle) {
+      standard = false;
       addContribution(actor, parseMoney(straddle[1]));
       continue;
     }
     const forced = actionText.match(/^posts\s+(?:the\s+)?(?:ante|dead(?:\s+(?:blind|chip))?|bomb)\s+[$€£¥]?([\d,.]+)/i);
     if (forced) {
+      standard = false;
       const amount = parseMoney(forced[1]);
       const live = /^posts dead\b/i.test(actionText) && site === 'ACR / WPN' ? Math.min(amount, bb) : 0;
       addContribution(actor, live);
@@ -572,6 +577,39 @@ function parseStandardHand(input, heroOverride, metadata = {}) {
         practiceSpots.add('river-bet');
       }
     }
+    // Record the price before Hero acts. Later bets, folds and the final pot cannot
+    // reconstruct an earlier decision. Only model supported cash lines, once per opportunity.
+    if (isHero && !heroFolded && standard && cashHand && bb > 0 && heroCards.length === 2) {
+      let kind;
+      if (street === 'preflop' && !preflopLimpers && !preflopCalls) {
+        if (!preflopRaises && heroPosition !== 'BB') kind = 'open';
+        else if (preflopRaises === 1 && !heroPreflopRaised) kind = 'vsOpen';
+        else if (preflopRaises === 2 && heroPreflopRaised) kind = 'vsThreeBet';
+      } else if (headsUp() && preflopRaises && preflopRaises <= 2 && preflopCalls === 1 && !heroLimp && !preflopLimpers) {
+        if (street === 'flop' && preflopAggressor === heroName && !flopBetSeen) kind = 'cbet';
+        else if (street === 'flop' && flopCbetByVillain && !foldToCbetOpp && preflopRaises === 1) kind = 'vsCbet';
+        else if (street === 'turn' && heroCbetFlop && !raisedCbet && !turnBetSeen) kind = 'barrel';
+      }
+      if (kind) {
+        const opponent = seats.find(({ name }) => kind === 'open' ? seatPosMap.get(name) === 'BB'
+          : street === 'preflop' ? name === preflopAggressor : name !== heroName && !folded.has(name));
+        const paid = streetInvested.get(heroName) || 0;
+        const price = Math.max(0, ...streetInvested.values()) - paid;
+        const stack = Math.min(heroSeat.stack, opponent?.stack ?? heroSeat.stack);
+        const left = stack - (totalInvested.get(heroName) || 0);
+        if (opponent && left > 0 && price < left && (price > 0 ? !isCheck : !isFold && !callMatch)) {
+          const added = aggressive ? parseMoney(aggressive[1]) - (raiseToMatch ? paid : 0) : 0;
+          decisions.push({
+            jam: Boolean(aggressive && added >= left - 1e-6),
+            kind, preflopRaises, opponentPosition: seatPosMap.get(opponent.name),
+            bucket: aggressive ? 'agg' : isFold ? 'fold' : 'passive',
+            pot: round([...totalInvested.values()].reduce((sum, v) => sum + v, 0) / bb, 2),
+            toCall: round(price / bb, 2), heroCommitted: round(paid / bb, 2),
+            stackDepth: round(stack / bb, 2), effectiveStack: round(left / bb, 2),
+          });
+        }
+      }
+    }
     if (isFold) folded.add(actor);
     if (street === 'preflop' && callMatch) preflopCalls += 1;
     if (street === 'river' && !isHero && aggressive) riverWager = true;
@@ -593,23 +631,23 @@ function parseStandardHand(input, heroOverride, metadata = {}) {
           threeBetOpp = true;
           if (heroPosition === 'BB') bbDefendOpp = true;
         }
-        if (heroPreflopRaised && preflopRaises >= 2 && !heroFaced3Bet) {
+        if (heroPreflopRaised && preflopRaises === 2 && !heroFaced3Bet) {
           heroFaced3Bet = true;
           foldTo3BetOpp = true;
         }
 
         if (isFold) {
           heroFolded = true;
-          if (foldTo3BetOpp) foldTo3Bet = true;
-          if (bbDefendOpp) bbFolded = true;
+          if (foldTo3BetOpp && preflopRaises === 2) foldTo3Bet = true;
+          if (bbDefendOpp && preflopRaises === 1) bbFolded = true;
         } else if (callMatch) {
           heroVpip = true;
           if (preflopRaises === 0) heroLimp = true;
         } else if (aggressive) {
           heroVpip = true;
           heroPfr = true;
-          if (rfiOpp) rfiAttempt = true;
-          if (threeBetOpp) threeBetAttempt = true;
+          if (rfiOpp && preflopRaises === 0) rfiAttempt = true;
+          if (threeBetOpp && preflopRaises === 1) threeBetAttempt = true;
           heroPreflopRaised = true;
           preflopRaises += 1;
           preflopAggressor = actor;
@@ -627,16 +665,16 @@ function parseStandardHand(input, heroOverride, metadata = {}) {
         if (street === 'flop' && preflopAggressor === heroName && !flopBetSeen) {
           cbetOpp = true;
         }
-        if (street === 'flop' && flopCbetByVillain && preflopAggressor !== heroName) {
+        if (street === 'flop' && flopCbetByVillain && !foldToCbetOpp) {
+          foldToCbet = isFold;
           foldToCbetOpp = true;
         }
-        if (street === 'turn' && heroCbetFlop && !turnBetSeen) {
+        if (street === 'turn' && heroCbetFlop && !raisedCbet && !turnBetSeen) {
           turnBarrelOpp = true;
         }
 
         if (isFold) {
           heroFolded = true;
-          if (foldToCbetOpp) foldToCbet = true;
         } else if (isCheck) {
           // Checked
         } else if (callMatch) {
@@ -644,18 +682,19 @@ function parseStandardHand(input, heroOverride, metadata = {}) {
         } else if (aggressive) {
           postflopBetsRaises += 1;
           if (street === 'flop') {
-            flopBetSeen = true;
-            if (cbetOpp) {
+            if (cbetOpp && !flopBetSeen) {
               cbetAttempt = true;
               heroCbetFlop = true;
             }
+            flopBetSeen = true;
           } else if (street === 'turn') {
+            if (turnBarrelOpp && !turnBetSeen) turnBarrelAttempt = true;
             turnBetSeen = true;
-            if (turnBarrelOpp) turnBarrelAttempt = true;
           }
         }
       } else if (aggressive) {
         if (street === 'flop') {
+          if (heroCbetFlop) raisedCbet = true;
           if (!flopBetSeen && actor === preflopAggressor) flopCbetByVillain = true;
           flopBetSeen = true;
         } else if (street === 'turn') {
@@ -720,6 +759,7 @@ function parseStandardHand(input, heroOverride, metadata = {}) {
     wsdWon: reachedShowdown && heroCollected > 0,
     postflopBetsRaises,
     postflopCalls,
+    decisions,
     practiceSpots: [...practiceSpots],
   };
 }
@@ -1103,21 +1143,21 @@ export function handToProfileRecord(hand, ts = Date.now()) {
           threeBetOpp = true;
           if (heroPos === 'BB') bbDefendOpp = true;
         }
-        if (heroPreflopRaised && preflopRaises >= 2 && !heroFaced3Bet) {
+        if (heroPreflopRaised && preflopRaises === 2 && !heroFaced3Bet) {
           heroFaced3Bet = true;
           foldTo3BetOpp = true;
         }
         if (entry.type === 'fold') {
-          if (foldTo3BetOpp) foldTo3Bet = true;
-          if (bbDefendOpp) bbFolded = true;
+          if (foldTo3BetOpp && preflopRaises === 2) foldTo3Bet = true;
+          if (bbDefendOpp && preflopRaises === 1) bbFolded = true;
         } else if (entry.type === 'call') {
           vpip = true;
           if (preflopRaises === 0) limp = true;
         } else if (entry.type === 'raise' || entry.type === 'bet') {
           vpip = true;
           pfr = true;
-          if (rfiOpp) rfiAttempt = true;
-          if (threeBetOpp) threeBetAttempt = true;
+          if (rfiOpp && preflopRaises === 0) rfiAttempt = true;
+          if (threeBetOpp && preflopRaises === 1) threeBetAttempt = true;
           heroPreflopRaised = true;
           preflopRaises += 1;
           preflopAggressor = heroPos;
@@ -1133,16 +1173,17 @@ export function handToProfileRecord(hand, ts = Date.now()) {
       if (street === 'flop') sawFlop = sawFlop || !hero.folded || isHero;
       if (isHero) {
         if (street === 'flop' && preflopAggressor === heroPos && !flopBetSeen) cbetOpp = true;
-        if (street === 'flop' && flopCbetByVillain && preflopAggressor !== heroPos) foldToCbetOpp = true;
-        if (entry.type === 'fold') {
-          if (foldToCbetOpp) foldToCbet = true;
-        } else if (entry.type === 'call') {
+        if (street === 'flop' && flopCbetByVillain && !foldToCbetOpp) {
+          foldToCbetOpp = true;
+          foldToCbet = entry.type === 'fold';
+        }
+        if (entry.type === 'call') {
           postflopCalls += 1;
         } else if (entry.type === 'bet' || entry.type === 'raise') {
           postflopBetsRaises += 1;
           if (street === 'flop') {
+            if (cbetOpp && !flopBetSeen) cbetAttempt = true;
             flopBetSeen = true;
-            if (cbetOpp) cbetAttempt = true;
           }
         }
       } else if (entry.type === 'bet' || entry.type === 'raise') {

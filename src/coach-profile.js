@@ -23,10 +23,6 @@ const STRONG_ACCURACY = 85;
 
 /** Hand-history leaks (`analyzeProfile`) and the curriculum spot that teaches each one. */
 export const STAT_LEAK_NODES = Object.freeze({
-  'leak-vpip-pfr-gap': 'pf-rfi',
-  'leak-vpip-high': 'pf-rfi',
-  'leak-vpip-low': 'pf-rfi',
-  'leak-utg-wide': 'pf-rfi',
   'leak-3bet-low': 'pf-3bet-ip',
   'leak-3bet-high': 'pf-3bet-ip',
   'leak-fold-3bet': 'pf-4bet-oop',
@@ -35,9 +31,6 @@ export const STAT_LEAK_NODES = Object.freeze({
   'leak-cbet-high': 'fl-srp-hu-dry',
   'leak-cbet-low': 'fl-srp-hu-dry',
   'leak-fold-cbet': 'fl-srp-hu-xr',
-  'leak-af-low': 'tn-double-barrel',
-  'leak-wtsd-high': 'rv-bluff-catch',
-  'leak-wtsd-low': 'rv-thin-value',
 });
 const SEVERITY_SCORE = { high: 3, medium: 2, watch: 1 };
 

@@ -143,10 +143,10 @@ test('a lesson asks before it tells and walks to a takeaway the player can log',
   assert.match(lesson.messages.at(-1).text, /^Big-picture question\./);
   const rightAt = lesson.idea.options.findIndex((o) => o.right);
   lesson = advanceLesson(lesson, { choice: `idea:${rightAt}` }, ctx(profile));
-  assert.match(lesson.messages.at(-3).text, /^Yes\. .*\(More on this in /);
+  assert.match(lesson.messages.at(-2).text, /^Yes\. .*\(More on this in /);
   assert.equal(lesson.step, 'done');
-  assert.match(lesson.messages.at(-2).text, /^The takeaway: /);
-  assert.equal(lesson.messages.at(-2).card.type, 'summary');
+  assert.equal(lesson.messages.at(-1).text, lesson.takeaway);
+  assert.equal(lesson.messages.at(-1).card.type, 'summary');
   assert.ok(lesson.reads.total >= 3 && lesson.reads.right >= 1);
   const entry = lessonLogEntry(lesson, 123);
   assert.deepEqual(Object.keys(entry).sort(), ['hand', 'ideas', 'nodeId', 'origin', 'takeaway', 'ts']);

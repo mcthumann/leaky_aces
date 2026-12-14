@@ -6,44 +6,35 @@
 .leaks-header-actions .button { display: inline-flex; align-items: center; gap: 6px; }
 .leaks-account span { max-width: 14ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-.leaks-counts { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-.leaks-count {
-  display: grid; gap: 2px; padding: 16px 18px; border-radius: var(--radius-lg, 8px);
-  background: var(--bg-panel); box-shadow: inset 0 0 0 1px var(--border);
-}
-.leaks-count-label { color: var(--text-muted); font-size: var(--fs-small, .78rem); letter-spacing: .02em; }
-.leaks-count-value { font: 600 2.1rem/1.1 var(--font-sans); font-variant-numeric: tabular-nums; color: var(--text); }
-.leaks-count-note { color: var(--text-muted); font-size: var(--fs-small, .78rem); }
-.leaks-link { all: unset; cursor: pointer; color: var(--accent-bright); text-decoration: underline; text-underline-offset: 2px; }
-.leaks-link:focus-visible { outline: 2px solid var(--accent-bright); outline-offset: 2px; }
-
 .leaks-panel, .gto-panel { padding: 20px 22px; }
 .leaks-panel h2, .gto-panel h2 { margin: 0; font: 600 var(--fs-panel, 1.05rem)/1.3 var(--font-serif); }
-.leaks-list { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 4px; }
-.leaks-item { display: grid; grid-template-columns: 30px 1fr; gap: 14px; padding: 14px 0; border-top: 1px solid var(--border); }
-.leaks-item:first-child { border-top: 0; padding-top: 4px; }
-.leaks-rank {
-  width: 28px; height: 28px; border-radius: 999px; display: grid; place-items: center;
-  background: rgba(201, 104, 110, .14); color: #e9a3a7; font: 700 .85rem/1 var(--font-sans);
-}
-.leaks-theme { color: var(--text-muted); font-size: var(--fs-small, .78rem); text-transform: uppercase; letter-spacing: .06em; }
-.leaks-text h3 { margin: 3px 0 4px; font: 600 1.08rem/1.35 var(--font-sans); color: var(--text); }
-.leaks-text p { margin: 0; color: #c4cad1; font-size: var(--fs-body, .9rem); line-height: 1.5; }
-.leaks-text .leaks-evidence { margin-top: 6px; color: var(--text-muted); font-size: var(--fs-small, .78rem); }
-
+.leaks-counts { display: flex; flex-wrap: wrap; gap: 8px 18px; color: var(--text-muted); font-size: .8rem; }
+.leaks-counts b { color: var(--text); margin-left: 4px; font-variant-numeric: tabular-nums; }
+.lesson-feature, .leaks-empty { background: linear-gradient(118deg, rgba(136,92,232,.12), transparent 85%), var(--bg-panel); }
+.lesson-kicker { display: flex; align-items: center; gap: 11px; font-size: .9rem; }
+.lesson-kicker span { display: block; font-size: .7rem; color: #c4acef; font-weight: 650; letter-spacing: .08em; text-transform: uppercase; margin-bottom: 3px; }
+.lesson-feature h2, .leaks-empty h2 { margin-top: 14px; font-size: clamp(1.35rem, 3vw, 1.75rem); line-height: 1.2; text-wrap: balance; }
+.lesson-feature p, .leaks-empty p { max-width: 64ch; margin: 8px 0 0; line-height: 1.5; color: #d1cddd; font-size: .94rem; }
+.leaks-page .lesson-proof, .lesson-row small { display: block; font-size: .82rem; color: var(--text-muted); line-height: 1.45; margin: 6px 0 0; }
+.lesson-feature .lesson-check, .lesson-notice { color: var(--positive); font-size: .84rem; }
+.lesson-row { all: unset; cursor: pointer; width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 10px; border-top: 1px solid var(--border); padding: 14px 0; font-size: .94rem; }
+.lesson-row small { margin-top: 3px; }
+.lesson-row:is(:hover,:focus-visible) { color: #c9b3ff; }
+.lesson-row:focus-visible { outline: 2px solid currentColor; }
+.more-lessons h2 { margin-bottom: 10px; }
+.lesson-row:last-child { padding-bottom: 0; }
+.lesson-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 18px; }
+.lesson-actions button, .leaks-empty-actions button { min-height: 44px; }
 .leaks-cta {
-  all: unset; box-sizing: border-box; cursor: pointer; margin-top: 14px; width: 100%;
-  display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 14px; padding: 12px 16px;
-  border-radius: 14px; color: #f4efff;
+  all: unset; box-sizing: border-box; cursor: pointer;
+  display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 14px; padding: 12px 16px;
+  border-radius: 10px; color: #f4efff;
   background: linear-gradient(135deg, #6d3fd8, #4a23a6); box-shadow: 0 8px 24px rgba(74, 35, 166, .35), inset 0 0 0 1px rgba(255, 255, 255, .12);
   transition: transform .12s ease, box-shadow .12s ease;
 }
 .leaks-cta:hover { transform: translateY(-1px); box-shadow: 0 12px 28px rgba(74, 35, 166, .45), inset 0 0 0 1px rgba(255, 255, 255, .18); }
 .leaks-cta:focus-visible { outline: 2px solid #c9b3ff; outline-offset: 3px; }
 .leaks-cta b { display: block; font: 700 1.05rem/1.25 var(--font-sans); }
-.leaks-cta small { display: block; color: rgba(244, 239, 255, .78); font-size: var(--fs-small, .78rem); margin-top: 2px; }
-
-.leaks-empty p { margin: 12px 0 0; color: #c4cad1; line-height: 1.5; }
 .leaks-empty-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
 .leaks-empty-actions .button { display: inline-flex; align-items: center; gap: 6px; }
 
@@ -115,10 +106,9 @@ html:has(.leak-coach-overlay), html:has(.leak-coach-overlay) body { overflow: hi
 
 @media (max-width: 760px) {
   .leaks-page { gap: 14px; }
-  .leaks-header-actions .button span { display: none; }
-  .leaks-header-actions .leaks-account span { display: inline; }
-  .leaks-count { padding: 12px 14px; }
-  .leaks-count-value { font-size: 1.7rem; }
+  .lesson-actions .leaks-cta { width: 100%; }
+  .lesson-actions .button { flex: 1; }
+  .gto-controls button { min-height: 30px; }
   .leaks-panel, .gto-panel { padding: 16px; }
   .gto-controls { width: 100%; justify-items: stretch; }
   .gto-segs, .gto-ranges { display: flex; }
@@ -133,7 +123,11 @@ html:has(.leak-coach-overlay), html:has(.leak-coach-overlay) body { overflow: hi
   .leak-coach-overlay.is-keyboard .coach-scene { height: 100%; }
   .leak-coach-close { top: calc(8px + env(safe-area-inset-top)); right: 10px; }
   /* Full screen, the sheet hugs its page at the bottom and the table gets the room above it. */
-  .leak-coach-overlay .coach-stage { height: 58%; place-items: center; padding-top: 44px; }
+  .leak-coach-overlay .coach-stage { height: 44%; place-items: center; padding-top: 44px; }
+  .leak-coach-overlay .coach-scene:has(.coach-thread.is-single):not(.is-minimized) { display: flex; flex-direction: column; }
+  .leak-coach-overlay .coach-scene:has(.coach-thread.is-single) .coach-stage { position: relative; flex: 1; height: auto; min-height: 0; padding-top: 38px; }
+  .leak-coach-overlay .coach-scene .coach-pop:has(.coach-thread.is-single) { position: relative; flex: 0 1 auto; }
+  .leak-coach-overlay.is-keyboard .coach-scene .coach-pop:has(.coach-thread.is-single) { max-height: 100%; }
   .leak-coach-overlay .coach-pop:has(.coach-thread.is-single) { top: auto; min-height: 0; max-height: 78%; padding-bottom: env(safe-area-inset-bottom); }
 }
 
