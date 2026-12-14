@@ -336,6 +336,22 @@ function tableScene(lesson, upto = Infinity) {
 }
 
 
+/** The hand a lesson is on, as of message `upto`: the newest hand card, or the lesson's own spot. */
+export function lessonHand(lesson, upto = Infinity) {
+  return [...(lesson?.messages ?? [])].slice(0, upto + 1).reverse().find((m) => m.card?.type === 'hand')?.card ?? null;
+}
+/**
+ * The felt: the trainer's own table when the app passes `tableFor(hand)` (so seats, folds, bets and
+ * the button look exactly like Preflop and Full hand), or the Coach's simple table otherwise.
+ */
+function felt(lesson, upto, tableFor) {
+  if (tableFor) {
+    const html = tableFor(lessonHand(lesson, upto));
+    if (html) return `<div class="coach-real-table">${html}</div>`;
+  }
+  return tableScene(lesson, upto);
+}
+
 const QUIET = new Set(['tell', 'walk', 'hint', 'why', 'show', 'map', 'topics']);
 const MORE = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="5" cy="12" r="1.8" fill="currentColor"/><circle cx="12" cy="12" r="1.8" fill="currentColor"/><circle cx="19" cy="12" r="1.8" fill="currentColor"/></svg>';
 
@@ -357,7 +373,7 @@ function lessonMenu({ lesson, transcript, canUndo, leaks }) {
  * The Coach tab: the same table-and-panel layout as the quick question, with the lesson in the panel.
  * One message at a time, answers as big buttons, and typing one tap away.
  */
-export function renderCoach({ profile, lesson, drill, topicsOpen = false, streak = null, canUndo = false, gameOpen = false, thinking = false, mood = '', voice = null, page = 0, transcript = false, scope = null, focus = null, typing: typingOpen = false, planBack = false }) {
+export function renderCoach({ profile, lesson, drill, topicsOpen = false, streak = null, canUndo = false, gameOpen = false, thinking = false, mood = '', voice = null, page = 0, transcript = false, scope = null, focus = null, typing: typingOpen = false, planBack = false, tableFor = null }) {
   const msgs = lesson?.messages ?? [];
   const { you, pages } = coachPages(msgs);
   const at = Math.max(0, Math.min(page, pages.length - 1));
@@ -408,7 +424,7 @@ export function renderCoach({ profile, lesson, drill, topicsOpen = false, streak
     ${lesson?.step === 'open'
     ? `<button type="button" class="coach-scene-title quick-return" data-coach-command="quick">${icon('chevron', 14)} Back to the quick question</button>`
     : planBack ? `<button type="button" class="coach-scene-title quick-return" data-coach-command="plan">${icon('chevron', 14)} Your plan</button>` : `<h1 class="coach-scene-title">${scope?.length ? 'Coach · Your leaks' : 'Coach'}</h1>`}
-    <div class="quick-felt" aria-hidden="true">${tableScene(lesson, upto)}</div>
+    <div class="quick-felt" aria-hidden="true">${felt(lesson, upto, tableFor)}</div>
     ${gamePanel(profile, { topicsOpen, streak, voice, scope, focus })}
     <section class="quick-panel coach-pop" aria-label="Coach lesson">
       <header class="coach-pop-head">
@@ -430,7 +446,7 @@ export function quickPlays(lesson) {
   return result.actions.filter((a) => !a.offTree).sort((a, b) => a.size - b.size);
 }
 
-export function renderQuickCoach({ lesson, choice, drill, planBack = false }) {
+export function renderQuickCoach({ lesson, choice, drill, planBack = false, tableFor = null }) {
   const { spot, facts, result, origin } = lesson;
   const actions = quickPlays(lesson);
   const action = actions.find((a) => a.id === choice);
@@ -452,7 +468,7 @@ export function renderQuickCoach({ lesson, choice, drill, planBack = false }) {
   return `<div class="coach-scene quick-coach">
     ${planBack ? `<button type="button" class="coach-scene-title quick-return" data-coach-command="plan">${icon('chevron', 14)} Your plan</button>` : `<h1 class="coach-scene-title">Coach · ${from}</h1>`}
     ${historyControl(studyLine(spot, line))}
-    <div class="quick-felt">${tableScene(lesson)}</div>
+    <div class="quick-felt">${felt(lesson, Infinity, tableFor)}</div>
     <section class="quick-panel" aria-label="Practice hand">
       <div class="quick-context">${safe(context)} · ${safe(String(facts.effectiveStack ?? spot.effectiveStack))} BB</div>
       ${!actions.length ? `<p>This spot can’t be graded reliably.</p>${next}` : revealed ? `

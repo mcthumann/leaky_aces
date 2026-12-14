@@ -3083,6 +3083,26 @@ function scopedPick(profile, exclude = []) {
   const leak = myLeaks(profile).find((l) => l.nodeIds.includes(nodeId));
   return { nodeId, kind: 'leak', reason: leak ? leak.headline : 'One of your biggest leaks' };
 }
+/**
+ * The Coach draws its hands on the trainer's own table (the same seats, folds, bets and button as
+ * Preflop and Full hand). `hand` is the lesson's newest hand card; it may be a second hand the
+ * lesson brings in (the transfer question), which has its own spot.
+ */
+function coachTable(lesson) {
+  if (!lesson?.spot) return null;
+  return (hand) => {
+    const spots = [lesson.transfer?.spot, lesson.spot].filter(Boolean);
+    const same = (a = [], b = []) => a.join() === b.join();
+    const spot = (hand && spots.find((sp) => same(sp.heroCards, hand.heroCards))) ?? lesson.spot;
+    try {
+      const view = spotView(spot);
+      return renderTable(view, { preview: true, prev: view, caption: '' });
+    } catch (error) {
+      console.error(error);
+      return null;
+    }
+  };
+}
 function coachWorkspace() {
   const plan = leakPlan() ?? beginPlan(myLeaks()[0]);
   if (plan && S.tutor.view !== 'lesson') {
@@ -3093,12 +3113,13 @@ function coachWorkspace() {
     });
   }
   const planBack = Boolean(plan);
+  const tableFor = coachTable(S.tutor.lesson);
   // Opened straight from a link: the Coach still keeps to the player's leaks when there are any.
   if (S.tutor.scope == null) S.tutor.scope = plan?.nodeIds ?? leakLessonNodes(myLeaks());
   if (!S.tutor.lesson) openLesson();
   const lesson = S.tutor.lesson;
   if (!S.tutor.walk && lesson.step === 'open') {
-    return renderQuickCoach({ lesson, choice: S.tutor.quickPick, drill: myLeaks().find((l) => l.drill === lesson.nodeId)?.drill, planBack });
+    return renderQuickCoach({ lesson, choice: S.tutor.quickPick, drill: myLeaks().find((l) => l.drill === lesson.nodeId)?.drill, planBack, tableFor });
   }
   if (!S.tutor.voice) checkCoachVoice();
   // While the Coach works, the player's words are already on screen with a typing indicator.
@@ -3110,7 +3131,7 @@ function coachWorkspace() {
     canUndo: S.tutor.history.length > 0 && lesson?.step !== 'done',
     thinking: Boolean(S.tutor.thinking), mood: S.tutor.mood ?? '', voice: S.tutor.voice,
     drill: lesson?.step === 'done' ? myLeaks().find((l) => l.drill === lesson.nodeId)?.drill : null,
-    page: coachPage(), transcript: Boolean(S.tutor.transcript), scope: S.tutor.scope ?? null, focus: S.tutor.scope?.length ? myLeaks() : null, planBack,
+    page: coachPage(), transcript: Boolean(S.tutor.transcript), scope: S.tutor.scope ?? null, focus: S.tutor.scope?.length ? myLeaks() : null, planBack, tableFor,
   });
 }
 // Which page of the Coach's latest reply is on screen. A new reply (more messages) starts at its first page.
