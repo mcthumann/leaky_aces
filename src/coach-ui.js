@@ -18,6 +18,7 @@ import { actionTones, icon, safe } from './ui.js';
 import { historyControl, studyLine } from './hand-line.js';
 import { quickAction, quickVerdict } from './verdict.js';
 import { actionTone, leadingAction } from './strategy.js';
+import { PLAN_GOALS } from './leak-plan.js';
 
 const plain = (text = '') => String(text).replace(/\s+/g, ' ').trim();
 const typing = (i) => `<div class="coach-msg is-coach is-typing" data-msg="${i}" aria-label="The Coach is thinking"><span></span><span></span><span></span></div>`;
@@ -356,7 +357,7 @@ function lessonMenu({ lesson, transcript, canUndo, leaks }) {
  * The Coach tab: the same table-and-panel layout as the quick question, with the lesson in the panel.
  * One message at a time, answers as big buttons, and typing one tap away.
  */
-export function renderCoach({ profile, lesson, drill, topicsOpen = false, streak = null, canUndo = false, gameOpen = false, thinking = false, mood = '', voice = null, page = 0, transcript = false, scope = null, focus = null, typing: typingOpen = false }) {
+export function renderCoach({ profile, lesson, drill, topicsOpen = false, streak = null, canUndo = false, gameOpen = false, thinking = false, mood = '', voice = null, page = 0, transcript = false, scope = null, focus = null, typing: typingOpen = false, planBack = false }) {
   const msgs = lesson?.messages ?? [];
   const { you, pages } = coachPages(msgs);
   const at = Math.max(0, Math.min(page, pages.length - 1));
@@ -406,7 +407,7 @@ export function renderCoach({ profile, lesson, drill, topicsOpen = false, streak
   return `<div class="coach-scene quick-coach is-lesson${gameOpen ? ' is-game-open' : ''}">
     ${lesson?.step === 'open'
     ? `<button type="button" class="coach-scene-title quick-return" data-coach-command="quick">${icon('chevron', 14)} Back to the quick question</button>`
-    : `<h1 class="coach-scene-title">${scope?.length ? 'Coach · Your leaks' : 'Coach'}</h1>`}
+    : planBack ? `<button type="button" class="coach-scene-title quick-return" data-coach-command="plan">${icon('chevron', 14)} Your plan</button>` : `<h1 class="coach-scene-title">${scope?.length ? 'Coach · Your leaks' : 'Coach'}</h1>`}
     <div class="quick-felt" aria-hidden="true">${tableScene(lesson, upto)}</div>
     ${gamePanel(profile, { topicsOpen, streak, voice, scope, focus })}
     <section class="quick-panel coach-pop" aria-label="Coach lesson">
@@ -429,7 +430,7 @@ export function quickPlays(lesson) {
   return result.actions.filter((a) => !a.offTree).sort((a, b) => a.size - b.size);
 }
 
-export function renderQuickCoach({ lesson, choice, drill }) {
+export function renderQuickCoach({ lesson, choice, drill, planBack = false }) {
   const { spot, facts, result, origin } = lesson;
   const actions = quickPlays(lesson);
   const action = actions.find((a) => a.id === choice);
@@ -449,7 +450,7 @@ export function renderQuickCoach({ lesson, choice, drill }) {
   const line = spot.importedDecision ? observedLine : lesson.messages.find((m) => m.card?.type === 'hand')?.card.line;
   const next = '<button type="button" class="btn btn-primary" data-coach-command="next">Next hand →</button>';
   return `<div class="coach-scene quick-coach">
-    <h1 class="coach-scene-title">Coach · ${from}</h1>
+    ${planBack ? `<button type="button" class="coach-scene-title quick-return" data-coach-command="plan">${icon('chevron', 14)} Your plan</button>` : `<h1 class="coach-scene-title">Coach · ${from}</h1>`}
     ${historyControl(studyLine(spot, line))}
     <div class="quick-felt">${tableScene(lesson)}</div>
     <section class="quick-panel" aria-label="Practice hand">
@@ -466,6 +467,61 @@ export function renderQuickCoach({ lesson, choice, drill }) {
         ${!revealed && actions.length ? '<button type="button" data-quick-play="show">Show answer</button>' : ''}
         <button type="button" data-coach-command="walk">Walk me through it</button>
       </div>
+    </section>
+  </div>`;
+}
+
+// ---------------------------------------------------------------------------------------------
+// The leak plan (leak-plan.js): one leak, a few steps, and a before-and-after score.
+// ---------------------------------------------------------------------------------------------
+const PLAN_LINE = {
+  better: (c) => `The leak is shrinking: up ${c} points.`,
+  same: (c) => (c == null ? 'Your score at these spots, from your new hands.' : `About the same so far (${c > 0 ? '+' : c < 0 ? '−' : ''}${Math.abs(c)}). Review a few more hands, then play again.`),
+  worse: (c) => `Down ${Math.abs(c)} points so far. Review a few more hands before you play again.`,
+};
+
+function planScore(plan, status) {
+  const before = plan.baseline.avg;
+  const now = status.done ? status.after.avg : null;
+  const tile = (label, value, note) => `<div class="plan-tile"><span>${safe(label)}</span><b>${value == null ? '—' : safe(String(Math.round(value)))}</b><small>${safe(note)}</small></div>`;
+  const line = status.done ? PLAN_LINE[status.verdict](status.change)
+    : before == null ? `No score yet at these spots. ${PLAN_GOALS.recheck} new decisions will set one.`
+      : `${status.fresh} of ${PLAN_GOALS.recheck} new decisions in. Then I'll compare.`;
+  return `<div class="plan-score is-${status.verdict}">
+    <div class="plan-tiles">
+      ${tile('Before', before, before == null ? 'not played yet' : `last ${plan.baseline.n} decisions`)}
+      ${tile('Now', now, now == null ? `${status.fresh} of ${PLAN_GOALS.recheck} played` : `${status.after.n} new decisions`)}
+    </div>
+    <p class="plan-line">${safe(line)}</p>
+  </div>`;
+}
+
+function planStep(step, i, plan) {
+  const attr = step.id === 'practice' ? `data-leak-drill="${safe(plan.drill)}"` : `data-plan-step="${safe(step.id)}"`;
+  return `<li><button type="button" class="plan-step${step.done ? ' is-done' : ''}" ${attr}>
+    <i class="plan-check" aria-hidden="true">${step.done ? icon('check', 14) : i + 1}</i>
+    <span><b>${safe(step.title)}</b><small>${safe(step.detail)}</small></span>
+    ${icon('chevron', 16)}
+  </button></li>`;
+}
+
+/**
+ * The Coach's home: the leak it is working on, the steps, and whether the leak is shrinking.
+ * @param {{ plan: object, status: object, others: object[] }} view  `status` is `planStatus()`;
+ *   `others` the player's other leak topics, to switch to.
+ */
+export function renderPlan({ plan, status, others = [] }) {
+  const next = others[0];
+  return `<div class="coach-scene coach-plan-page">
+    <h1 class="coach-scene-title">Coach · Your plan</h1>
+    <section class="quick-panel plan-panel" aria-labelledby="plan-title">
+      <div class="plan-kicker">${coachAvatar(40, { mood: status.verdict === 'better' ? 'happy' : '' })}<div><span>Your leak to fix</span><strong>${safe(plan.title)}</strong></div></div>
+      <h2 id="plan-title">${safe(plan.headline)}</h2>
+      ${plan.why ? `<p class="plan-why">${safe(plan.why)}</p>` : ''}
+      ${planScore(plan, status)}
+      <ol class="plan-steps">${status.steps.map((step, i) => planStep(step, i, plan)).join('')}</ol>
+      ${status.done && next ? `<button type="button" class="coach-next" data-plan-command="next">Start the next leak: ${safe(next.title)}</button>` : ''}
+      ${next ? `<div class="coach-quiet">${status.done ? '<button type="button" data-plan-command="again">Keep working on this one</button>' : `<button type="button" data-plan-command="next">Switch to ${safe(next.title)}</button>`}</div>` : ''}
     </section>
   </div>`;
 }

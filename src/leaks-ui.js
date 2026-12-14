@@ -12,11 +12,12 @@ const RANGES = [50, 100, 250, 0];
 const fmt = (n) => Number(n ?? 0).toLocaleString();
 const pts = (n) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n).toFixed(1)}`;
 
-function lessonCard(leak, active) {
+function lessonCard(leak, active, planned) {
   const { studied, drill } = leak;
   const resume = leak.nodeIds.includes(active);
+  const label = planned === leak.id ? 'Open your plan' : 'Start a plan with Coach';
   return `<section class="panel leaks-panel lesson-feature" aria-labelledby="leaks-title">
-    <div class="lesson-kicker">${coachAvatar(36)}<div><span>Recommended lesson</span><strong>${safe(leak.title)}</strong></div></div>
+    <div class="lesson-kicker">${coachAvatar(36)}<div><span>Your biggest leak</span><strong>${safe(leak.title)}</strong></div></div>
     <h2 id="leaks-title">${safe(leak.headline)}</h2>
     <p>${safe(leak.why)}</p>
     ${leak.evidence ? `<p class="lesson-proof">${safe(leak.evidence)}</p>` : ''}
@@ -24,7 +25,7 @@ function lessonCard(leak, active) {
     ${leak.lastSet ? `<p class="lesson-check">Last 50/50 set · ${fmt(leak.lastSet.right)}/${fmt(leak.lastSet.played)} perfect pairs</p>` : ''}
     <div class="lesson-actions">
       <button type="button" class="leaks-cta" data-leaks-command="coach" data-leak-id="${safe(leak.id)}">
-        <b>${resume ? 'Continue lesson' : studied ? 'Review with Coach' : 'Start with Coach'}</b>${icon('chevron', 17)}
+        <b>${resume && planned !== leak.id ? 'Continue lesson' : label}</b>${icon('chevron', 17)}
       </button>
       ${drill ? `<button type="button" class="button button-muted" data-leak-drill="${safe(drill)}">50/50 · 3 pairs</button>` : ''}
     </div>
@@ -161,7 +162,7 @@ function bookmarkList(bookmarks = []) {
  * @param {object[]} [view.bookmarks] Hands bookmarked from the hand analysis, newest first.
  * @param {string} [view.importArea]  The hand-history uploader, when open.
  */
-export function renderLeaksHome({ counts, leaks, trend, source, range, account = '', bookmarks = [], importArea = '', importOpen = false, grading = false, active, notice, older }) {
+export function renderLeaksHome({ counts, leaks, trend, source, range, account = '', bookmarks = [], importArea = '', importOpen = false, grading = false, active, notice, older, planned = null }) {
   const played = counts.app + counts.uploaded + counts.decisions;
   return `<div class="leaks-page">
     <header class="leaks-header">
@@ -175,7 +176,7 @@ export function renderLeaksHome({ counts, leaks, trend, source, range, account =
     ${notice && !importOpen ? `<div class="lesson-notice" role="status">${safe(notice)}</div>` : ''}
     ${grading && leaks.length ? '<p class="lesson-proof" role="status">Still checking hands. Your recommendations may change.</p>' : ''}
     ${older ? '<p class="lesson-proof">Reimport older files to score decisions with their original pot and price.</p>' : ''}
-    ${leaks.length ? lessonCard(leaks[0], active) : importOpen ? '' : emptyLeaks(counts, grading)}
+    ${leaks.length ? lessonCard(leaks[0], active, planned) : importOpen ? '' : emptyLeaks(counts, grading)}
     ${played ? `<div class="leaks-counts">
       <span>Hands uploaded <b>${fmt(counts.uploaded)}</b></span>
       <span>Hands played in app <b>${fmt(counts.app)}</b></span>

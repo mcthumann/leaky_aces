@@ -81,7 +81,8 @@ import { renderAccountPanel, renderOnboarding, SKILL_LEVELS, toggleOnboardingSou
 import { accountErrorMessage } from './supabase-account.js';
 import { buildCoachProfile, coachStreak } from './coach-profile.js';
 import { advanceLesson, lessonLogEntry, pickNextLesson, startLesson } from './coach-lessons.js';
-import { coachPages, renderCoach, renderQuickCoach, quickPlays } from './coach-ui.js';
+import { leakDecisions, planStatus, startPlan } from './leak-plan.js';
+import { coachPages, renderCoach, renderQuickCoach, quickPlays, renderPlan } from './coach-ui.js';
 import { chromeVoice } from './coach-voice.js';
 import { dealFiftyFifty, gradeFiftyFifty, FIFTY_TEMPLATES } from './fifty-fifty.js';
 import { buildFiftyLibrary, dealPostflop, LATE_PACK_URL, postflopTopic } from './fifty-postflop.js';
@@ -2911,6 +2912,7 @@ function leaksHome() {
     older: uploaded.some((h) => !Array.isArray(h.decisions)),
     notice: S.uploadNotice?.text,
     active: !S.tutor.quickPick && S.tutor.lesson?.step !== 'done' ? S.tutor.lesson?.nodeId : null,
+    planned: leakPlan()?.leakId ?? null,
     trend: gtoTrend(leakSources(), { source: view.source, last: view.range || Infinity, grades: savedHandGrades() }),
     grading: Boolean(gradingRun),
     source: view.source,
@@ -3001,22 +3003,64 @@ function gradeUploadedHands() {
   }));
 }
 
-// "Work on my leaks": the Coach pops up over My game and teaches only the spots behind those leaks.
+// "Work on my leaks": the Coach opens on its leak plan, over My game. A plan works on one leak at a
+// time, keeps a before-and-after score, and leads to reviews, a 50/50 set and new hands.
+const STORAGE_PLAN_KEY = 'rangelab.leakPlan';
+function leakPlan() {
+  if (S.tutor.plan === undefined) S.tutor.plan = readStoredJson(localProfileKey(STORAGE_PLAN_KEY), null);
+  return S.tutor.plan;
+}
+function savePlan(plan) {
+  S.tutor.plan = plan;
+  writeStoredJson(localProfileKey(STORAGE_PLAN_KEY), plan);
+}
+function planRows(nodeIds) {
+  return leakDecisions(leakSources(), savedHandGrades(), nodeIds);
+}
+function beginPlan(leak) {
+  if (!leak) return null;
+  const plan = startPlan(leak, planRows(leak.nodeIds));
+  savePlan(plan);
+  return plan;
+}
 function openLeakCoach(id) {
   S.uploadNotice = null;
   const topics = myLeaks();
-  const selected = topics.find((l) => l.id === id);
-  const scope = leakLessonNodes(topics);
-  if (!scope.length) return;
-  S.tutor.scope = scope;
-  if (!S.tutor.lesson || S.tutor.quickPick || S.tutor.lesson.step === 'done' || !(selected?.nodeIds ?? scope).includes(S.tutor.lesson.nodeId)) {
-    openLesson(selected?.nodeIds[0]);
-  }
+  const selected = topics.find((l) => l.id === id) ?? topics[0];
+  if (!selected) return;
+  const plan = leakPlan();
+  if (!plan || plan.leakId !== selected.id) beginPlan(selected);
+  S.tutor.view = 'plan';
   S.tutor.gameOpen = false;
   S.mode = 'coach';
   syncUrl();
   renderCoach_();
-  document.querySelector('.leak-coach-close')?.focus({ preventScroll: true });
+  document.querySelector('.plan-step:not(.is-done), .leak-coach-close')?.focus({ preventScroll: true });
+}
+/** A plan step: review the player's own hands at the leak's spots, or play new ones. */
+function runPlanStep(step) {
+  const plan = leakPlan();
+  if (!plan) return;
+  if (step === 'review') {
+    S.tutor.scope = plan.nodeIds;
+    if (!S.tutor.lesson || S.tutor.quickPick || S.tutor.lesson.step === 'done' || !plan.nodeIds.includes(S.tutor.lesson.nodeId)) openLesson(plan.nodeIds[0]);
+    S.tutor.view = 'lesson';
+    return renderCoach_();
+  }
+  if (step === 'play') {
+    const played = new Map(plan.nodeIds.map((id) => [id, S.drillHistory.filter((d) => d.graphNodeId === id && d.ts >= plan.startedAt).length]));
+    const nodeId = [...plan.nodeIds].sort((a, b) => played.get(a) - played.get(b))[0];
+    return launchGraphPractice(buildSpotFromGraphNode(nodeId, S.stackDepth), nodeId);
+  }
+}
+function planCommand(command) {
+  const plan = leakPlan();
+  const others = myLeaks().filter((l) => l.id !== plan?.leakId);
+  if (command === 'next' && others[0]) beginPlan(others[0]);
+  if (command === 'again' && plan) beginPlan(myLeaks().find((l) => l.id === plan.leakId) ?? { ...plan, id: plan.leakId });
+  S.tutor.view = 'plan';
+  renderCoach_();
+  document.querySelector('.plan-step:not(.is-done)')?.focus({ preventScroll: true });
 }
 function closeLeakCoach() {
   S.mode = 'profile';
@@ -3040,12 +3084,21 @@ function scopedPick(profile, exclude = []) {
   return { nodeId, kind: 'leak', reason: leak ? leak.headline : 'One of your biggest leaks' };
 }
 function coachWorkspace() {
+  const plan = leakPlan() ?? beginPlan(myLeaks()[0]);
+  if (plan && S.tutor.view !== 'lesson') {
+    return renderPlan({
+      plan,
+      status: planStatus(plan, { rows: planRows(plan.nodeIds), log: S.tutor.log, focus: S.focusResults ?? {} }),
+      others: myLeaks().filter((l) => l.id !== plan.leakId),
+    });
+  }
+  const planBack = Boolean(plan);
   // Opened straight from a link: the Coach still keeps to the player's leaks when there are any.
-  if (S.tutor.scope == null) S.tutor.scope = leakLessonNodes(myLeaks());
+  if (S.tutor.scope == null) S.tutor.scope = plan?.nodeIds ?? leakLessonNodes(myLeaks());
   if (!S.tutor.lesson) openLesson();
   const lesson = S.tutor.lesson;
   if (!S.tutor.walk && lesson.step === 'open') {
-    return renderQuickCoach({ lesson, choice: S.tutor.quickPick, drill: myLeaks().find((l) => l.drill === lesson.nodeId)?.drill });
+    return renderQuickCoach({ lesson, choice: S.tutor.quickPick, drill: myLeaks().find((l) => l.drill === lesson.nodeId)?.drill, planBack });
   }
   if (!S.tutor.voice) checkCoachVoice();
   // While the Coach works, the player's words are already on screen with a typing indicator.
@@ -3057,7 +3110,7 @@ function coachWorkspace() {
     canUndo: S.tutor.history.length > 0 && lesson?.step !== 'done',
     thinking: Boolean(S.tutor.thinking), mood: S.tutor.mood ?? '', voice: S.tutor.voice,
     drill: lesson?.step === 'done' ? myLeaks().find((l) => l.drill === lesson.nodeId)?.drill : null,
-    page: coachPage(), transcript: Boolean(S.tutor.transcript), scope: S.tutor.scope ?? null, focus: S.tutor.scope?.length ? myLeaks() : null,
+    page: coachPage(), transcript: Boolean(S.tutor.transcript), scope: S.tutor.scope ?? null, focus: S.tutor.scope?.length ? myLeaks() : null, planBack,
   });
 }
 // Which page of the Coach's latest reply is on screen. A new reply (more messages) starts at its first page.
@@ -3304,7 +3357,7 @@ function pickFifty(table, play) {
     if (newBest) queueStreakSubmit('fifty');
   } else if (F.score.played === F.goal) {
     S.focusResults ??= {};
-    S.focusResults[F.nodeId] = { right: F.score.right, played: F.goal };
+    S.focusResults[F.nodeId] = { right: F.score.right, played: F.goal, ts: Date.now() };
     writeStoredJson(localProfileKey('rangelab.focusResults'), S.focusResults);
   }
   F.fresh = true;
@@ -3901,6 +3954,8 @@ function onClick(event) {
     return renderCoach_();
   }
   if (el('[data-coach-voice]')) return setCoachVoice(el('[data-coach-voice]').dataset.coachVoice);
+  if (el('[data-plan-step]')) return runPlanStep(el('[data-plan-step]').dataset.planStep);
+  if (el('[data-plan-command]')) return planCommand(el('[data-plan-command]').dataset.planCommand);
   if (el('[data-coach-command]')) {
     const command = el('[data-coach-command]').dataset.coachCommand;
     if (command === 'walk' || command === 'quick') {
@@ -3910,6 +3965,7 @@ function onClick(event) {
       S.tutor.topicsOpen = false;
       return renderCoach_();
     }
+    if (command === 'plan') { S.tutor.view = 'plan'; return planCommand('show'); }
     if (command === 'next') { openLesson(null, { exclude: [S.tutor.lesson?.nodeId].filter(Boolean) }); return renderCoach_(); }
     if (command === 'undo') return S.tutor.thinking ? undefined : undoCoach();
     if (command === 'page-next') return turnCoachPage(1);

@@ -74,6 +74,7 @@ const PRECACHE_ASSETS = [
   './src/fifty-ui.js',
   './src/fifty-postflop.js',
   './src/leak-report.js',
+  './src/leak-plan.js',
   './src/leaks-ui.js',
   './src/profile-summary.js',
   './src/pwa.js',
