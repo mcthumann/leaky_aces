@@ -4,10 +4,11 @@
  * opener's seat). Half the time the solver's leading play differs between them, half the time it
  * is the same. The player answers each table.
  *
- * Every answer comes from `solve(spot)`, the matched GTOpen preflop reference. A pair is
+ * The preflop dealer uses GTOpen. The postflop dealer uses the DCFR packs (fifty-postflop.js). A pair is
  * only dealt when both spots are solver-backed (`result.exact`) and both plays are clear, so the
  * right answer is never a coin flip.
  */
+import { handWords } from './lesson.js';
 import { preflopCommitted, updateSpot } from './game.js';
 import { positionsFor } from './ranges.js';
 import { buildSpotFromGraphNode } from './knowledge-graph.js';
@@ -93,7 +94,7 @@ function neighbours(spot, template, random) {
   return shuffle(out.filter(Boolean), random);
 }
 
-function clearRead(result) {
+export function clearRead(result) {
   if (!result?.exact || !result.actions?.length || result.solverMeta?.gradeWarning) return null;
   if ((result.solverMeta?.priorOpen ?? 100) < 10) return null;
   if (result.actions.some((a) => !Number.isFinite(a.ev) || a.offTree || a.evModel)) return null;
@@ -180,7 +181,8 @@ function alternative(tables, right, nearby) {
 
 /** The same pair in either order has one key, so a session doesn't repeat it. */
 export function pairKey(a, b) {
-  const one = (s) => `${s.heroPosition}>${s.opponentPosition}:${handClass(s.heroCards)}:${s.stackDepth}`;
+  const one = (s) => s.board?.length
+    ? [s.id, s.board.join(''), [...s.heroCards].sort().join(''), s.stackDepth].join(':') : `${s.heroPosition}>${s.opponentPosition}:${handClass(s.heroCards)}:${s.stackDepth}`;
   return [one(a), one(b)].sort().join('|');
 }
 
@@ -228,6 +230,20 @@ function sortedCards(cards) {
 function changeWords(deal) {
   const [a, b] = deal.tables.map((t) => t.spot);
   const kind = deal.change?.kind;
+  if (a.board?.length) {
+    const describe = (s) => handWords(s.heroCards, s.board);
+    const changed = (s) => cardText(s.heroCards[1]);
+    const left = describe(a);
+    const right = describe(b);
+    const takeaway = left !== right
+      ? `${changed(a)} gives you ${left}. ${changed(b)} gives you ${right}.`
+      : `Both hands have ${left}. Swapping ${changed(a)} for ${changed(b)} ${deal.same ? 'keeps the same play' : 'changes the play'}.`;
+    return {
+      what: `${changed(a)} vs ${changed(b)}`, tag: (spot) => `with ${changed(spot)}`, takeaway,
+      why: a.toCall ? `The price stays at ${a.toCall} BB into ${a.pot} BB. Compare which hands you beat and which bluffs your cards block.`
+        : 'After the check, compare which worse hands can call a bet and which better hands might fold.',
+    };
+  }
   if (kind === 'hero-seat') {
     const [na, nb] = [a, b].map(playersBehind);
     const later = na < nb ? a : b;

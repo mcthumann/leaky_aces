@@ -2,10 +2,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { newHand, advance, applyHeroAction, heroToAct, toSpot, createRng } from '../src/simulation.js';
+import { DECK } from '../src/game.js';
 import { resetConceptHistory } from '../src/concept-questions.js';
 import {
   QUESTION_TYPES, allAnswered, answerQuestion, buildPreActQuestions, equityBucket, equityPrice, headsUpOpponent,
-  rangeDistance, renderAsk, renderRangeFeedback, renderReview,
+  rangeDistance, rangeOptions, renderAsk, renderRangeFeedback, renderReview,
 } from '../src/pre-act-questions.js';
 
 // Collects heads-up hero decisions from passive hands (call or check every time).
@@ -48,7 +49,7 @@ test('the perceived-range question reads the hero line and never stacks with the
         const hero = hand.seats.find((s) => s.isHero);
         if (range.length) assert.ok(range.every((x) => !x.cards.some((c) => hand.board.includes(c))));
         assert.ok(hero);
-        const qs = buildPreActQuestions(hand);
+        const qs = buildPreActQuestions(hand, {}, { rng: () => 0.6 });
         const perceived = qs.find((q) => q.type === 'perceivedQuestions');
         if (perceived) {
           assert.equal(qs.some((q) => q.type === 'equityQuestions'), false);
@@ -79,6 +80,18 @@ test('no questions with two or more opponents left', () => {
   assert.equal(headsUpOpponent({ seats: [{ isHero: true }, { position: 'CO' }, { position: 'BTN' }], decisions: [] }), null);
 });
 
+test('choosing the middle combo count cannot solve a range question', () => {
+  const cards = DECK.slice(8);
+  const correct = Array.from({ length: 60 }, (_, i) => ({
+    cards: [cards[Math.floor(i / 10)], cards[15 + i % 10]], weight: 1,
+  }));
+  const hand = { seats: [{ isHero: true, cards: ['As', 'Kd'] }], decisions: [], board: [] };
+  for (const [i, roll] of [0.8, 0.1, 0.4].entries()) {
+    const options = rangeOptions(hand, 'BTN', { correct, rng: () => roll });
+    assert.equal(options.sort((a, b) => a.combos - b.combos).findIndex((o) => o.kind === 'correct'), i);
+  }
+});
+
 test('range question: three distinct ranges, exactly one correct', () => {
   const asked = spots.map((s) => s.questions.find((q) => q.type === 'rangeQuestions')).filter(Boolean);
   assert.ok(asked.length >= 5, `enough heads-up spots got a range question (${asked.length})`);
@@ -88,9 +101,12 @@ test('range question: three distinct ranges, exactly one correct', () => {
     assert.equal(renderAsk([{ ...q, answerId: null }]).match(/role="radio"/g)?.length, 3);
     assert.equal(q.options.filter((o) => o.kind === 'correct').length, 1);
     assert.equal(q.options.find((o) => o.id === q.correctId).kind, 'correct');
-    const kinds = q.options.map((o) => o.kind).sort();
-    assert.ok(kinds.includes('tight') && kinds.includes('loose'), `has a tighter and a looser option: ${kinds}`);
-    for (const o of q.options) assert.ok(o.combos > 0);
+    const model = q.options.find((o) => o.kind === 'correct');
+    for (const o of q.options) {
+      assert.ok(o.combos > 0);
+      if (o !== model) assert.equal(o.kind, o.combos > model.combos ? 'loose' : 'tight');
+    }
+    assert.equal(new Set(q.options.map((o) => JSON.stringify(o.weights))).size, 3);
   }
   // The correct letter moves around.
   assert.ok(new Set(asked.map((q) => q.correctId)).size > 1);
@@ -224,6 +240,9 @@ test('range answer review names the action and the hand classes the wider choice
   const immediate = renderRangeFeedback(question);
   assert.match(immediate, /Correct range A/);
   assert.match(immediate, /Missed/);
+  const [brief, details] = immediate.split('<summary>Say more</summary>');
+  assert.equal(brief.match(/class="pq-grid /g).length, 1);
+  assert.match(details, /Your pick/);
   assert.match(immediate, /After BTN’s turn call/);
   assert.match(immediate, /own estimate of the opponent’s range/);
   assert.match(immediate, /data-command="continue-preact"/);

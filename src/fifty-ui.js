@@ -19,6 +19,7 @@ const TONE = { fold: 'fold', check: 'check', call: 'call', raise: 'raise', bet: 
 /** Chips in front of each seat: the blinds, the opener's bet, any 3-bet and the hero's own chips. */
 function seatChips(spot) {
   const chips = new Map();
+  if (spot.board?.length) return chips;
   const hero = spot.heroPosition;
   const villain = spot.opponentPosition;
   const invested = Math.max(0, (spot.stackDepth ?? 100) - (spot.effectiveStack ?? spot.stackDepth ?? 100));
@@ -69,7 +70,8 @@ function table(t, i, deal, view) {
       }).join('')}
       <div class="ff-center">
         <span class="ff-pot">Pot ${amount(spot.pot)} BB</span>
-        <span class="ff-price">${spot.spotType === 'rfi' ? 'First in' : `${amount(spot.toCall)} BB to call`}</span>
+        ${spot.board?.length ? `<span class="ff-board">${spot.board.map((c) => tableCard(c, { size: 'board' })).join('')}</span>` : ''}
+        <span class="ff-price">${spot.board?.length && !spot.toCall ? spot.opponentPosition + ' checks' : spot.spotType === 'rfi' ? 'First in' : `${amount(spot.toCall)} BB to call`}</span>
       </div>
       ${answered ? `<span class="ff-mark" aria-label="${right ? 'Right' : 'Wrong'}">${icon(right ? 'check' : 'close', 22)}</span>` : ''}
     </div>
@@ -112,14 +114,14 @@ function roundPop(view) {
       </div>
       ${answers(deal, picks, lesson, view.why)}
       ${view.why ? `<div class="ff-why-body" id="ff-why-body">
-        <p class="ff-why-head">${safe(lesson.headline)}</p>
+        <p class="ff-why-head">${safe(lesson.takeaway)}</p>
         <p class="ff-why-text">${safe(lesson.why)}</p>
-        <small>GTOpen · 6-max · No rake · Modeled postflop play</small>
+        <small>${deal.tables[0].spot.board?.length ? 'Postflop solver · 6-max · No rake · Modeled ranges' : 'GTOpen · 6-max · No rake · Modeled postflop play'}</small>
       </div>` : `<p class="ff-why-text">${safe(lesson.takeaway)}</p>`}
       ${view.goal ? `<p class="ff-why-text">${scoreLine(view)}</p>` : ''}
       ${view.newBest ? `<button type="button" class="ff-record" data-command="open-boards" data-board-tab="fifty">${icon('trophy', 15)} New best · ${view.score.streak} ${view.score.streak === 1 ? 'pair' : 'in a row'} ${icon('chevron', 14)}</button>` : ''}
       <div class="ff-controls">
-        <button type="button" class="ff-why" data-command="fifty-why" aria-expanded="${Boolean(view.why)}">${view.why ? 'Less' : 'Why?'}</button>
+        <button type="button" class="ff-why" data-command="fifty-why" aria-expanded="${Boolean(view.why)}">${view.why ? 'Less' : 'Say more'}</button>
         <button type="button" class="ff-next-big" data-command="fifty-next">${nextLabel(view)}</button>
       </div>
     </div>
@@ -144,7 +146,7 @@ export function renderFifty(view) {
   const { deal, score = {}, stackDepth = 100 } = view;
   const answered = isAnswered(view.picks);
   const head = `<header class="ff-head">
-    <h1>50/50</h1>
+    <h1>50/50 ${deal ? `<small>${safe(deal.tables[0].spot.street)}</small>` : ''}</h1>
     <div class="ff-score" aria-label="Score">
       <span class="ff-stack" title="Stack depth">${amount(stackDepth)} BB</span>
       <span class="ff-tally" title="Perfect pairs / pairs played">${icon('check', 14)} ${score.right ?? 0}<small>/${score.played ?? 0}</small></span>

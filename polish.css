@@ -3008,3 +3008,33 @@ html, body {
 @media (prefers-reduced-motion: no-preference) {
   #app :is(.lesson-row, .ff-rank, .gto-seg, .gto-range):active { transform: scale(.985); }
 }
+
+/* The decision comes first. Detailed ranges and strategy are one tap away. */
+#app .analysis-modal.is-brief { width: min(530px, 100%); }
+.analysis-brief { min-height: 0; overflow: auto; padding: clamp(16px, 4vw, 28px); }
+.quick-verdict { display: grid; gap: 12px; text-align: left; }
+.quick-grade { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; font-size: 1rem; color: #d2cadf; }
+.quick-grade strong { color: #fff; }
+.quick-verdict h2, .quick-panel > h2 { margin: 0; color: #fff; font: 700 clamp(1.6rem, 3vw, 2.15rem)/1.16 var(--font-sans); letter-spacing: -.035em; }
+.quick-verdict h2 span { color: #c8aeff; }
+.quick-verdict h2 small { display: block; font-size: .68em; letter-spacing: -.015em; margin-top: 5px; }
+.quick-verdict p, .quick-panel > p { margin: 0; font: 400 1.1rem/1.45 var(--font-sans); color: #ece7f4; }
+.brief-tools { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
+#app .brief-tools .btn { font-size: .98rem; min-height: 44px; flex: auto; }
+#app .pq-simple .brief-more { text-align: left; color: #dfd5f0; font-size: .98rem; line-height: 1.45; }
+.brief-more summary { cursor: pointer; color: #cbb6ff; font-weight: 650; padding: 10px 0; }
+#app .pq-simple > p, #app .preact-modal-backdrop .pq-head strong { font-size: 1.1rem; line-height: 1.35; }
+#app .pq-simple .pq-pair { align-items: center; }
+#app .pq-simple .pq-pair-item figcaption { font-size: .95rem; }
+#app .pq-simple .pq-review-head { flex-wrap: wrap; }
+#app .pq-simple .pq-review-head strong { font-size: 1.2rem; }
+.brief-estimate { margin-bottom: 9px; color: #c1b6d4; font-size: .96rem; }
+#app .pq-board { display: flex; gap: 5px; justify-content: center; }
+#app .pq-board .ls-card { font-size: 1rem; padding: 4px 6px; }
+#app .preact-modal-backdrop .pq-ranges .pq-caption { font-size: .98rem; }
+#app .analysis-modal.is-brief .analysis-modal-actions .btn { min-height: 44px; font-size: .98rem; }
+#app .pq-board { margin: 8px auto 14px; }
+#app .pq-simple .pq-pair { grid-template-columns: minmax(0, 340px) !important; justify-content: center; }
+#app .pq-simple .brief-more .pq-pair-item { max-width: 340px; margin: 0 auto 12px; }
+#app .pq-simple .brief-more .pq-grid { width: 100%; max-width: 320px !important; }
+#app .pq-simple > .btn { min-height: 44px; font-size: 1rem; width: 100%; justify-content: center; }

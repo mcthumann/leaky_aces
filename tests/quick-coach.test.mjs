@@ -1,0 +1,47 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { buildSpotFromGraphNode } from '../src/knowledge-graph.js';
+import { calculateStrategy } from '../src/strategy.js';
+import { spotFacts } from '../src/coach-lessons.js';
+import { renderQuickCoach } from '../src/coach-ui.js';
+import { quickAction, quickCue, quickVerdict } from '../src/verdict.js';
+
+const spot = buildSpotFromGraphNode('pf-bb-defend');
+const result = calculateStrategy(spot);
+const lesson = {
+  spot: { ...spot, importedDecision: true, decisionKind: 'vsOpen', heroCommitted: 1 },
+  result, facts: spotFacts(spot, result), title: 'Big blind defense', recordedPlay: 'folded', messages: [],
+};
+
+test('Coach deals an imported hand with the amount faced, no visible strategy or chat, then one takeaway', () => {
+  const before = renderQuickCoach({ lesson });
+  assert.match(before, /BTN opens to 2.5 BB/);
+  assert.match(before, /data-quick-play="fold".*data-quick-play="call"/s);
+  assert.doesNotMatch(before, /quick-verdict|coach-msg|Big blind defense|folded/);
+  const after = renderQuickCoach({ lesson, choice: 'fold', drill: 'pf-bb-defend' });
+  assert.match(after, /quick-verdict/);
+  assert.match(after, /In game you folded/);
+  assert.match(after, /Walk me through it/);
+  assert.match(after, /data-leak-drill="pf-bb-defend"/);
+  assert.doesNotMatch(after, /data-quick-play/);
+  const shown = renderQuickCoach({ lesson, choice: 'show' });
+  assert.match(shown, /Suggested play/);
+  assert.doesNotMatch(shown, /Correct|Poor choice|Defensible/);
+});
+
+test('unreliable solutions and unsupported actions cannot earn a quick grade', () => {
+  const warning = { ...lesson, result: { ...result, solverMeta: { gradeWarning: 'unreliable' } } };
+  assert.doesNotMatch(renderQuickCoach({ lesson: warning }), /data-quick-play|quick-verdict/);
+  const off = { ...lesson, result: { ...result, actions: result.actions.map((a) => ({ ...a, offTree: a.id === 'call' })) } };
+  assert.doesNotMatch(renderQuickCoach({ lesson: off }), /data-quick-play="call"/);
+});
+
+test('short analysis keeps the mix, price and raise-to amount interpretable', () => {
+  const best = { id: 'call', frequency: 51, label: 'Call' };
+  const raise = { id: 'raise', frequency: 49, label: 'Raise', size: 9 };
+  assert.equal(quickAction(spot, raise), 'Raise to 10 BB');
+  assert.match(quickCue(spot, best), /27% equity before rake if betting ends here/);
+  const html = quickVerdict({ spot, result: { actions: [best, raise] }, best, action: raise, tone: 'good' });
+  assert.match(html, /51%.*Raise to 10 BB.*49%/s);
+  assert.doesNotMatch(html, /action-mix|insight-more/);
+});

@@ -65,7 +65,7 @@ import { rangeRead, rangeSummary, decidingFactor, explanationNeed, handKind } fr
 import { decisionInsight, insightHtml, installGlossary } from './insight.js';
 import { createReasoner } from './reasoning.js';
 import { QUESTION_TYPES, allAnswered, answerQuestion, buildPreActQuestions, headsUpOpponent, opponentLine, perceivedRange, renderActionTrail, renderAsk as renderPreActAsk, renderLineStrip, renderRangeFeedback, renderReview as renderPreActReview } from './pre-act-questions.js';
-import { VERDICT_WORD, verdictCard } from './verdict.js';
+import { VERDICT_WORD, verdictCard, quickVerdict } from './verdict.js';
 import { play as sfx, setSound, soundOn } from './sound.js';
 import { classifyDrillDomain, decodeHandHistory, HAND_HISTORY_IMPORT_VERSION, handToProfileRecord, parseHandHistory, PROFILE_MIN_SAMPLES } from './hand-history.js';
 import { renderImportArea } from './profile-ui.js';
@@ -80,9 +80,10 @@ import { renderAccountPanel, renderOnboarding, SKILL_LEVELS, toggleOnboardingSou
 import { accountErrorMessage } from './supabase-account.js';
 import { buildCoachProfile, coachStreak } from './coach-profile.js';
 import { advanceLesson, lessonLogEntry, pickNextLesson, startLesson } from './coach-lessons.js';
-import { coachPages, renderCoach } from './coach-ui.js';
+import { coachPages, renderCoach, renderQuickCoach, quickPlays } from './coach-ui.js';
 import { chromeVoice } from './coach-voice.js';
 import { dealFiftyFifty, gradeFiftyFifty, FIFTY_TEMPLATES } from './fifty-fifty.js';
+import { buildFiftyLibrary, dealPostflop, LATE_PACK_URL, postflopTopic } from './fifty-postflop.js';
 import { renderFifty } from './fifty-ui.js';
 import {
   DAILY_COUNT, DAILY_EPOCH, dailyActionLog, dailySetForDate, formatDailyShareText,
@@ -1200,8 +1201,7 @@ function bindPeek(container) {
   });
 }
 
-// Questions about a range are answered from the hand so far, so the strip shows; the others keep it
-// behind the History handle (hover, or tap on phones).
+// Range answers are final once the model range has been revealed.
 const HISTORY_QUESTIONS = new Set(['rangeQuestions', 'perceivedQuestions']);
 
 function historyPeek(content, { label = 'History', title = '' } = {}) {
@@ -1224,12 +1224,12 @@ function preActPanel() {
   if (!p) return '';
   if (p.rangeFeedback) return `<div class="pq-panel">${renderRangeFeedback(p.rangeFeedback)}</div>`;
   if (allAnswered(p.list)) return '';
-  const lineStrip = renderLineStrip(S.hand, p.list[0]?.position);
-  const strip = HISTORY_QUESTIONS.has(p.list.find((q) => !q.answerId)?.type ?? p.list[0]?.type) ? lineStrip : historyPeek(lineStrip);
+  const current = p.list.find((q) => !q.answerId);
+  const strip = historyPeek(renderLineStrip(S.hand, current?.villain ?? current?.position));
   return `<div class="pq-panel">
     <div class="pq-panel-top">${strip}${peekButton('dismiss-preact')}</div>
     ${renderPreActAsk(p.list)}
-    <div class="pq-skip-row"><span>Answer to unlock your action, or</span><button type="button" class="btn btn-ghost pq-skip" data-command="skip-preact">Skip this question</button></div>
+    <div class="pq-skip-row"><button type="button" class="btn btn-ghost pq-skip" data-command="skip-preact">Skip question</button></div>
   </div>`;
 }
 
@@ -2735,12 +2735,14 @@ function explanationHtml(result) {
     && !result.solverMeta.precomputed && !result.exploitActive ? REASON?.get(spot, result) ?? null : null;
   const takeaway = decisionInsight({ spot, result, read: f?.read ?? null, chosen: f?.tone === 'ungraded' ? null : f?.action ?? null, questions: f?.questions ?? null, tone: f?.tone ?? null, reasoning });
   const backup = f?.tone !== 'ungraded' && f?.best?.pro;
-  const insight = takeaway ? { heading: takeaway.heading, html: insightHtml(takeaway, { showSupport }) }
+  const insight = takeaway ? { heading: takeaway.heading, html: insightHtml(takeaway, { showSupport: false }) }
     : backup ? { heading: 'Why this strategy', html: insightHtml({ key: safe(backup), paragraphs: [] }) } : null;
   if (!insight && f?.tone && f.tone !== 'miss' && !need.show) return '';
   return coachingPanel(result, S.coachStatus, { read: f?.read ?? null, reason: tagged ? need.reason : '', reasonFactor: tagged ? need.factor : '', insight, compact: !insight && !tagged });
 }
 
+// Keep the disclosure open when a solver update re-renders the same decision.
+const expandedReviews = new WeakSet();
 function analysisModal(revealed) {
   if (!revealed || S.playing) return '';
   if (S.analysisDismissed) return '';
@@ -2773,8 +2775,12 @@ function analysisModal(revealed) {
           ? `<button type="button" class="btn btn-primary" data-command="back-to-hand">${S.hand.complete ? 'Back to hand' : 'Resume hand'}</button>`
           : '<button type="button" class="btn btn-primary" data-command="dismiss-analysis">Back to table</button>';
   }
+  const feedback = visibleReview();
+  const graded = feedback && feedback.tone !== 'ungraded' && (!S.whatIf || S.practice || isDaily);
+  const brief = graded && !S.editorOpen && !expandedReviews.has(feedback.spot);
+  const bookmark = graded && !isDaily && isBookmarked(feedback.spot);
   return `<div class="analysis-overlay" role="dialog" aria-modal="true" aria-label="Decision analysis">
-    <div class="analysis-modal">
+    <div class="analysis-modal${brief ? ' is-brief' : ''}">
       <header class="analysis-modal-head">
         <div class="analysis-modal-title">
           <strong>${isDaily ? `Puzzle ${(S.daily.liveFeedback?.index ?? S.daily.index) + 1} of ${DAILY_COUNT}` : 'Hand Analysis'}</strong>
@@ -2786,15 +2792,20 @@ function analysisModal(revealed) {
       </header>
       ${(() => {
         // The verdict carries the frequencies and EV. Preview and unsupported decisions use the standalone chart.
+        if (brief) return `<div class="analysis-brief">
+          ${!feedback.result.exact ? '<div class="brief-estimate">Training estimate</div>' : ''}
+          ${quickVerdict(feedback)}
+          <div class="brief-tools">
+            <button class="btn btn-ghost" type="button" data-command="analysis-more">Say more ${icon('down', 15)}</button>
+            ${isDaily ? '' : `<button class="btn btn-ghost" type="button" data-command="toggle-bookmark" aria-pressed="${bookmark}">${icon('bookmark', 15)} ${bookmark ? 'Bookmarked' : 'Bookmark'}</button>`}
+          </div></div>`;
         const explain = explanationHtml(result);
-        const feedback = visibleReview();
-        const verdictHasMix = feedback && feedback.tone !== 'ungraded' && (!S.whatIf || S.practice || isDaily);
-        const answers = `${S.whatIf && !S.practice ? '' : renderPreActReview(feedback?.questions)}${recapSlot()}`;
+        const answers = `${S.whatIf && !S.practice ? '' : renderPreActReview(feedback?.questions, { compact: true })}${recapSlot()}`;
         const columns = 1 + (explain ? 1 : 0) + (answers.trim() ? 1 : 0);
         return `<div class="analysis-modal-grid layout-${columns}">
         <div class="analysis-stack">
           ${feedbackBox()}
-          ${verdictHasMix ? '' : distributionPanel(result, previous, deltaReason, { showEditor: false })}
+          ${graded ? '' : distributionPanel(result, previous, deltaReason, { showEditor: false })}
           ${S.editorOpen && !S.playing && !isDaily ? renderScenarioEditor(spot, { hasLiveHand: Boolean(S.hand && !S.hand.complete) }) : ''}
           <details class="panel ranges-collapsible" ${S.rangesOpen ? 'open' : ''}><summary>Ranges</summary><div class="ranges-collapsible-body">${renderRanges(spot)}</div></details>
         </div>
@@ -2803,6 +2814,7 @@ function analysisModal(revealed) {
       </div>`;
       })()}
       <footer class="analysis-modal-actions">
+        ${graded && !brief && !S.editorOpen ? '<button type="button" class="btn btn-ghost brief-less" data-command="analysis-less">Less</button>' : ''}
         ${isDaily || canContinue || isComplete || canResume ? '<button type="button" class="btn btn-ghost" data-command="dismiss-analysis">View table</button>' : ''}
         ${primaryAction}
       </footer>
@@ -2860,6 +2872,8 @@ function openLesson(nodeId = null, { exclude = [], said = '' } = {}) {
   const topic = myLeaks(profile).find((l) => l.nodeIds.includes(pick.nodeId));
   const lesson = startLesson(pick.nodeId, coachContext(profile, { reason: why, topic: topic?.title, reviewKeys: topic?.reviewKeys }));
   S.tutor.page = null;
+  S.tutor.quickPick = null;
+  S.tutor.walk = Boolean(said);
   S.tutor.transcript = false;
   // A typed topic request stays in the conversation above the lesson it opened.
   S.tutor.lesson = said ? { ...lesson, messages: [{ from: 'you', text: said }, ...lesson.messages] } : lesson;
@@ -2871,7 +2885,7 @@ function openLesson(nodeId = null, { exclude = [], said = '' } = {}) {
 function refreshCoachLesson() {
   coachSolves.clear();
   const lesson = S.tutor.lesson;
-  if (S.mode !== 'coach' || S.tutor.thinking || !lesson || lesson.step !== 'open' || lesson.messages.some((m, i) => i > 0 && m.from === 'you')) return;
+  if (S.mode !== 'coach' || S.tutor.thinking || S.tutor.quickPick || !lesson || lesson.step !== 'open' || lesson.messages.some((m, i) => i > 0 && m.from === 'you')) return;
   const reason = lesson.messages.find((m) => m.facts && 'reason' in m.facts)?.facts.reason ?? '';
   const topic = myLeaks().find((l) => l.nodeIds.includes(lesson.nodeId));
   S.tutor.lesson = startLesson(lesson.nodeId, coachContext(coachProfile(), { reason, topic: topic?.title, reviewKeys: topic?.reviewKeys }));
@@ -2893,7 +2907,7 @@ function myLeaks(profile = coachProfile()) {
   topics.sort((a, b) => Number(yesterday(a)) - Number(yesterday(b)));
   return topics.slice(0, 3).map((topic) => ({
     ...topic, lastSet: S.focusResults?.[topic.nodeIds[0]], studied: profile.taught.find((entry) => topic.nodeIds.includes(entry.nodeId)),
-    drill: FIFTY_TEMPLATES.find((item) => topic.nodeIds.includes(item.nodeId))?.nodeId,
+    drill: topic.nodeIds.find((id) => postflopTopic(id) || FIFTY_TEMPLATES.some((item) => item.nodeId === id)),
   }));
 }
 function leaksHome() {
@@ -2908,7 +2922,7 @@ function leaksHome() {
     leaks: myLeaks(),
     older: uploaded.some((h) => !Array.isArray(h.decisions)),
     notice: S.uploadNotice?.text,
-    active: S.tutor.lesson?.step !== 'done' ? S.tutor.lesson?.nodeId : null,
+    active: !S.tutor.quickPick && S.tutor.lesson?.step !== 'done' ? S.tutor.lesson?.nodeId : null,
     trend: gtoTrend(leakSources(), { source: view.source, last: view.range || Infinity, grades: savedHandGrades() }),
     grading: Boolean(gradingRun),
     source: view.source,
@@ -3007,7 +3021,7 @@ function openLeakCoach(id) {
   const scope = leakLessonNodes(topics);
   if (!scope.length) return;
   S.tutor.scope = scope;
-  if (!S.tutor.lesson || S.tutor.lesson.step === 'done' || !(selected?.nodeIds ?? scope).includes(S.tutor.lesson.nodeId)) {
+  if (!S.tutor.lesson || S.tutor.quickPick || S.tutor.lesson.step === 'done' || !(selected?.nodeIds ?? scope).includes(S.tutor.lesson.nodeId)) {
     openLesson(selected?.nodeIds[0]);
   }
   S.tutor.minimized = false;
@@ -3042,8 +3056,11 @@ function coachWorkspace() {
   // Opened straight from a link: the Coach still keeps to the player's leaks when there are any.
   if (S.tutor.scope == null) S.tutor.scope = leakLessonNodes(myLeaks());
   if (!S.tutor.lesson) openLesson();
-  if (!S.tutor.voice) checkCoachVoice();
   const lesson = S.tutor.lesson;
+  if (!S.tutor.walk && lesson.step === 'open') {
+    return renderQuickCoach({ lesson, choice: S.tutor.quickPick, drill: myLeaks().find((l) => l.drill === lesson.nodeId)?.drill });
+  }
+  if (!S.tutor.voice) checkCoachVoice();
   // While the Coach works, the player's words are already on screen with a typing indicator.
   const shownLesson = S.tutor.thinking && lesson
     ? { ...lesson, messages: [...lesson.messages, { from: 'you', text: S.tutor.thinking }] } : lesson;
@@ -3157,7 +3174,9 @@ function finishCoachReply(lesson, nextLesson) {
   const after = next.reads ?? before;
   S.tutor.mood = after.total > before.total ? (after.right > before.right ? 'happy' : 'hmm') : '';
   if (next.step === 'done' && lesson.step !== 'done') {
-    S.tutor.log = [...S.tutor.log.slice(-199), lessonLogEntry(next)];
+    // Finishing the walkthrough for a quick result enriches that same entry.
+    const log = S.tutor.quickPick ? S.tutor.log.slice(0, -1) : S.tutor.log;
+    S.tutor.log = [...log.slice(-199), lessonLogEntry(next)];
     writeStoredJson(localProfileKey(STORAGE_COACH_KEY), S.tutor.log);
   } else if (next.step === 'done' && lesson.step === 'idea' && S.tutor.log.at(-1)?.nodeId === next.nodeId) {
     // An extra big-picture question after the lesson joins that lesson's log entry.
@@ -3207,12 +3226,45 @@ function undoCoach() {
 }
 
 // ---------- 50/50 tab (fifty-fifty.js, fifty-ui.js) ----------
-// Two spots one detail apart; half the time their solved plays differ, half the time they match. Pairs are dealt from the GTOpen preflop
-// packs (40, 100 and 200 BB), so the tab plays at the nearest of those to the chosen stack depth.
+// Every four ordinary deals include each street once in random order. Focus sets
+// stay on one node. Only preflop has multiple solved stack depths.
+const fiftyPacks = new Map();
+function loadFiftyLibrary(url) {
+  if (!fiftyPacks.has(url)) {
+    const request = fetch(url).then((response) => {
+      if (!response.ok) throw new Error('Practice pack unavailable');
+      return response.json();
+    }).then(buildFiftyLibrary).catch((error) => {
+      fiftyPacks.delete(url);
+      throw error;
+    });
+    fiftyPacks.set(url, request);
+  }
+  return fiftyPacks.get(url);
+}
+async function nextFiftyPair(F) {
+  if (!F.streets?.length) F.streets = ['preflop', 'flop', 'turn', 'river'];
+  const street = F.nodeId ? getGraphNode(F.nodeId).street
+    : F.streets.splice(Math.floor(Math.random() * F.streets.length), 1)[0];
+  const same = Math.random() < 0.5;
+  if (street !== 'preflop') {
+    try {
+      const groups = await loadFiftyLibrary(street === 'flop' ? FLOP_PACK_URL : LATE_PACK_URL);
+      const options = { street, same, nodeId: F.nodeId, avoid: F.seen };
+      const deal = dealPostflop(groups, options) ?? dealPostflop(groups, { ...options, avoid: F.seen.slice(-3) });
+      if (deal || F.nodeId) return deal;
+    } catch (error) {
+      if (F.nodeId) throw error;
+    }
+  }
+  const stackDepth = fiftyDepth();
+  const provider = await loadGtopenPreflop(stackDepth);
+  return dealFiftyFifty({ nodeId: F.nodeId, same, stackDepth, avoid: F.seen, solve: (spot) => exactBenchmark(spot, provider) });
+}
 const fiftyDepth = () => [40, 100, 200].reduce((a, b) => (Math.abs(b - S.stackDepth) < Math.abs(a - S.stackDepth) ? b : a));
 const currentFifty = () => S.fiftyPractice ?? S.fifty;
 function startFocusSet(nodeId) {
-  if (!FIFTY_TEMPLATES.some((t) => t.nodeId === nodeId)) return;
+  if (!postflopTopic(nodeId) && !FIFTY_TEMPLATES.some((t) => t.nodeId === nodeId)) return;
   const topic = myLeaks().find((l) => l.drill === nodeId);
   if (!topic) return;
   S.uploadNotice = null;
@@ -3234,11 +3286,8 @@ function dealFifty() {
   F.why = false;
   F.peek = false;
   if (S.mode === 'fifty') render({ animate: false });
-  const depth = fiftyDepth();
-  loadGtopenPreflop(depth).catch(() => {}).then(() => new Promise((done) => setTimeout(done, 0))).then(() => {
-    let deal = null;
+  nextFiftyPair(F).catch((error) => { console.error(error); return null; }).then((deal) => {
     if (F.nodeId && F !== S.fiftyPractice) return;
-    try { deal = dealFiftyFifty({ nodeId: F.nodeId, solve: (spot) => exactBenchmark(spot, S.gtopenPreflop), stackDepth: depth, avoid: F.seen }); } catch (error) { console.error(error); }
     F.loading = false;
     F.failed = !deal;
     F.deal = deal;
@@ -3835,6 +3884,19 @@ function onClick(event) {
   }
   if (el('[data-leaks-source]')) { S.leaksView = { ...S.leaksView, source: el('[data-leaks-source]').dataset.leaksSource }; return render({ animate: false }); }
   if (el('[data-leaks-range]')) { S.leaksView = { ...S.leaksView, range: Number(el('[data-leaks-range]').dataset.leaksRange) || 0 }; return render({ animate: false }); }
+  if (el('[data-quick-play]')) {
+    const { lesson, quickPick, walk } = S.tutor;
+    const choice = el('[data-quick-play]').dataset.quickPlay;
+    if (quickPick || walk || lesson?.step !== 'open') return;
+    const actions = quickPlays(lesson);
+    if (!actions.length || (choice !== 'show' && !actions.some((a) => a.id === choice))) return;
+    S.tutor.quickPick = choice;
+    S.tutor.log = [...S.tutor.log.slice(-199), lessonLogEntry(lesson)];
+    writeStoredJson(localProfileKey(STORAGE_COACH_KEY), S.tutor.log);
+    renderCoach_();
+    document.querySelector('.quick-panel [data-coach-command="next"]')?.focus({ preventScroll: true });
+    return;
+  }
   if (el('[data-coach-choice]')) {
     // A pointer tap was already answered on lift; keyboard presses (detail 0) still answer here.
     if (event.detail !== 0 && performance.now() - (S.tutor.chipTapAt ?? -1e9) < 1200) return;
@@ -3852,6 +3914,14 @@ function onClick(event) {
   if (el('[data-coach-voice]')) return setCoachVoice(el('[data-coach-voice]').dataset.coachVoice);
   if (el('[data-coach-command]')) {
     const command = el('[data-coach-command]').dataset.coachCommand;
+    if (command === 'walk' || command === 'quick') {
+      if (S.tutor.thinking) return;
+      S.tutor.walk = command === 'walk';
+      S.tutor.minimized = false;
+      S.tutor.gameOpen = false;
+      S.tutor.topicsOpen = false;
+      return renderCoach_();
+    }
     if (command === 'next') { openLesson(null, { exclude: [S.tutor.lesson?.nodeId].filter(Boolean) }); return renderCoach_(); }
     if (command === 'undo') return S.tutor.thinking ? undefined : undoCoach();
     if (command === 'page-next') return turnCoachPage(1);
@@ -4067,6 +4137,17 @@ function onClick(event) {
     case 'share-challenge': void shareChallenge({ daily: challengeDailyScore() }); break;
     case 'dismiss-analysis': S.analysisDismissed = true; render({ animate: false }); break;
     case 'open-analysis': S.analysisDismissed = false; render({ animate: false }); break;
+    case 'analysis-more':
+    case 'analysis-less': {
+      const spot = visibleReview()?.spot;
+      if (!spot) return;
+      const more = Boolean(el('[data-command="analysis-more"]'));
+      if (more) expandedReviews.add(spot);
+      else expandedReviews.delete(spot);
+      render({ animate: false });
+      document.querySelector(more ? '.brief-less' : '[data-command="analysis-more"]')?.focus({ preventScroll: true });
+      return;
+    }
     case 'dismiss-preact': S.preActDismissed = true; render({ animate: false }); break;
     case 'open-preact': S.preActDismissed = false; render({ animate: false }); break;
     case 'continue-preact': continuePreAct(); break;
@@ -4476,7 +4557,7 @@ function onKey(event) {
   // Coach tab: number keys pick a reply when the text box is not in use.
   if (S.mode === 'coach' && !S.tutor.thinking && /^[1-9]$/.test(event.key) && !event.metaKey && !event.ctrlKey && !event.altKey
     && !event.target?.matches?.('input, textarea, select, [contenteditable]')) {
-    const reply = document.querySelectorAll('.coach-reply')[Number(event.key) - 1];
+    const reply = document.querySelectorAll('.coach-reply, .quick-plays [data-quick-play]')[Number(event.key) - 1];
     if (reply) { event.preventDefault(); reply.click(); return; }
   }
   if (event.target?.matches?.('[data-raise-slider]')) {

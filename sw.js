@@ -71,6 +71,7 @@ const PRECACHE_ASSETS = [
   './src/coach-ui.js',
   './src/fifty-fifty.js',
   './src/fifty-ui.js',
+  './src/fifty-postflop.js',
   './src/leak-report.js',
   './src/leaks-ui.js',
   './src/profile-summary.js',
@@ -84,6 +85,8 @@ const PRECACHE_ASSETS = [
   './data/solver-examples/example-dataset.json',
   './data/solver-drills/river-100bb.json',
   './data/solver-packs/gtopen-preflop-6max-100bb.json',
+  './data/solver-packs/flop-srp-6max-100bb.json',
+  './data/solver-packs/fifty-postflop.json',
   './data/sample-hands/sample-6max-session.txt',
 ];
 

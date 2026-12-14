@@ -1,5 +1,4 @@
-// Questions asked before the hero may act ("pre-act questions"), graded only after the action,
-// together with the verdict.
+// Questions shown and graded before the hero acts, with an optional recap in the review.
 //
 // Each question type is one entry in QUESTION_TYPES:
 //   id            stable id, also the key of its on/off setting
@@ -127,7 +126,7 @@ export function headsUpOpponent(hand) {
 }
 
 /**
- * The modeled range plus one narrower and one wider alternative.
+ * Two distinct alternatives. The model can be the widest, middle or narrowest choice.
  * Skip the question when either alternative is too similar to an existing choice.
  */
 export function rangeOptions(hand, position, { rng = Math.random, correct } = {}) {
@@ -152,11 +151,17 @@ export function rangeOptions(hand, position, { rng = Math.random, correct } = {}
     ] },
     { kind: 'loose', fits: (r) => total(r) >= W * 1.25, make: [
       ...['lag', 'maniac'].filter((p) => p !== villainProfile).map((p) => () => asProfile(p)),
+      () => loosen(correct, all, 1.55),
       () => loosen(correct, all, 2.2),
     ] },
   ];
   const chosen = [{ kind: 'correct', range: correct }];
-  for (const slot of slots) {
+  // Always bracketing the answer lets players win by picking the middle combo count.
+  // If one side runs out of distinct candidates, try the other side.
+  const [tight, loose] = slots;
+  const order = [[tight, loose], [tight, tight, loose], [loose, loose, tight]][Math.floor(rng() * 3)];
+  for (const slot of order) {
+    if (chosen.length === LETTERS.length) break;
     for (const make of slot.make) {
       const range = make();
       if (!range.length || !slot.fits(range)) continue;
@@ -229,6 +234,7 @@ function explainRangeAnswer(question, picked, modeled) {
   }
 
   const narrower = picked?.kind === 'tight' ? picked : question.options.find(option => option.kind === 'tight');
+  if (!narrower) return cue + ', both other ranges include too many combinations.' + opening;
   const kept = narrower && extraRangeHands(modeled, narrower);
   if (kept) {
     return cue + ', the modeled range still includes hands such as ' + kept + '. The narrower choice gives those hands less room.' + opening;
@@ -259,10 +265,11 @@ const rangeQuestion = {
       change,
       range: ctx.range(),
       position: villain.position,
+      board: hand.board,
       street: latest.street,
       move: rangeAction(latest),
       openingPercent,
-      prompt: `Which range fits ${villain.position}’s line so far?`,
+      prompt: `Which range fits ${villain.position}’s ${latest.street} ${rangeAction(latest)}?`,
       options,
       correctId: options.find((o) => o.kind === 'correct').id,
       answerId: null,
@@ -272,21 +279,22 @@ const rangeQuestion = {
     return `<div class="pq-options pq-ranges" role="radiogroup" aria-label="${esc(q.prompt)}">${q.options.map((o) => `
       <button type="button" class="pq-option ${q.answerId === o.id ? 'is-picked' : ''}" role="radio" aria-checked="${q.answerId === o.id}" data-preact-answer="${esc(q.type)}:${o.id}" title="Range ${o.id} (key ${o.id}: ${esc(o.examples.join(', '))})">
         ${miniGrid(o.weights)}
-        <span class="pq-caption"><b>${o.id}</b> ≈${Math.round(o.combos)} weighted combos</span>
+        <span class="pq-caption"><b>${o.id}</b> ≈${Math.round(o.combos)} combos</span>
       </button>`).join('')}</div>`;
   },
-  review(q) {
+  review(q, { beforeAct = false } = {}) {
     const picked = q.options.find((o) => o.id === q.answerId);
     const right = q.options.find((o) => o.id === q.correctId);
     const correct = q.answerId === q.correctId;
     const text = explainRangeAnswer(q, picked, right);
+    if (beforeAct) return { correct, text };
     const shown = [right, ...(picked && !correct ? [picked] : [])];
     const pair = `<div class="pq-pair">${shown.map((o) => `
       <figure class="pq-pair-item is-${o.kind === 'correct' ? 'right' : 'wrong'}">
         ${miniGrid(o.weights, { labels: o.kind === 'correct' })}
         <figcaption><b>${o.id}</b> ${o.kind === 'correct' ? (correct ? 'Correct · yours' : 'Correct') : `Yours · ${KIND_LABEL[o.kind]}`}<span>≈${Math.round(o.combos)} weighted combos</span></figcaption>
       </figure>`).join('')}</div>`;
-    const legend = '<p class="pq-weight-legend">Darker cells are hands that take this line more often; pale cells take it only some of the time. Combos are weighted the same way, so a hand that continues half the time counts as half a combo.</p>';
+    const legend = '<p class="pq-weight-legend">Brighter cells take this line more often. Combos are weighted the same way, so a hand that continues half the time counts as half a combo.</p>';
     const html = `${pair}${legend}<details class="pq-compare"><summary>Compare ranges</summary><div class="pq-options pq-ranges is-review">${q.options.map((o) => `
       <div class="pq-option is-${o.kind === 'correct' ? 'right' : o.id === q.answerId ? 'wrong' : 'other'} ${o.id === q.answerId ? 'is-picked' : ''}">
         ${miniGrid(o.weights, { labels: false })}
@@ -355,17 +363,18 @@ const perceivedQuestion = {
       range: correct,
       position: hero.position,
       villain: villain.position,
+      board: hand.board,
       street: line.at(-1).street,
       move: rangeAction(line.at(-1)),
-      prompt: `Which range does ${villain.position} put you on, given your line?`,
+      prompt: `After your ${line.at(-1).street} ${rangeAction(line.at(-1))}, what range does ${villain.position} put you on?`,
       options,
       correctId: options.find((o) => o.kind === 'correct').id,
       answerId: null,
     };
   },
   renderAsk(q) { return rangeQuestion.renderAsk(q); },
-  review(q) {
-    const r = rangeQuestion.review(q);
+  review(q, options) {
+    const r = rangeQuestion.review(q, options);
     return { ...r, title: `How ${q.villain} sees you` };
   },
 };
@@ -695,6 +704,7 @@ export function renderAsk(questions) {
   return questions.map((q, i) => {
     if (open !== -1 && i > open) return '';
     if (q.answerId != null) {
+      if (q.type === 'rangeQuestions' || q.type === 'perceivedQuestions') return '';
       return `<section class="pq-question is-answered" aria-label="Answered question">
         <div class="pq-done">${step(i)}<span class="pq-done-text">${esc(q.prompt)}</span>
           <span class="pq-chips" role="radiogroup" aria-label="Change your answer">${q.options.map((o) => `<button type="button" class="pq-chip ${o.id === q.answerId ? 'is-picked' : ''}" role="radio" aria-checked="${o.id === q.answerId}" data-preact-answer="${esc(q.type)}:${o.id}" title="${esc(o.label ?? `Range ${o.id}`)}">${o.id}</button>`).join('')}</span>
@@ -703,6 +713,7 @@ export function renderAsk(questions) {
     }
     return `<section class="pq-question" aria-label="Question before you act">
       <header class="pq-head">${step(i)}<strong>${esc(q.prompt)}</strong></header>
+      ${q.board?.length ? `<div class="pq-board">${q.board.map(miniCard).join('')}</div>` : ''}
       ${questionType(q).renderAsk(q)}
     </section>`;
   }).join('');
@@ -713,16 +724,39 @@ export function renderRangeFeedback(question) {
   const review = questionType(question).review(question, { beforeAct: true });
   const equity = question.type === 'equityQuestions';
   const concept = question.type === 'bluffQuestions';
-  const estimate = concept || equity ? ''
-    : question.type === 'perceivedQuestions'
-      ? 'Your answer is graded here; the decision that follows is graded against the trainer’s own estimate of your range.'
-      : 'Your answer is graded here; the decision that follows is graded against the trainer’s own estimate of the opponent’s range.';
-  const head = equity || concept ? esc(review.title) : `Correct range ${esc(question.correctId)}`;
+  if (!concept && !equity) {
+    const picked = question.options.find((o) => o.id === question.answerId);
+    const modeled = question.options.find((o) => o.id === question.correctId);
+    const comparison = review.correct ? question.options.find((o) => o.kind !== 'correct') : picked;
+    const wide = comparison?.kind === 'loose';
+    const examples = wide ? extraRangeHands(comparison, modeled) : extraRangeHands(modeled, comparison ?? modeled);
+    const cue = examples ? `${wide ? 'Give less weight to' : 'Keep hands like'} ${examples}${wide ? '' : ' in the range'}.`
+      : `The model keeps about ${Math.round(modeled.combos)} weighted combos.`;
+    const subject = question.type === 'perceivedQuestions' ? 'your range' : 'the opponent’s range';
+    return `<section class="panel pq-review-item pq-immediate-feedback pq-simple ${review.correct ? 'is-correct' : 'is-wrong'}">
+      <header class="pq-review-head" role="status"><strong>Correct range ${esc(question.correctId)}</strong>
+        <span class="pq-mark">${review.correct ? '✓ Right' : `Missed · Too ${wide ? 'wide' : 'tight'}`}</span></header>
+      <p>${cardTiles(esc(cue))}</p>
+      <div class="pq-pair"><figure class="pq-pair-item is-right">
+        ${miniGrid(modeled.weights)}
+        <figcaption>Model · ≈${Math.round(modeled.combos)} combos</figcaption>
+      </figure></div>
+      <details class="brief-more"><summary>Say more</summary>
+        ${!review.correct && picked ? `<figure class="pq-pair-item is-wrong">
+          ${miniGrid(picked.weights)}
+          <figcaption>Your pick · ${esc(picked.id)} · ≈${Math.round(picked.combos)} combos</figcaption>
+        </figure>` : ''}
+        <p>${cardTiles(esc(review.text))}</p>
+        <p>Brighter hands appear more often. The trainer uses its own estimate of ${subject} for the next decision.</p>
+      </details>
+      <button type="button" class="btn btn-primary" data-command="continue-preact">Continue</button>
+    </section>`;
+  }
+  const head = esc(review.title);
   return `<section class="panel pq-review-item pq-immediate-feedback ${review.correct ? 'is-correct' : 'is-wrong'}">
     <header class="pq-review-head" aria-live="polite"><strong>${head}</strong><span class="pq-mark">${review.correct ? '✓ Right' : '✗ Missed'}</span></header>
     <p>${esc(review.text)}</p>
     ${review.html}
-    ${estimate ? `<p class="pq-feedback-estimate">${estimate}</p>` : ''}
     <button type="button" class="btn btn-primary" data-command="continue-preact">Continue</button>
   </section>`;
 }

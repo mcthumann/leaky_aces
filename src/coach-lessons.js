@@ -488,7 +488,7 @@ export function startLesson(nodeId, ctx) {
   const lesson = {
     course,
     nodeId: node.id, title: ctx.topic || node.title, step: 'open', startedAt: ctx.now ?? Date.now(),
-    spot: teach.spot, origin: teach.origin, result: teach.result, facts, messages: [], choices: [],
+    spot: teach.spot, origin: teach.origin, recordedPlay: teach.observed ? teach.did : null, result: teach.result, facts, messages: [], choices: [],
   };
   const evidence = ctx.reason && !ctx.topic ? `${ctx.reason.replace(/\.$/, '')}. ` : '';
   const where = node.street === 'preflop' ? `${facts.hero} with ${facts.hand}` : `${facts.hand} on ${facts.board}`;

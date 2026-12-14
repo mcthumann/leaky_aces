@@ -250,7 +250,7 @@ export function spotForHand(nodeId, hand = {}) {
   const title = `${heroPosition} · ${THEME_OF.get(nodeId).title}`;
   const description = decision.kind === 'open' ? `Folded to ${heroPosition}`
     : `${heroPosition} vs ${opponentPosition} · ${spot.street} · Pot ${pot} BB`;
-  return { ...spot, title, shortLabel: title, description, importedDecision: true, heroCommitted, activePositions: [heroPosition, opponentPosition] };
+  return { ...spot, title, shortLabel: title, description, importedDecision: true, decisionKind: decision.kind, heroCommitted, activePositions: [heroPosition, opponentPosition] };
 }
 
 const AGG = (id) => !['fold', 'check', 'call'].includes(id);

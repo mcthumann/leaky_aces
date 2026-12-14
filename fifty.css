@@ -221,3 +221,10 @@
   .ff-center { top: 43%; }
   .ff-pot { padding: 2px 7px; }
 }
+
+.ff-head h1 small { font: 600 .85rem/1 var(--font-sans); text-transform: capitalize; color: #d1c7e8; letter-spacing: 0; }
+.ff-board { display: flex; gap: .75cqw; margin-block: .8cqw; }
+#app .ff-board .pc { width: 8cqw; height: 11.2cqw; min-width: 0; min-height: 0; font-size: max(.75rem, 2.25cqw); }
+.ff-table:has(.ff-board) .ff-center { top: 47%; gap: .6cqw; }
+.ff-table:has(.ff-board) .ff-price { font-size: max(.72rem, 2.2cqw); }
+@media (max-width: 370px) { .ff-head h1 small { display: block; margin-top: 4px; } }

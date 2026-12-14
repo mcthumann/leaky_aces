@@ -14,6 +14,8 @@ import { card as tableCard } from './table.js';
 import { cardTiles } from './card-tiles.js';
 import { LESSON_STAGES, lessonStage } from './coach-lessons.js';
 import { actionTones, icon, safe } from './ui.js';
+import { quickAction, quickVerdict } from './verdict.js';
+import { actionTone, leadingAction } from './strategy.js';
 
 const plain = (text = '') => String(text).replace(/\s+/g, ' ').trim();
 const typing = (i) => `<div class="coach-msg is-coach is-typing" data-msg="${i}" aria-label="The Coach is thinking"><span></span><span></span><span></span></div>`;
@@ -309,7 +311,7 @@ export function renderCoach({ profile, lesson, drill, topicsOpen = false, streak
   const done = lesson?.step === 'done';
   return `<div class="coach-scene${gameOpen ? ' is-game-open' : ''}${minimized ? ' is-minimized' : ''}">
     <div class="coach-stage" aria-hidden="true">${tableScene(lesson, upto)}</div>
-    <h1 class="coach-scene-title">${scope?.length ? 'Coach · your leaks' : 'Coach'}</h1>
+    ${lesson?.step === 'open' ? '<button type="button" class="coach-scene-title quick-return" data-coach-command="quick">Back to hand</button>' : `<h1 class="coach-scene-title">${scope?.length ? 'Coach · your leaks' : 'Coach'}</h1>`}
     ${gamePanel(profile, { topicsOpen, streak, voice, scope, focus })}
     ${minimized ? coachBubble(lesson) : `<section class="coach-pop" aria-label="Coach lesson">
       <header class="coach-pop-head">
@@ -345,5 +347,52 @@ export function renderCoach({ profile, lesson, drill, topicsOpen = false, streak
         </form>
       </div>`}
     </section>`}
+  </div>`;
+}
+
+// Never present the frequency-sorted teaching mix as the answer buttons.
+export function quickPlays(lesson) {
+  const result = lesson?.result;
+  if (!result || result.solverMeta?.gradeWarning) return [];
+  return result.actions.filter((a) => !a.offTree).sort((a, b) => a.size - b.size);
+}
+
+export function renderQuickCoach({ lesson, choice, drill }) {
+  const { spot, facts, result, origin } = lesson;
+  const actions = quickPlays(lesson);
+  const action = actions.find((a) => a.id === choice);
+  const revealed = action || choice === 'show';
+  const grade = action ? actionTone(action, actions) : { best: leadingAction(actions) };
+  const from = spot.importedDecision ? 'Your hand' : origin === 'imported' ? 'Based on your cards' : origin === 'example' ? 'Practice' : 'Trainer replay';
+  const context = facts.firstIn ? `Folded to you in the ${facts.hero}`
+    : `${facts.hero} vs ${facts.opponent} · ${facts.street}`;
+  const faced = Math.round((facts.toCall + (spot.heroCommitted ?? 0)) * 100) / 100;
+  const observedLine = {
+    vsOpen: `${facts.opponent} opens to ${faced} BB`,
+    vsThreeBet: `You open and ${facts.opponent} 3-bets to ${faced} BB`,
+    vsCbet: `${facts.opponent} bets ${faced} BB on the flop`,
+    cbet: 'You raised preflop',
+    barrel: `${facts.opponent} called your flop bet`,
+  }[spot.decisionKind];
+  const line = spot.importedDecision ? observedLine : lesson.messages.find((m) => m.card?.type === 'hand')?.card.line;
+  const next = '<button type="button" class="btn btn-primary" data-coach-command="next">Next hand →</button>';
+  return `<div class="coach-scene quick-coach">
+    <h1 class="coach-scene-title">Coach · ${from}</h1>
+    <div class="quick-felt">${tableScene(lesson)}</div>
+    <section class="quick-panel" aria-label="Practice hand">
+      <div class="quick-context">${safe(context)} · ${safe(String(facts.effectiveStack ?? spot.effectiveStack))} BB</div>
+      ${!actions.length ? `<p>This spot can’t be graded reliably.</p>${next}` : revealed ? `
+        ${quickVerdict({ ...grade, spot, action, result })}
+        <div class="quick-source">${result.exact ? 'Solver match' : 'Training estimate'} · ${lesson.recordedPlay ? `In game you ${safe(lesson.recordedPlay)}` : safe(lesson.title)}</div>
+        ${next}
+        ${drill ? `<button type="button" class="btn btn-ghost" data-leak-drill="${safe(drill)}">Practice 50/50 · 3 pairs</button>` : ''}`
+      : `<h2>What’s your play?</h2>
+        ${!facts.firstIn && line ? `<p class="quick-line">${safe(line)}</p>` : ''}
+        <div class="quick-plays">${actions.map((play) => `<button type="button" class="btn tone-${toneOf(play.id)}" data-quick-play="${safe(play.id)}">${safe(quickAction(spot, play))}</button>`).join('')}</div>`}
+      <div class="quick-links">
+        ${!revealed && actions.length ? '<button type="button" data-quick-play="show">Show answer</button>' : ''}
+        <button type="button" data-coach-command="walk">Walk me through it</button>
+      </div>
+    </section>
   </div>`;
 }

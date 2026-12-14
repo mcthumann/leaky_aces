@@ -1,6 +1,8 @@
 // Verdict visuals shown after each graded decision: the burst over the felt and the compact
 // result card under the action buttons. Pure functions from a grade() result to HTML.
 import { actionMixTable, actionTones, safe } from './ui.js';
+import { handWords, holeWords, priceOf } from './lesson.js';
+import { positionsFor, preflopCommitted } from './game.js';
 
 export const VERDICT_WORD = { good: 'Correct', mixed: 'Defensible', miss: 'Poor choice' };
 
@@ -103,4 +105,51 @@ export function verdictCard(f, { history = [], review = '' } = {}) {
     <details class="v-grade-reason"><summary>How grades work</summary><p>${safe(gradeReason(f))}</p><p>${GRADE_RULES}</p></details>
     ${review}
   </div>`;
+}
+
+// One concrete cue, shared by the end-of-decision review and the Coach.
+// Keep pot odds conditional. Future bets and rake change the break-even point.
+export function quickCue(spot, best) {
+  const pre = spot.street === 'preflop';
+  const cards = spot.heroCards ?? [];
+  const hand = pre ? holeWords(cards) : handWords(cards, spot.board ?? []);
+  const price = priceOf(spot);
+  if (pre && spot.spotType === 'rfi') {
+    const seats = positionsFor(spot.players ?? 6);
+    const left = seats.length - seats.indexOf(spot.heroPosition) - 1;
+    const behind = left === 1 ? 'Only the big blind remains' : `${left} players still have cards`;
+    if (best.id === 'fold') return `${behind}. Be selective with ${hand} from ${spot.heroPosition}.`;
+    if (best.id === 'call') return `Completing with ${hand} lets you play against the big blind for half a blind more.`;
+    return left <= 2 ? `With only ${left === 1 ? 'the big blind' : 'the blinds'} left, you can open a wider range here.`
+      : `From ${spot.heroPosition}, ${hand} can open even with ${left} players behind you.`;
+  }
+  if (['call', 'fold'].includes(best.id)) {
+    if (!price || price.toCall > spot.effectiveStack) return 'Use only the pot you can win when working out your calling price.';
+    const need = Math.round(price.need);
+    if (spot.street === 'river') return `You need ${need}% equity to call before rake. Which bluffs can ${spot.opponentPosition} still have?`;
+    const reminder = price.toCall === spot.effectiveStack ? '' : ' Consider the cost of getting to showdown.';
+    return `Calling ${r2(price.toCall)} BB needs ${need}% equity before rake if betting ends here.${reminder}`;
+  }
+  if (pre) return `Reraising ${hand} puts pressure on ${spot.opponentPosition}. Which hands can call you?`;
+  if (best.id === 'check') return `You have ${hand}. Consider what would call if you bet.`;
+  if (hand.includes('no pair') || hand.includes('-high')) return `You have ${hand}. Which better hands can you get to fold?`;
+  return `You have ${hand}. Think about which worse hands can call and which better hands can fold.`;
+}
+
+export function quickAction(spot, action) {
+  if (action.id === 'raise' && action.size > 0) return `Raise to ${r2(preflopCommitted(spot) + action.size)} BB`;
+  if (action.id.startsWith('bet') && action.size > 0) return `Bet ${r2(action.size)} BB`;
+  return action.label;
+}
+
+export function quickVerdict({ spot, result, action, best, tone, sizeWord }) {
+  const other = result.actions.filter((a) => !a.offTree && a.id !== best.id && a.frequency >= 20)
+    .sort((a, b) => b.frequency - a.frequency)[0];
+  const picked = action && action.id !== best.id ? ` · You chose ${safe(action.label)}` : '';
+  const describe = (a) => `${safe(quickAction(spot, a))} <span>${Math.round(a.frequency)}%</span>`;
+  return `<section class="quick-verdict" role="status">
+    <div class="quick-grade">${action ? `${emblem(tone, 34)}<strong>${VERDICT_WORD[tone]}</strong>${picked}${sizeWord ? ' · ' + safe(sizeWord) : ''}` : 'Suggested play'}</div>
+    <h2>${describe(best)}${other ? `<small>or ${describe(other)}</small>` : ''}</h2>
+    <p>${safe(quickCue(spot, best))}</p>
+  </section>`;
 }
