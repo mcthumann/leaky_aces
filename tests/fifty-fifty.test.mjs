@@ -182,3 +182,10 @@ test('a focused practice set stays on the lesson and can deal either answer patt
     }
   }
 });
+
+test('the two plays always sit in the same order, passive on the left', async () => {
+  const { orderPlays } = await import('../src/fifty-fifty.js');
+  assert.deepEqual(orderPlays(['bet', 'check']), ['check', 'bet']);
+  assert.deepEqual(orderPlays(['raise', 'fold']), ['fold', 'raise']);
+  assert.deepEqual(orderPlays(['call', 'raise']), ['call', 'raise']);
+});

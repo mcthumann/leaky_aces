@@ -4,7 +4,7 @@ import { createSpot, updateSpot, legalActions } from './game.js';
 import { createFlopPackProvider } from './flop-packs.js';
 import { buildSolveRequest } from './real-solver.js';
 import { matchesSolverActions, REVIEW_EXPLOITABILITY_TARGET } from './solver-routing.js';
-import { clearRead, pairKey, playLabel } from './fifty-fifty.js';
+import { clearRead, orderPlays, pairKey, playLabel } from './fifty-fifty.js';
 
 export const LATE_PACK_URL = './data/solver-packs/fifty-postflop.json';
 const TOPICS = {
@@ -80,7 +80,7 @@ export function dealPostflop(groups, { street, nodeId, avoid = [], random = Math
       const close = peers.filter((t) => t.spot.heroCards[1][0] === card[0] || t.spot.heroCards[1][1] === card[1]);
       const b = pick(close.length ? close : peers, random);
       const other = same ? pick(group.tables.filter((t) => t.family !== a.family), random) : b;
-      const plays = random() < 0.5 ? [a.family, other.family] : [other.family, a.family];
+      const plays = orderPlays([a.family, other.family]);
       const labels = Object.fromEntries(plays.map((fam) => [fam, playLabel(a.result, fam, a.spot)]));
       return { key: pairKey(a.spot, b.spot), nodeId: group.nodeId, same, tables: random() < 0.5 ? [a,b] : [b,a],
         plays, labels, change: { kind: 'hand', cards: [1] } };

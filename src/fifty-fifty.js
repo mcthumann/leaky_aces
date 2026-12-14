@@ -32,6 +32,9 @@ export const FIFTY_TEMPLATES = Object.freeze([
 
 const FAMILY_LABEL = { fold: 'Fold', check: 'Check', call: 'Call', raise: 'Raise', bet: 'Bet', 'all-in': 'All-in' };
 const family = (id) => (id.startsWith('bet') ? 'bet' : id);
+const PLAY_ORDER = ['fold', 'check', 'call', 'bet', 'raise', 'all-in'];
+/** The two plays in a fixed order, passive on the left, so a button never changes place. */
+export const orderPlays = (fams) => [...fams].sort((a, b) => PLAY_ORDER.indexOf(a) - PLAY_ORDER.indexOf(b));
 
 /** "Raise 2.5", "Call", "Fold": the button for a family of play, sized from the spot's own action. */
 export function playLabel(result, fam, spot) {
@@ -161,7 +164,7 @@ export function dealFiftyFifty({ solve, random = Math.random, stackDepth = 100, 
         const tables = random() < 0.5 ? [left, other] : [other, left];
         const alt = same ? alternative(tables, readA.family, flips[0].family) : other.family;
         const fams = [readA.family, alt];
-        const plays = random() < 0.5 ? fams : [...fams].reverse();
+        const plays = orderPlays(fams);
         const labels = Object.fromEntries(plays.map((fam) => [fam, playLabel(resultA, fam, a)]));
         return { key: pairKey(a, other.spot), nodeId: template.nodeId, same, tables, plays, labels, change: changeOf(a, other.spot) };
       }
