@@ -66,6 +66,7 @@ test('all preflop daily puzzles match the shipped GTOpen 6-max 100 BB solver pac
     const spot = buildDailySpot(puzzle);
     const record = provider(spot);
     assert.ok(record, `preflop puzzle ${puzzle.id} did not match gtopen-preflop-6max-100bb.json`);
+    assert.equal(record.solverMeta.gradeWarning, null, puzzle.id);
   }
 });
 

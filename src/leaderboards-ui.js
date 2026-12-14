@@ -53,14 +53,13 @@ export function boardListHtml(board, { canSignIn = false, climb = 0, empty = '' 
   if (board.status !== 'ready') {
     return canSignIn
       ? `<div class="lb-empty"><button type="button" class="btn btn-primary" data-command="account-open" data-auth-mode="signup">${icon('user', 15)} Join the leaderboard</button></div>`
-      : `<div class="lb-empty" role="status">${icon('trophy', 26)}<span>Offline</span></div>`;
+      : `<div class="lb-empty" role="status">${icon('trophy', 26)}<span>Shared ranks unavailable</span><small>You can still play on this device.</small></div>`;
   }
   // The top 10, then your own row with your real place when you are further down.
   const rows = (board.rows ?? []).filter((r) => r.rank <= TOP);
   const me = board.mine ?? null;
   if (!rows.length && !me) return `<div class="lb-board">${podiumHtml([], 0)}${empty}</div>`;
-  const all = me && !rows.some((r) => r.me) ? [...rows, me] : rows;
-  const above = me && me.rank > 1 ? all.filter((r) => r.rank < me.rank).sort((a, b) => b.rank - a.rank)[0] : null;
+  const above = me && me.rank > 1 ? (board.rows ?? []).filter((r) => r.rank < me.rank).sort((a, b) => b.rank - a.rank)[0] : null;
   const gap = above ? { rank: above.rank, points: Math.max(1, above.score - me.score + 1) } : null;
   const list = rows.filter((r) => r.rank > 3);
   const meShown = rows.some((r) => r.me);
@@ -82,8 +81,8 @@ export function boardListHtml(board, { canSignIn = false, climb = 0, empty = '' 
 export function leaderboardPageHtml({ tab, boards, tiles, daily, canSignIn, climb = 0 }) {
   const tileHtml = BOARD_TABS.map((t) => {
     const tile = tiles[t.id] ?? {};
-    const value = tile.value ?? 0;
-    const sub = tile.rank ? `#${tile.rank}` : '';
+    const value = Math.max(tile.value ?? 0, boards[t.id]?.mine?.score ?? 0);
+    const sub = tile.rank ? `#${tile.rank}` : t.id === 'daily' ? 'Today' : 'Best';
     return `<button type="button" role="tab" class="lb-tile is-${t.id}${t.id === tab ? ' is-active' : ''}${tile.live ? ' is-live' : ''}" data-command="board-tab" data-board-tab="${t.id}" aria-selected="${t.id === tab}" aria-label="${t.label}">
       <span class="lb-tile-head">${icon(t.icon, 14)}<span>${t.label}</span></span>
       <span class="lb-tile-value">${t.id !== 'daily' && tile.live ? flameSvg(15) : ''}${t.id === 'daily' && !daily.done ? '—' : value}</span>
@@ -94,14 +93,27 @@ export function leaderboardPageHtml({ tab, boards, tiles, daily, canSignIn, clim
   const playCta = daily.done
     ? `<div class="lb-cta is-done"><span class="lb-cta-score"><strong>${daily.points}</strong><small>/${daily.maxPoints}</small></span><button type="button" class="btn btn-ghost" data-command="daily-show-summary">Results</button></div>`
     : `<button type="button" class="lb-cta lb-play" data-command="daily-play">${icon('trophy', 18)}<span>${daily.started ? 'Finish' : 'Play'} Daily #${daily.number}</span>${icon('chevron', 16)}</button>`;
-  const head = tab === 'daily' ? playCta : '';
+  const selected = BOARD_TABS.find((t) => t.id === tab);
+  const best = Math.max(tiles[tab]?.value ?? 0, boards[tab]?.mine?.score ?? 0);
+  const current = tiles[tab]?.current ?? 0;
+  const unit = tab === 'fifty' ? 'perfect pairs in a row' : 'streak points';
+  const next = boards[tab]?.rows?.filter((r) => !r.me && r.rank < (boards[tab].mine?.rank ?? Infinity) && r.score >= best).sort((a, b) => b.rank - a.rank)[0];
+  const target = next ? `Reach ${next.score + 1} to pass #${next.rank}.`
+    : best ? `Aim for ${best + 1} ${unit}.`
+    : tab === 'fifty' ? 'Get both tables right to start a streak.' : 'Make a correct decision to start a streak.';
+  const head = tab === 'daily' ? playCta : `<div class="lb-practice">
+    <div><strong>Current ${current} · Best ${best}</strong>
+      <small>${safe(target)}</small>
+    </div>
+    <button type="button" class="btn btn-primary" data-mode="${safe(tab)}">Play ${safe(selected.label)} ${icon('chevron', 15)}</button>
+  </div>`;
   const empty = tab === 'daily' ? '' : `<div class="lb-empty is-inline">${flameSvg(22)}</div>`;
 
   return `<header class="room-header lb-header"><h1>${icon('trophy', 22)} Leaderboard</h1></header>
   <div class="lb-page">
     <div class="lb-tiles" role="tablist">${tileHtml}</div>
     ${head}
-    <section class="panel lb-panel" aria-label="${safe(BOARD_TABS.find((t) => t.id === tab)?.label ?? '')} leaderboard">
+    <section class="panel lb-panel" aria-label="${safe(selected.label)} leaderboard">
       ${boardListHtml(boards[tab], { canSignIn, climb, empty })}
     </section>
   </div>`;

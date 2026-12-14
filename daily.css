@@ -184,3 +184,15 @@
 #app .hud-ranked .hud-kind { font-size: .58rem; font-weight: 800; letter-spacing: .06em; color: var(--text-muted); }
 #app .hud-ranked .hud-best { display: inline-flex; align-items: center; gap: 3px; }
 #app .hud-ranked .hud-best svg { color: #ffd27a; }
+
+.lb-practice {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap;
+  background: var(--bg-panel); border: 1px solid var(--border); border-radius: 14px;
+  padding: 14px 16px; gap: 12px; font-variant-numeric: tabular-nums;
+}
+.lb-practice > div { display: grid; gap: 4px; }
+.lb-practice small { color: var(--text-muted); }
+.lb-practice .btn { min-height: 44px; }
+@media (max-width: 540px) {
+  .lb-practice .btn { width: 100%; justify-content: center; }
+}

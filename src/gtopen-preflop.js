@@ -1,8 +1,6 @@
 // GTOpen preflop reference (Apache-2.0, https://github.com/MatthewPDingle/GTOpen).
 // Precomputed packs of heads-up raising lines from 6-max preflop solves, built by
-// tools/gtopen/ and served from data/solver-packs/. There is one pack per stack depth, and at
-// 100 BB a second pack from a solve where the small blind may complete answers the small
-// blind's unopened pots, since RangeLab lets the small blind limp. Each node lists the actor's actions and,
+// tools/gtopen/ and served from data/solver-packs/. The shipped packs do not allow limping. Each node lists the actor's actions and,
 // for every one of the 169 hand classes, the solved frequency and EV (bb) of each action.
 // GTOpen solves the preflop tree with CFR; pots that reach the flop are valued by its
 // equity-realization model, so a match is a strong reference but not a full solve.
@@ -28,9 +26,9 @@ function validatePack(pack) {
 
 /** The pack's action for one of the engine's legal actions, or undefined. */
 function solverAction(action, nodeActions, invested) {
-  if (action.id === 'all-in') return nodeActions.findIndex(({ kind }) => kind === 'jam');
-  if (action.id === 'raise') return nodeActions.findIndex(({ kind, to }) => kind === 'raise' && close(to - invested, action.size));
-  return nodeActions.findIndex(({ kind }) => kind === action.id);
+  const expected = action.id === 'all-in' ? 'jam' : action.id;
+  return nodeActions.findIndex(({ kind, to }) => kind === expected
+    && (kind === 'fold' || kind === 'check' || close(to - invested, action.size)));
 }
 
 /** Frequencies in tenths of a percent that total exactly 100. */
@@ -65,11 +63,31 @@ export function createGtopenPreflopProvider(packs) {
   };
 }
 
+// Unconditional opening frequencies, weighted by physical combos (6 pairs, 4 suited, 12 offsuit).
+// The pack reports frequencies per class, rounded to tenths of a percent.
+function openingRate(node, index) {
+  let combos = 0;
+  let weighted = 0;
+  for (const [hand, { f }] of Object.entries(node.hands)) {
+    const n = hand.length === 2 ? 6 : hand.endsWith('s') ? 4 : 12;
+    const total = f.reduce((sum, value) => sum + value, 0);
+    if (!(total > 0)) return null;
+    combos += n;
+    weighted += n * f[index] / total;
+  }
+  return combos === 1326 ? Math.round(weighted / combos * 1000) / 10 : null;
+}
+
 function packProvider(pack) {
   validatePack(pack);
   const { game } = pack;
   const byActor = new Map();
+  const opens = new Map();
   for (const node of pack.nodes) {
+    if (!node.raisers.length) opens.set(node.actor, {
+      node,
+      rates: node.actions.map((a, i) => a.kind === 'raise' ? openingRate(node, i) : null),
+    });
     if (!byActor.has(node.actor)) byActor.set(node.actor, []);
     byActor.get(node.actor).push(node);
   }
@@ -86,8 +104,10 @@ function packProvider(pack) {
       return close(candidate.pot, state.pot) && close(candidate.toCall, toCall) && close(candidate.invested, invested);
     });
     if (!node) return null;
-    const hand = node.hands[canonicalHand(state.heroCards)];
-    if (!hand) return null;
+    const key = canonicalHand(state.heroCards);
+    const hand = node.hands[key];
+    if (!hand || hand.f?.length !== node.actions.length || hand.ev?.length !== node.actions.length) return null;
+    if (!hand.ev.every(Number.isFinite) || !hand.f.every((f) => Number.isFinite(f) && f >= 0 && f <= 100)) return null;
 
     const legal = legalActions(state);
     if (legal.length !== node.actions.length) return null;
@@ -95,6 +115,20 @@ function packProvider(pack) {
     if (picks.some((index) => index < 0) || new Set(picks).size !== picks.length) return null;
     const frequencies = roundedFrequencies(picks.map((index) => hand.f[index]));
     if (!frequencies) return null;
+
+    // A finite CFR run can give a rarely visited branch higher counterfactual EV than
+    // the average strategy's favourite. Never charge that discrepancy as a player error.
+    const leader = frequencies.indexOf(Math.max(...frequencies));
+    const regret = Math.max(...hand.ev) - hand.ev[picks[leader]];
+    const opener = node.raisers[0];
+    const opening = opens.get(opener?.position);
+    const openIndex = opening?.node.actions.findIndex((a) => a.kind === 'raise' && close(a.to, opener.to));
+    const priorOpen = opener?.position === node.actor && openIndex >= 0 ? opening.node.hands[key]?.f[openIndex] : null;
+    const gradeWarning = priorOpen === 0
+      ? 'The saved strategy shows 0% for the earlier open with this hand.'
+      : Math.round(regret * 100) > 4
+        ? 'The most frequent play and the highest EV disagree by more than the grading tolerance in this solve.'
+        : null;
 
     return {
       actions: legal.map((action, i) => ({
@@ -107,6 +141,9 @@ function packProvider(pack) {
       solverOrigin: 'verified',
       solverMeta: {
         algorithm: 'GTOpen preflop CFR',
+        gradeWarning,
+        priorOpen,
+        openerRate: node.raisers.length === 1 ? opening?.rates[openIndex] ?? null : null,
         engine: pack.engine,
         revision: pack.revision,
         iterations: pack.iterations,

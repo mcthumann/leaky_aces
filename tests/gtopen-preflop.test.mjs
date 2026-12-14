@@ -75,12 +75,28 @@ test('GTOpen packs are tried in order and matched by stack depth', () => {
       actions: [{ kind: 'fold', to: 0 }, { kind: 'call', to: 1 }, { kind: 'raise', to: 3 }, { kind: 'jam', to: 100 }],
       hands: hands([40, 30, 29.9, 0.1], [0, 0.1, 0.12, -4]) }],
   };
-  const deep = { ...pack, game: { ...pack.game, stack: 200 } };
+  const deep = {
+    ...pack, game: { ...pack.game, stack: 200 },
+    nodes: pack.nodes.map((node) => ({
+      ...node, actions: node.actions.map((a) => a.kind === 'jam' ? { ...a, to: 200 } : a),
+    })),
+  };
   const provider = createGtopenPreflopProvider([sbPack, pack, deep]);
-  const sb = provider({ ...at6('preflop-co-open'), heroPosition: 'SB', opponentPosition: 'BB', toCall: 0.5, invested: 0.5 });
+  const sb = provider({ ...at6('preflop-co-open'), heroPosition: 'SB', opponentPosition: 'BB', toCall: 0.5, effectiveStack: 99.5, invested: 0.5 });
   assert.deepEqual(sb.actions.map(({ id, frequency }) => [id, frequency]), [['fold', 40], ['call', 30], ['raise', 29.9], ['all-in', 0.1]]);
   assert.match(sb.source, /small blind may complete/);
   assert.equal(provider(at6('preflop-co-open')).source, 'GTOpen preflop solve · 6-max 100 BB');
   assert.equal(provider(updateSpot(at6('preflop-co-open'), { stackDepth: 200 })).source, 'GTOpen preflop solve · 6-max 200 BB');
   assert.equal(provider(updateSpot(at6('preflop-co-open'), { stackDepth: 40 })), null);
+});
+
+test('a material frequency/EV conflict stays inspectable and is flagged before grading', () => {
+  const spot = at6('preflop-co-open');
+  const disagree = { ...pack.nodes[0], hands: hands([0, 100, 0], [0, 2.5, 3.1]) };
+  const lookup = createGtopenPreflopProvider({ ...pack, nodes: [disagree] });
+  const result = calculateStrategy(spot, lookup);
+  assert.equal(result.exact, true);
+  assert.match(result.solverMeta.gradeWarning, /highest EV/);
+  assert.deepEqual(result.actions.map((a) => [a.frequency, a.ev]), [[0, 0], [100, 2.5], [0, 3.1]]);
+  assert.equal(createGtopenPreflopProvider(pack)(spot).solverMeta.gradeWarning, null);
 });

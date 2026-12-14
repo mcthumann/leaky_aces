@@ -29,7 +29,9 @@ Every training room is played at an overhead poker table: seats around an oval, 
 | **Postflop Room** | You watch the preflop action play out with your seat taking the model's best line (assumed optimal, marked *optimal* in the log), then you take over from the flop to the end of the hand. |
 | **Full-Hand Room** | A full random hand from your first preflop decision to showdown. Every one of your decisions is graded. |
 | **Coach** | A Socratic tutor that knows your game. It opens with your biggest leak and a hand from your own play, asks what you were thinking before it shows anything, works out the numbers with you, then shows the strategy, the range and where the spot sits on the decision map. No timers or scores. It replaces the Decision Graph tab; the full map opens from the Coach. See [docs/COACH.md](docs/COACH.md). |
-| **Player Profile** | First visits start with hand-history import from PokerStars, GGPoker, ACR, Ignition, 888, PartyPoker or PokerNow. Files are parsed locally. Imported hands can suggest a 50/50 drill and show the hands that prompted it. Practice first and a separate sample session are also available. |
+| **50/50** | Choose independently at two preflop tables. One detail changes. Both plays can match. A perfect pair adds one to your streak. Open **Why?** for EV differences and solver assumptions. |
+| **Leaderboard** | Play the Daily or chase a personal best in Preflop, Postflop or 50/50. Shared ranks require a connected leaderboard service. |
+| **My game** | First visits offer a 50/50 quick start and optional hand-history import from PokerStars, GGPoker, ACR, Ignition, 888, PartyPoker or PokerNow. Files are parsed locally. Imported hands can suggest a 50/50 drill and show the hands that prompted it. Practice first and a separate sample session are also available. |
 
 The **Action distribution** shows frequency, EV, and the change from the previous decision. **Why this strategy** explains the action trade-off. Expand **Decision factors** to inspect context and tested shifts. **Edit scenario** opens a live preview for changing cards, bets, or ranges. **Similar spot** repeats the situation with a nearby hand and names the card that changed. **50/50 mix** blends the original pattern and lookalikes whose best line or size changes. **Compare the change** opens a comparison from the same strategy source when one flips the most-used action. The [training review](docs/POKER_TRAINING_REVIEW.md) records playtest findings and follow-up priorities.
 
@@ -38,6 +40,14 @@ During play, the distribution, coaching, ranges, and scenario editor open after 
 **Raise** opens an empty raise-to control. The review reveals the best tested size, the difference in big blinds, and the estimated EV gap after the player confirms.
 
 Postflop decisions in multiway pots are estimated against the main opponent (the last aggressor, or the player with the most chips in front). That is an approximation.
+
+### 50/50 grading
+
+The dealer uses the closest shipped [GTOpen pack](tools/gtopen/README.md) to the configured stack (40, 100 or 200 BB, 6-max, no rake). It chooses whether the answers match with a 50% probability before searching for the pair. Both tables require a leading play used at least 70% of the time with a minimum 0.05 BB advantage over every alternative. Facing a 3-bet, the earlier open must occur at least 10% of the time for that hand. These are drill selection rules. They do not guarantee convergence.
+
+The review compares the EV **difference between the choices** at each table. If raising gains 1 BB but calling gains 2 BB, raising has lost 1 BB relative to calling. The opening percentages are combo-weighted frequencies for the specified raise size before card removal from your hand.
+
+In regular training a matched GTOpen spot is study-only if the most frequent action trails the highest EV by more than 0.04 BB after rounding to two decimals, or the pack shows zero frequency for the hero’s earlier opening raise. These hands remain inspectable and do not affect streaks or uploaded-hand grades. The preflop Daily bank has a test for these conflicts.
 
 ## Run it
 
@@ -49,7 +59,7 @@ npm run build        # copies the static site into dist/
 node --test tests/*.test.mjs   # runs the test suite
 ```
 
-The app is plain ES modules, so you can also open it from any static file server. Use `?room=preflop|postflop|hand|coach|profile` to open a room (`graph` still opens the full decision map). Add `&speed=0` for instant replay in the opening room.
+The app is plain ES modules, so you can also open it from any static file server. Use `?room=preflop|postflop|hand|fifty|daily|coach|profile` to open a room (`graph` still opens the full decision map). Add `&speed=0` for instant replay in the opening room.
 
 ## Project layout
 

@@ -707,10 +707,16 @@ function studyActions(actions, context, group) {
   }];
 }
 
+/** Look up a matched solve without computing estimates or coaching for discarded drill candidates. */
+export function exactBenchmark(state, solverProvider, legal = legalActions(state)) {
+  const record = readExact(state, solverProvider, legal);
+  return record ? { ...record, exact: true } : null;
+}
+
 export function decisionBenchmark(state, solverProvider) {
   const legal = legalActions(state);
-  const exact = readExact(state, solverProvider, legal);
-  if (exact) return { ...exact, exact: true };
+  const exact = exactBenchmark(state, solverProvider, legal);
+  if (exact) return exact;
   const data = state.street === 'preflop' || !state.board.length ? equityData(state) : null;
   return { ...solveTrusted(state, data, legal), exact: false };
 }

@@ -31,3 +31,9 @@ test('keeps every selected guide and the file chooser available after an import'
   assert.ok(html.indexOf('Add more hand history files') < html.indexOf('Where have you played?'));
   assert.ok(html.indexOf('View my profile') < html.indexOf('Where have you played?'));
 });
+
+test('first launch offers a direct 50/50 start ahead of optional setup', () => {
+  const html = renderOnboarding({ stage: 'level', preferences: {}, hands: [] });
+  assert.match(html, /data-mode="fifty"[\s\S]+data-onboarding-level=/);
+  assert.match(html, /data-command="onboarding-practice"/);
+});

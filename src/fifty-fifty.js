@@ -4,14 +4,14 @@
  * opener's seat). Half the time the solver's leading play differs between them, half the time it
  * is the same. The player answers each table.
  *
- * Every answer comes from `solve(spot)`, the same solver router the trainer grades with. A pair is
+ * Every answer comes from `solve(spot)`, the matched GTOpen preflop reference. A pair is
  * only dealt when both spots are solver-backed (`result.exact`) and both plays are clear, so the
  * right answer is never a coin flip.
  */
-import { updateSpot } from './game.js';
+import { preflopCommitted, updateSpot } from './game.js';
 import { positionsFor } from './ranges.js';
 import { buildSpotFromGraphNode } from './knowledge-graph.js';
-import { contrastSpots, familyRate, handClass, leadFamily, rangeWidth } from './coach-lessons.js';
+import { contrastSpots, handClass, leadFamily } from './coach-lessons.js';
 
 const RANKS = '23456789TJQKA';
 
@@ -25,7 +25,6 @@ export const FIFTY_CLEAR = 70;
 export const FIFTY_TEMPLATES = Object.freeze([
   { nodeId: 'pf-rfi', heroSeats: ['UTG', 'HJ', 'CO', 'BTN'] },
   { nodeId: 'pf-bb-defend', openerSeats: ['UTG', 'HJ', 'CO', 'BTN'] },
-  { nodeId: 'pf-bvb-open' },
   { nodeId: 'pf-3bet-ip', pairs: [['HJ', 'UTG'], ['CO', 'UTG'], ['CO', 'HJ'], ['BTN', 'UTG'], ['BTN', 'HJ'], ['BTN', 'CO']] },
   { nodeId: 'pf-4bet-oop' },
 ]);
@@ -34,9 +33,9 @@ const FAMILY_LABEL = { fold: 'Fold', check: 'Check', call: 'Call', raise: 'Raise
 const family = (id) => (id.startsWith('bet') ? 'bet' : id);
 
 /** "Raise 2.5", "Call", "Fold": the button for a family of play, sized from the spot's own action. */
-export function playLabel(result, fam) {
+export function playLabel(result, fam, spot) {
   const action = (result?.actions ?? []).filter((a) => family(a.id) === fam).sort((a, b) => b.frequency - a.frequency)[0];
-  const base = fam === 'raise' && action?.size ? `Raise ${Math.round(action.size * 10) / 10}` : FAMILY_LABEL[fam] ?? fam;
+  const base = fam === 'raise' && action?.size ? `Raise to ${Math.round((action.size + (spot ? preflopCommitted(spot) : 0)) * 100) / 100}` : FAMILY_LABEL[fam] ?? fam;
   return base;
 }
 
@@ -61,6 +60,10 @@ function handPool(random, board = []) {
       for (const cards of i === j ? [off] : [off, suited]) if (!cards.some((c) => taken.has(c))) out.push(cards);
     }
   }
+  return shuffle(out, random);
+}
+
+function shuffle(out, random) {
   for (let i = out.length - 1; i > 0; i -= 1) {
     const k = Math.floor(random() * (i + 1));
     [out[i], out[k]] = [out[k], out[i]];
@@ -87,14 +90,17 @@ function neighbours(spot, template, random) {
       if (hero === spot.heroPosition && opener !== spot.opponentPosition) out.push(withSeats(spot, { hero, opener }));
     }
   }
-  return out.filter(Boolean).sort(() => random() - 0.5);
+  return shuffle(out.filter(Boolean), random);
 }
 
 function clearRead(result) {
-  if (!result?.exact || !result.actions?.length) return null;
+  if (!result?.exact || !result.actions?.length || result.solverMeta?.gradeWarning) return null;
+  if ((result.solverMeta?.priorOpen ?? 100) < 10) return null;
+  if (result.actions.some((a) => !Number.isFinite(a.ev) || a.offTree || a.evModel)) return null;
   const fam = leadFamily(result);
-  const rate = familyRate(result, fam);
-  return rate >= FIFTY_CLEAR ? { family: fam, rate } : null;
+  const rate = result.actions.filter((a) => family(a.id) === fam).reduce((sum, a) => sum + a.frequency, 0);
+  // Avoid grading a near-tie or penalising a higher-EV play when the pack's mix and EV disagree.
+  return rate >= FIFTY_CLEAR && margin(result, fam) >= 0.05 ? { family: fam, rate } : null;
 }
 
 function templateSpot(template, stackDepth, random) {
@@ -121,7 +127,7 @@ function templateSpot(template, stackDepth, random) {
  * stack depth).
  */
 export function dealFiftyFifty({ solve, random = Math.random, stackDepth = 100, avoid = [], budget = 260, sameChance = 0.5, same = random() < sameChance } = {}) {
-  const templates = [...FIFTY_TEMPLATES].sort(() => random() - 0.5);
+  const templates = shuffle([...FIFTY_TEMPLATES], random);
   const seen = new Set(avoid);
   let solves = 0;
   const solveCount = (spot) => { solves += 1; return solve(spot); };
@@ -155,7 +161,7 @@ export function dealFiftyFifty({ solve, random = Math.random, stackDepth = 100, 
         const alt = same ? alternative(tables, readA.family, flips[0].family) : other.family;
         const fams = [readA.family, alt];
         const plays = random() < 0.5 ? fams : [...fams].reverse();
-        const labels = Object.fromEntries(plays.map((fam) => [fam, playLabel(tables.find((t) => t.result.actions.some((x) => family(x.id) === fam))?.result ?? resultA, fam)]));
+        const labels = Object.fromEntries(plays.map((fam) => [fam, playLabel(resultA, fam, a)]));
         return { key: pairKey(a, other.spot), nodeId: template.nodeId, same, tables, plays, labels, change: changeOf(a, other.spot) };
       }
     }
@@ -203,9 +209,10 @@ export function familyEv(result, fam) {
 
 /** How far a table's right play is ahead of its best alternative, in BB. */
 function margin(result, fam) {
-  const best = familyEv(result, fam) ?? 0;
+  const best = familyEv(result, fam);
+  if (best === null) return -Infinity;
   const others = (result?.actions ?? []).filter((a) => family(a.id) !== fam && Number.isFinite(a.ev)).map((a) => a.ev);
-  return others.length ? best - Math.max(...others) : Infinity;
+  return others.length ? best - Math.max(...others) : -Infinity;
 }
 
 const playersBehind = (spot) => {
@@ -223,43 +230,36 @@ function changeWords(deal) {
   const kind = deal.change?.kind;
   if (kind === 'hero-seat') {
     const [na, nb] = [a, b].map(playersBehind);
-    const seat = (spot) => (spot.heroPosition === 'UTG' ? 'under the gun' : `the ${SEAT_NAME[spot.heroPosition]}`);
+    const later = na < nb ? a : b;
     const at = (spot) => (spot.heroPosition === 'UTG' ? 'under the gun' : `${spot.heroPosition === 'BTN' ? 'on' : 'in'} the ${SEAT_NAME[spot.heroPosition]}`);
     return {
-      what: `${seat(a)} vs ${seat(b)}`,
+      what: `${a.heroPosition} vs ${b.heroPosition}`,
+      takeaway: `${later.heroPosition} has ${Math.min(na, nb)} players left to act instead of ${Math.max(na, nb)}. Fewer players can wake up with a hand.`,
       tag: (spot) => at(spot),
-      why: `${capital(at(a))}, ${na} player${na === 1 ? '' : 's'} act${na === 1 ? 's' : ''} behind you; ${at(b)}, ${nb}. Each extra player is another chance someone holds a better hand, and a later seat also plays the flop in position.`,
+      why: 'Later seats can open a wider range. They face fewer potential 3-bets and have position when only a blind calls.',
     };
   }
   if (kind === 'opener-seat') {
-    const [wa, wb] = [a, b].map(rangeWidth);
-    const who = (spot) => (spot.opponentPosition === 'UTG' ? 'UTG' : `the ${SEAT_NAME[spot.opponentPosition]}`);
+    const order = positionsFor(a.players);
+    const [ra, rb] = deal.tables.map((t) => t.result.solverMeta?.openerRate);
+    const [early, late] = [a.opponentPosition, b.opponentPosition].sort((x, y) => order.indexOf(x) - order.indexOf(y));
     return {
-      what: `${who(a)} opening vs ${who(b)} opening`,
-      tag: (spot) => `against ${who(spot)}`,
-      why: `${capital(who(a))} opens about ${wa}% of hands, ${who(b)} about ${wb}%. Against the ${wa < wb ? 'tighter' : 'wider'} range ${handClass(a.heroCards)} is ${wa < wb ? 'dominated more often' : 'ahead more often'}; against the ${wa < wb ? 'wider' : 'tighter'} one, ${wa < wb ? 'it is ahead more often' : 'it is dominated more often'}.`,
+      what: `${early} vs ${late} open`,
+      tag: (spot) => `against ${spot.opponentPosition}`,
+      takeaway: [ra, rb].every(Number.isFinite)
+        ? `Same price. ${a.opponentPosition} opens about ${ra}% of hands in this solve and ${b.opponentPosition} opens ${rb}%.`
+        : `${early} opens into more players than ${late}. Expect a tighter range for the same price.`,
+      why: 'An early opener has more players to get through. A later opener can include more weak hands, giving you more opportunities to call or 3-bet.',
     };
   }
   const [ca, cb] = [sortedCards(a.heroCards), sortedCards(b.heroCards)];
-  // When the better hand takes the quieter play (calls where the worse one 3-bets), the reason is
-  // the shape of the range, not hand strength.
-  const strength = (c) => (c[0][0] === c[1][0] ? 100 : 0) + (13 - RANKS_HIGH.indexOf(c[0][0])) * 2 + (13 - RANKS_HIGH.indexOf(c[1][0])) + (c[0][1] === c[1][1] ? 3 : 0);
-  const [better, worse] = strength(ca) >= strength(cb) ? [deal.tables[0], deal.tables[1]] : [deal.tables[1], deal.tables[0]];
-  if (!deal.same && better.family !== 'fold' && AGGRESSION[better.family] < AGGRESSION[worse.family]) {
-    const strong = handClass(better.spot.heroCards);
-    const light = handClass(worse.spot.heroCards);
-    return {
-      what: suitOrKicker(ca, cb),
-      tag: (spot) => `with ${handClass(spot.heroCards)}`,
-      why: `${strong} plays well enough to ${better.family === 'call' ? 'call and see a flop' : better.family}. ${light} would be dominated too often after a call, so it does better as a ${worse.family === 'all-in' ? 'shove' : 're-raise'}: it wins the pot straight away when they fold, and its ${light[0] === 'A' ? 'ace makes their strongest hands less likely' : 'cards still play when called'}.`,
-    };
-  }
   const pair = ca[0][0] === ca[1][0];
   if (pair) {
     return {
       what: `${handClass(ca)} vs ${handClass(cb)}`,
       tag: (spot) => `with ${handClass(spot.heroCards)}`,
-      why: 'Bigger pairs are ahead of more of the hands that continue, and face fewer overcards on the flop.',
+      takeaway: 'The bigger pair faces fewer overcards and beats more of the pairs that continue.',
+      why: 'Both pairs flop a set equally often. The difference is how often they can win unimproved against the range that continues.',
     };
   }
   const suitedA = ca[0][1] === ca[1][1];
@@ -268,15 +268,28 @@ function changeWords(deal) {
     return {
       what: 'suited vs offsuit',
       tag: (spot) => `with ${handClass(spot.heroCards)}`,
-      why: 'Suited hands make flushes and strong draws, so they win bigger pots when they hit and can keep playing after a miss. That playability is what moves a hand on the edge.',
+      takeaway: 'Same ranks, different suits. Suited cards can flop a flush draw with just two matching cards on the board.',
+      why: 'Flush draws give you more ways to continue when you miss a pair. The price and the opposing range still determine whether that extra equity changes the play.',
     };
   }
-  // Two small cards: closeness (straights) matters as much as height. Big cards: the kicker.
+  // An ace can also play low. Compare wheel potential before looking at the kicker.
   const gapOf = (c) => RANKS_HIGH.indexOf(c[1][0]) - RANKS_HIGH.indexOf(c[0][0]);
+  if (ca[0][0] === 'A' && (Number(ca[1][0]) <= 5) !== (Number(cb[1][0]) <= 5)) {
+    const wheel = Number(ca[1][0]) <= 5 ? ca : cb;
+    return {
+      what: `${handClass(ca)} vs ${handClass(cb)}`,
+      tag: (spot) => `with ${handClass(spot.heroCards)}`,
+      takeaway: `${handClass(wheel)} can use both cards to make a five-high straight. The higher kicker helps when both hands pair the ace.`,
+      why: 'Both hands block pocket aces. The lower kicker adds wheel potential, while the higher kicker beats more aces at showdown.',
+    };
+  }
   const connected = (gapOf(ca) <= 3) !== (gapOf(cb) <= 3) && RANKS_HIGH.indexOf(ca[0][0]) >= RANKS_HIGH.indexOf('J');
   return {
     what: `the ${RANK_WORD[ca[1][0]]} vs the ${RANK_WORD[cb[1][0]]}`,
     tag: (spot) => `with ${handClass(spot.heroCards)}`,
+    takeaway: connected
+      ? 'Check the gap between the cards. Closer ranks can make more straights together.'
+      : 'When you pair the high card, the kicker can decide who wins at showdown.',
     why: connected
       ? 'Cards close together make straights, and a higher second card makes better pairs. Small offsuit or gapped hands rarely make anything strong enough to win a big pot.'
       : 'A higher second card wins more often when you pair, and is dominated by fewer of the hands that keep playing against you.',
@@ -288,10 +301,10 @@ function changeWords(deal) {
  * solver's numbers, and the principle in a sentence or two. Every number is the solver's.
  */
 export function explainFiftyFifty(deal) {
-  const { what, why, tag } = changeWords(deal);
+  const { what, why, tag, takeaway } = changeWords(deal);
   const tables = deal.tables.map((t) => {
     const other = deal.plays.find((p) => p !== t.family);
-    const ev = familyEv(t.result, t.family) ?? 0;
+    const ev = familyEv(t.result, t.family);
     const otherEv = familyEv(t.result, other);
     const gap = otherEv === null ? null : ev - otherEv;
     return {
@@ -303,27 +316,19 @@ export function explainFiftyFifty(deal) {
       ev: bb2(ev),
       gap: gap === null ? null : bb2(gap),
       over: deal.labels[other],
-      close: gap !== null && gap < 0.05,
       tag: tag(t.spot),
     };
   });
   const [ta, tb] = deal.tables;
-  const shift = (() => {
-    const key = deal.plays.find((p) => p !== 'fold') ?? deal.plays[0];
-    const ea = familyEv(ta.result, key);
-    const eb = familyEv(tb.result, key);
-    return ea === null || eb === null ? null : { play: deal.labels[key], by: Math.abs(ea - eb).toFixed(2), where: tag((ea >= eb ? ta : tb).spot) };
-  })();
-  const headline = deal.same
-    ? `Same play at both. ${capital(what)} ${shift ? `moves ${shift.play.toLowerCase()} by ${shift.by} BB, ` : ''}but not enough to switch.`
-    : `${capital(what)} flips it${shift ? `: ${shift.play.toLowerCase()} is worth ${shift.by} BB more ${shift.where}` : ''}.`;
-  return { headline, tables, why };
-}
-
-const AGGRESSION = { fold: 0, check: 1, call: 2, bet: 3, raise: 3, 'all-in': 4 };
-function suitOrKicker(ca, cb) {
-  if (ca[1][0] === cb[1][0]) return 'suited vs offsuit';
-  return ca[0][0] === ca[1][0] ? `${handClass(ca)} vs ${handClass(cb)}` : `the ${RANK_WORD[ca[1][0]]} vs the ${RANK_WORD[cb[1][0]]}`;
+  // Compare the advantage over the other choice. Both plays' absolute EVs can move
+  // together, so a change in one action's EV alone cannot explain a switch.
+  const [key, other] = deal.plays[0] === 'fold' ? [...deal.plays].reverse() : deal.plays;
+  const edge = (t) => familyEv(t.result, key) - familyEv(t.result, other);
+  const delta = edge(ta) - edge(tb);
+  const shift = Math.abs(delta) < 0.005 ? 'The EV gap is unchanged to 0.01 BB.'
+    : `${deal.labels[key]} gains ${Math.abs(delta).toFixed(2)} BB relative to ${deal.labels[other].toLowerCase()} ${tag((delta > 0 ? ta : tb).spot)}.`;
+  const headline = deal.same ? `Same play at both. ${shift}` : `${capital(what)} flips it. ${shift}`;
+  return { headline, tables, why, takeaway };
 }
 
 const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);

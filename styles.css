@@ -3625,3 +3625,19 @@ button.street-tab:disabled {
 .settings-seats-grid {
   margin-top: 10px;
 }
+
+.setup-quick {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 20px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--accent);
+  background: var(--accent-fill);
+  color: var(--accent-fill-ink);
+  font: 700 1.05rem/1.3 var(--font-sans);
+  cursor: pointer;
+}
+.setup-quick:hover { background: var(--accent); }
+.setup-quick svg:last-child { margin-left: auto; }
+.setup-quick + .setup-intro { padding-top: 18px; border-top: 1px solid var(--border-subtle); }

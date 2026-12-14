@@ -111,12 +111,17 @@ export function renderOnboarding({ stage, preferences, account, preferencesPendi
   const count = hands.length;
   const level = SKILL_LEVELS.find((item) => item.id === preferences.skillLevel);
   const accountPanel = renderAccountPanel({ account, preferencesPending });
-  const practice = '<button type="button" class="button button-ghost" data-command="onboarding-practice">Practice first</button>';
+  const practice = '<button type="button" class="button button-ghost" data-command="onboarding-practice">Practice preflop</button>';
   if (stage === 'level') {
     return `<section class="panel setup-panel" aria-labelledby="setup-heading">
       <div class="setup-intro">
-        <h1 id="setup-heading" tabindex="-1">Train with your own hands</h1>
-        <p>Your hand history shows which decisions keep coming up in your play. Import it to find patterns and practice the spots where you may be leaking chips.</p>
+        <h1 id="setup-heading" tabindex="-1">Find the play</h1>
+        <p>Two tables, one small change. Pick a play at each table and see why the answer changes or stays the same.</p>
+      </div>
+      <button type="button" class="setup-quick" data-mode="fifty">${icon('split', 21)} Play 50/50 ${icon('chevron', 18)}</button>
+      <div class="setup-intro">
+        <h2>Train with your own hands</h2>
+        <p>Import hand histories to find leaks and practice those spots.</p>
       </div>
       ${accountPanel}
       <h2>How much Hold’em have you played?</h2>

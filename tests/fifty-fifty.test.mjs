@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { calculateStrategy } from '../src/strategy.js';
+import { calculateStrategy, exactBenchmark } from '../src/strategy.js';
 import { createGtopenPreflopProvider, GTOPEN_PACKS } from '../src/gtopen-preflop.js';
 import { dealFiftyFifty, explainFiftyFifty, familyEv, gradeFiftyFifty, pairKey, FIFTY_CLEAR } from '../src/fifty-fifty.js';
 import { renderFifty } from '../src/fifty-ui.js';
@@ -110,4 +110,62 @@ test('the round pop-up offers Next and Why, and steps aside to show the tables',
   const peek = renderFifty({ deal, picks, peek: true });
   assert.match(peek, /class="ff-peek"/);
   assert.doesNotMatch(peek, /ff-pop-card/);
+});
+
+test('ranked pairs agree on frequency and EV across every shipped stack and pay the correct raise-to price', () => {
+  const lookup = createGtopenPreflopProvider([pack(40), pack(100), pack(200)]);
+  let state = 627;
+  const rng = () => ((state = state * 16807 % 2147483647) / 2147483647);
+  const solve = (spot) => exactBenchmark(spot, lookup);
+  for (const stackDepth of [40, 100, 200]) {
+    const seen = [];
+    const templates = new Set();
+    let same = 0;
+    for (let i = 0; i < 120; i++) {
+      const deal = dealFiftyFifty({ solve, random: rng, stackDepth, avoid: seen.slice(-60) });
+      assert.ok(deal, `Deal ${i} at ${stackDepth} BB`);
+      assert.ok(!seen.slice(-60).includes(deal.key));
+      seen.push(deal.key);
+      templates.add(deal.nodeId);
+      if (deal.same) same++;
+      const lesson = explainFiftyFifty(deal);
+      assert.doesNotMatch(lesson.headline + lesson.why + lesson.takeaway, /NaN|undefined|null|dominated more often/);
+      if (deal.change.kind === 'opener-seat') assert.match(lesson.takeaway, /% of hands/);
+      for (const t of deal.tables) {
+        assert.equal(t.result.solverMeta.gradeWarning, null);
+        const ev = familyEv(t.result, t.family);
+        for (const a of t.result.actions) {
+          if (a.id !== t.family) assert.ok(ev - a.ev >= 0.05);
+          if (a.id === 'raise' && deal.labels.raise) {
+            const sunk = t.spot.stackDepth - t.spot.effectiveStack;
+            assert.equal(deal.labels.raise, `Raise to ${a.size + sunk}`);
+          }
+        }
+        if (deal.nodeId === 'pf-4bet-oop') {
+          assert.ok(t.result.solverMeta.priorOpen >= 10);
+          assert.equal(t.spot.pot, 11.5);
+          assert.equal(t.spot.toCall, 5);
+        }
+      }
+    }
+    assert.ok(same >= 40 && same <= 80, `${same}/120 shared answers`);
+    assert.equal(templates.size, 4);
+  }
+});
+
+test('the lesson compares relative EV, even when both actions earn more at the same table', () => {
+  const deal = dealFiftyFifty({ solve, random, same: false });
+  deal.plays = ['raise', 'call'];
+  deal.labels = { raise: 'Raise', call: 'Call' };
+  deal.tables = deal.tables.map((t, i) => ({
+    ...t, family: i ? 'call' : 'raise',
+    result: { actions: [{ id: 'raise', ev: i ? 3 : 2 }, { id: 'call', ev: i ? 4 : 1 }] },
+  }));
+  assert.match(explainFiftyFifty(deal).headline, /Raise gains 2.00 BB relative to call/);
+  const picks = ['raise', 'call'];
+  const html = renderFifty({ deal, picks, score: { best: 2, streak: 2 }, newBest: true });
+  assert.match(html, /New best/);
+  assert.match(html, /ff-why-tables/);
+  assert.match(html, /data-board-tab="fifty"/);
+  assert.doesNotMatch(renderFifty({ deal, picks: ['raise', null] }), /ff-why-tables|ff-why-text|Different plays/);
 });

@@ -275,6 +275,7 @@ export function gradeHand(hand, { spotFor, solve, tone }) {
     let spot = null;
     try { spot = spotFor(nodeId, hand); } catch { spot = null; }
     const result = spot && solve(spot);
+    if (result?.solverMeta?.gradeWarning) continue;
     const action = result?.actions?.length ? chosenAction(result.actions, bucket) : null;
     if (!action) continue;
     const { loss, tone: grade } = tone(action, result.actions);

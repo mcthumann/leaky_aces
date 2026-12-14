@@ -78,6 +78,7 @@ test('uploaded hands are graded decision by decision and charted once enough are
   const grader = { spotFor: spotForHand, solve: (spot) => calculateStrategy(spot), tone: actionTone };
   const aks = imports.find((h) => h.heroCards.join('') === 'AsKs' && h.rfiAttempt);
   const graded = gradeHand(aks, grader);
+  assert.deepEqual(gradeHand(aks, { ...grader, solve: () => ({ solverMeta: { gradeWarning: "Unreliable solve" }, actions: [{ id: "raise" }] }) }).decisions, []);
   assert.equal(graded.decisions[0].nodeId, 'pf-rfi');
   assert.equal(graded.decisions[0].score, 100);
   for (const d of graded.decisions) assert.ok(d.score >= 0 && d.score <= 100);

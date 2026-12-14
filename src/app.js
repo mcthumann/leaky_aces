@@ -36,7 +36,7 @@ import './privacy.js';
 import {
   MAX_PLAYERS, MIN_PLAYERS, createSpot, getSpots, legalActions, positionsFor, preflopCommitted, registerSpot, updateSpot,
 } from './game.js';
-import { betSizeBounds, calculateStrategy, createDatasetProvider, evaluateCustomSizing, leadingAction, sizeGrade, sizingGuide, actionTone } from './strategy.js';
+import { betSizeBounds, calculateStrategy, exactBenchmark, createDatasetProvider, evaluateCustomSizing, leadingAction, sizeGrade, sizingGuide, actionTone } from './strategy.js';
 import { createRealSolver, workerRunner } from './real-solver.js';
 import { buildFeatures } from './build-features.js';
 import { actionLabel, actionTones, coachingPanel, distributionPanel, icon, roomData, roomHeader, safe, scenarioButton, sidebar, solverConfidenceBadge, strategyStudyContent, titleCase } from './ui.js';
@@ -82,7 +82,7 @@ import { buildCoachProfile, coachStreak } from './coach-profile.js';
 import { advanceLesson, lessonLogEntry, pickNextLesson, startLesson } from './coach-lessons.js';
 import { coachPages, renderCoach } from './coach-ui.js';
 import { chromeVoice } from './coach-voice.js';
-import { dealFiftyFifty, explainFiftyFifty, gradeFiftyFifty } from './fifty-fifty.js';
+import { dealFiftyFifty, gradeFiftyFifty } from './fifty-fifty.js';
 import { renderFifty } from './fifty-ui.js';
 import {
   DAILY_COUNT, DAILY_EPOCH, dailyActionLog, dailySetForDate, formatDailyShareText,
@@ -266,7 +266,7 @@ const S = {
   leaksView: { source: 'app', range: 100 },
   tutor: { scope: null, lesson: null, log: readStoredJson(STORAGE_COACH_KEY, []), topicsOpen: false, history: [], gameOpen: false, minimized: false },
   // 50/50 tab: the pair on screen, the player's picks once they answer, and the score.
-  fifty: { deal: null, picks: null, loading: false, seen: [], score: readStoredJson(STORAGE_FIFTY_KEY, { right: 0, played: 0, streak: 0, best: 0 }) },
+  fifty: { deal: null, picks: null, loading: false, failed: false, newBest: false, seen: [], score: readStoredJson(STORAGE_FIFTY_KEY, { right: 0, played: 0, streak: 0, best: 0 }) },
   activeSiteGuide: 'pokerstars',
   heroFilter: '',
   uploadNotice: null,
@@ -1484,6 +1484,9 @@ function launchMistakeDrill(leak = S.practice?.mode === 'mistakes' ? S.practice.
 
 // ---------- hero actions ----------
 function grade(action, result = S.realResult, spot = S.realSpot, evBenchmark = null) {
+  if (result.solverMeta?.gradeWarning) {
+    return { tone: 'ungraded', verdict: 'Study only', loss: 0, spot, result, action, best: leadingAction(result.actions), previous: S.previous, deltaReason: S.deltaReason };
+  }
   if (S.hand && !S.practice && !S.hand._hasGradedDecision && !action.offTree) {
     S.hand._hasGradedDecision = true;
     S.session.handsWithDecisions += 1;
@@ -1621,7 +1624,7 @@ function queueStreakSubmit(kind) {
   clearTimeout(streakTimers[kind]);
   streakTimers[kind] = setTimeout(() => {
     const best = myBest(kind);
-    boards.submitStreak(kind, best).then((sent) => { if (sent) S.boards.data[kind] = null; }).catch(() => {});
+    boards.submitStreak(kind, best).then((sent) => { if (sent && !onBoardPage()) S.boards.data[kind] = null; }).catch(() => {});
   }, 4000);
 }
 
@@ -1643,7 +1646,7 @@ async function loadBoard(tab) {
     const rank = board.mine?.rank ?? null;
     const seen = S.boards.seenRank[tab];
     if (S.boards.tab === tab) S.boards.climb = rank && seen ? Math.max(0, seen - rank) : 0;
-    if (rank) {
+    if (rank && onBoardPage() && S.boards.tab === tab) {
       S.boards.seenRank = { ...S.boards.seenRank, [tab]: rank };
       writeStoredJson(STORAGE_SEEN_RANKS, S.boards.seenRank);
     }
@@ -1685,9 +1688,9 @@ function boardPage() {
   const rankOf = (tab) => (S.boards.data[tab]?.status === 'ready' ? S.boards.data[tab].mine?.rank ?? null : null);
   const tiles = {
     daily: { value: summary?.totalPoints ?? 0, rank: rankOf('daily') },
-    preflop: { value: S.streaks.preflop.best, rank: rankOf('preflop'), live: S.streaks.preflop.run > 0 },
-    postflop: { value: S.streaks.postflop.best, rank: rankOf('postflop'), live: S.streaks.postflop.run > 0 },
-    fifty: { value: S.fifty.score.best, rank: rankOf('fifty'), live: S.fifty.score.streak > 0 },
+    preflop: { value: S.streaks.preflop.best, current: S.streaks.preflop.run, rank: rankOf('preflop'), live: S.streaks.preflop.run > 0 },
+    postflop: { value: S.streaks.postflop.best, current: S.streaks.postflop.run, rank: rankOf('postflop'), live: S.streaks.postflop.run > 0 },
+    fifty: { value: S.fifty.score.best, current: S.fifty.score.streak, rank: rankOf('fifty'), live: S.fifty.score.streak > 0 },
   };
   return leaderboardPageHtml({
     tab: S.boards.tab,
@@ -1786,7 +1789,7 @@ function openDaily(requestedDate = S.daily.date) {
 // they already finished it. Onboarding and the basics course come first; the prompt waits for them.
 function maybePromptDaily() {
   const today = utcDateString();
-  if (S.mode === 'daily' || S.daily.promptOpen || S.onboardingStage || S.basicsCourse || today < DAILY_EPOCH) return;
+  if (S.mode === 'daily' || S.mode === 'fifty' || S.daily.promptOpen || S.onboardingStage || S.basicsCourse || today < DAILY_EPOCH) return;
   if (readStoredJson(STORAGE_DAILY_PROMPT_KEY, null) === today) return;
   const run = S.daily.runs[today];
   if (run?.completed || (Array.isArray(run?.entries) && run.entries.length && run.entries.every(Boolean))) return;
@@ -2457,6 +2460,9 @@ function feedbackBox() {
   if (S.whatIf && !S.practice) return '';
   const f = visibleReview();
   if (!f) return '';
+  if (f.tone === 'ungraded' && f.result.solverMeta?.gradeWarning) {
+    return `<div class="panel"><strong>Study only</strong><p>${safe(f.result.solverMeta.gradeWarning)} Your streak and score are unchanged.</p></div>`;
+  }
   if (f.tone === 'ungraded') return `<div class="panel"><strong>${safe(f.verdict)}</strong><p>This spot uses a check-only starting tree. Leads have no supported EV estimate here.</p></div>`;
   const mixed = S.practice?.mode === 'mix';
   const mistakeMode = S.practice?.mode === 'mistakes';
@@ -2711,6 +2717,7 @@ function logPanel() {
 
 // The existing decision explanation is the takeaway. Show supporting detail up front in harder spots.
 function explanationHtml(result) {
+  if (result?.solverMeta?.gradeWarning) return '';
   const f = S.whatIf && !S.practice ? null : visibleReview();
   const spot = f?.spot ?? S.spot;
   const need = explanationNeed({ actions: result?.actions, factors: result?.factors, heroCards: spot?.heroCards, board: spot?.board ?? [], read: f?.read ?? null });
@@ -2905,7 +2912,7 @@ function leaksHome() {
 // Uploaded hands are graded decision by decision against the saved solves (never the live solver,
 // which would queue hundreds of solves), a few at a time while the browser is idle. Grades are
 // kept on the device, so each hand is graded once.
-const STORAGE_HAND_GRADES = 'rangelab.handGrades.v1';
+const STORAGE_HAND_GRADES = 'rangelab.handGrades.v2';
 const GRADE_SOLVERS = createSolverRouter([
   { lookup: (spot) => S.bundledReference?.(spot) },
   { lookup: (spot) => S.gtopenPreflop?.(spot) ?? null },
@@ -3153,6 +3160,11 @@ const fiftyDepth = () => [40, 100, 200].reduce((a, b) => (Math.abs(b - S.stackDe
 function dealFifty() {
   const F = S.fifty;
   if (F.loading) return;
+  if (F.failed) {
+    for (const { url } of GTOPEN_PACKS) if (gtopenPacks.get(url) === null) gtopenPacks.delete(url);
+  }
+  F.failed = false;
+  F.newBest = false;
   F.loading = true;
   F.deal = null;
   F.picks = null;
@@ -3162,8 +3174,9 @@ function dealFifty() {
   const depth = fiftyDepth();
   loadGtopenPreflop(depth).catch(() => {}).then(() => new Promise((done) => setTimeout(done, 0))).then(() => {
     let deal = null;
-    try { deal = dealFiftyFifty({ solve: coachSolve, stackDepth: depth, avoid: F.seen }); } catch (error) { console.error(error); }
+    try { deal = dealFiftyFifty({ solve: (spot) => exactBenchmark(spot, S.gtopenPreflop), stackDepth: depth, avoid: F.seen }); } catch (error) { console.error(error); }
     F.loading = false;
+    F.failed = !deal;
     F.deal = deal;
     if (deal) F.seen = [...F.seen.slice(-60), deal.key];
     if (S.mode === 'fifty') render({ animate: false });
@@ -3176,12 +3189,17 @@ function pickFifty(table, play) {
   if (!F.deal || F.picks?.every(Boolean)) return;
   F.picks = [...(F.picks ?? [null, null])];
   F.picks[table] = play;
-  if (!F.picks.every(Boolean)) return render({ animate: false });
+  if (!F.picks.every(Boolean)) {
+    render({ animate: false });
+    document.querySelector(`[data-fifty-pick="${1 - table}"]`)?.focus({ preventScroll: true });
+    return;
+  }
   const { correct } = gradeFiftyFifty(F.deal, F.picks);
   const streak = correct ? F.score.streak + 1 : 0;
   const newBest = streak > F.score.best;
   F.score = { right: F.score.right + (correct ? 1 : 0), played: F.score.played + 1, streak, best: Math.max(F.score.best, streak) };
   writeStoredJson(STORAGE_FIFTY_KEY, F.score);
+  F.newBest = newBest;
   if (newBest) queueStreakSubmit('fifty');
   F.fresh = true;
   render({ animate: false });
@@ -3198,9 +3216,12 @@ function toggleFifty(key) {
 }
 function fiftyWorkspace() {
   const F = S.fifty;
-  if (!F.deal && !F.loading) setTimeout(dealFifty, 0);
-  const explain = F.why && F.deal ? explainFiftyFifty(F.deal) : null;
-  const html = renderFifty({ deal: F.deal, picks: F.picks, score: F.score, stackDepth: fiftyDepth(), loading: F.loading || !F.deal, why: F.why, peek: F.peek, explain, fresh: F.fresh });
+  if (!F.deal && !F.loading && !F.failed) setTimeout(dealFifty, 0);
+  const html = renderFifty({
+    ...F,
+    stackDepth: F.deal?.tables[0].spot.stackDepth ?? fiftyDepth(),
+    loading: !F.deal && !F.failed,
+  });
   F.fresh = false;
   return html;
 }
@@ -3505,7 +3526,7 @@ function useSolver(dataset) {
   render();
 }
 
-function setRoom(mode, { initial = false } = {}) {
+function setRoom(mode, { initial = false, playToday = false } = {}) {
   S.awaitingSolve = null;
   stopPlayback();
   if (!initial && S.mode !== mode) S.replaySpeedOverride = null;
@@ -3515,6 +3536,7 @@ function setRoom(mode, { initial = false } = {}) {
   S.practice = null;
   S.rangesOpen = false;
   if (mode === 'daily') {
+    if (playToday) return openDaily(utcDateString());
     openBoards();
     return;
   }
@@ -3646,8 +3668,10 @@ function onClick(event) {
   if (el('[data-mode]')) {
     const mode = el('[data-mode]').dataset.mode;
     if (mode === S.mode) return;
-    if (ROOMS.includes(mode) && !S.profileHands.length && !S.account.user && S.account.status !== 'loading') writeStoredJson(STORAGE_PRACTICE_FIRST, true);
-    if (ROOMS.includes(mode) && S.onboardingStage && !S.basicsCourse) {
+    if (onBoardPage() && mode === 'fifty' && S.fifty.picks?.every(Boolean)) dealFifty();
+    const practice = ROOMS.includes(mode) || mode === 'fifty';
+    if (practice && !S.profileHands.length && !S.account.user && S.account.status !== 'loading') writeStoredJson(STORAGE_PRACTICE_FIRST, true);
+    if (practice && S.onboardingStage && !S.basicsCourse) {
       setPreferences({ onboardingCompleted: true });
       S.onboardingStage = null;
     }
@@ -3933,8 +3957,7 @@ function onClick(event) {
     case 'daily-prompt-play': {
       S.daily.promptOpen = false;
       document.getElementById('daily-prompt')?.close();
-      S.daily.date = utcDateString();
-      return setRoom('daily');
+      return setRoom('daily', { playToday: true });
     }
     case 'practice-leak': launchMistakeDrill(el('[data-command]').dataset.leak); break;
     case 'next-mistake': launchMistakeDrill(); break;
@@ -3951,9 +3974,9 @@ function onClick(event) {
         f.result = updated;
         f.action = matchedAction;
         f.best = best;
-        f.tone = tone;
-        f.verdict = VERDICT_WORD[tone];
-        f.loss = loss;
+        f.tone = updated.solverMeta?.gradeWarning ? 'ungraded' : tone;
+        f.verdict = updated.solverMeta?.gradeWarning ? 'Study only' : VERDICT_WORD[tone];
+        f.loss = updated.solverMeta?.gradeWarning ? 0 : loss;
       }
       render({ animate: false });
       break;
@@ -4355,13 +4378,13 @@ function onKey(event) {
   // Escape closes the Coach's pop-up over My game (unless a dialog of its own is open).
   if (S.mode === 'coach' && event.key === 'Escape' && !document.querySelector('dialog[open]')) { event.preventDefault(); return closeLeakCoach(); }
   // 50/50 tab: W or ? opens the explanation, Escape shows the tables behind the pop-up.
-  if (S.mode === 'fifty' && S.fifty.picks?.every(Boolean) && !event.metaKey && !event.ctrlKey && !event.altKey
+  if (S.mode === 'fifty' && !document.querySelector('dialog[open]') && S.fifty.picks?.every(Boolean) && !event.metaKey && !event.ctrlKey && !event.altKey
     && ['w', 'W', '?', 'Escape'].includes(event.key) && !event.target.closest?.('input, textarea, select')) {
     event.preventDefault();
     return toggleFifty(event.key === 'Escape' ? 'peek' : 'why');
   }
   // 50/50 tab: once both tables show their answer, Enter, Space or the right arrow deals the next pair.
-  if (S.mode === 'fifty' && S.fifty.picks?.every(Boolean) && ['Enter', ' ', 'ArrowRight'].includes(event.key) && !event.metaKey && !event.ctrlKey && !event.altKey
+  if (S.mode === 'fifty' && !document.querySelector('dialog[open]') && S.fifty.picks?.every(Boolean) && ['Enter', ' ', 'ArrowRight'].includes(event.key) && !event.metaKey && !event.ctrlKey && !event.altKey
     && !event.target.closest?.('input, textarea, select, button:not(.ff-next-big)')) {
     event.preventDefault();
     return dealFifty();

@@ -122,3 +122,19 @@ test('boards list the top 10, then your row with your real place', async () => {
   assert.doesNotMatch(html, />11<\/span>/);
   assert.match(html, /is-me is-detached[\s\S]*>25<\/span>/);
 });
+
+test('50/50 has a local goal offline and a reachable rank target on a shared board', async () => {
+  const { leaderboardPageHtml } = await import('../src/leaderboards-ui.js');
+  const render = (fifty) => leaderboardPageHtml({
+    tab: 'fifty', boards: { fifty }, tiles: { fifty: { value: 4, current: 2 } }, daily: {},
+  });
+  const offline = render({ status: 'unavailable' });
+  assert.match(offline, /Current 2 · Best 4/);
+  assert.match(offline, /Aim for 5 perfect pairs/);
+  assert.match(offline, /data-mode="fifty"/);
+  const board = render({ status: 'ready', mine: { rank: 3, score: 6, me: true }, rows: [
+    { rank: 1, score: 12 }, { rank: 2, score: 8 },
+  ] });
+  assert.match(board, /Current 2 · Best 6/);
+  assert.match(board, /Reach 9 to pass #2/);
+});

@@ -217,14 +217,14 @@ export const GRAPH_NODES = Object.freeze([
     matchup: 'CO vs BTN',
     actionHistory: ["Cutoff opens","Button 3-bets"],
     typicalMix: [
-      { label: '4-Bet 22 BB', pct: 18, tone: 'raise' },
+      { label: '4-Bet 18.75 BB', pct: 18, tone: 'raise' },
       { label: 'Call', pct: 36, tone: 'call' },
       { label: 'Fold', pct: 46, tone: 'fold' },
     ],
     spot: {
       mode: 'preflop', street: 'preflop', spotType: 'four-bet', players: 6,
       heroPosition: 'CO', opponentPosition: 'BTN', heroCards: ['As', 'Kd'],
-      board: [], pot: 12, toCall: 5.5, invested: 2.5, betSizes: [25, 50],
+      board: [], pot: 11.5, toCall: 5, invested: 2.5, betSizes: [25, 50],
       heroRange: 'tight', opponentRange: 'polarized',
     },
   },
@@ -1229,7 +1229,8 @@ export function buildSpotFromGraphNode(nodeId, stackDepth = 100) {
 
   const depth = Math.max(20, Math.min(500, Number(stackDepth) || 100));
   const spec = node.spot;
-  const scale = depth < 60 ? Math.max(0.45, depth / 100) : 1;
+  // Preflop prices and posted blinds are already in BB at every stack depth.
+  const scale = spec.street !== 'preflop' && depth < 60 ? Math.max(0.45, depth / 100) : 1;
   const invested = Math.min(depth - 1, Math.round((spec.invested ?? 0) * scale * 100) / 100);
   const pot = Math.max(1.5, Math.round(spec.pot * (spec.pot > 20 ? scale : 1) * 100) / 100);
   const effectiveStack = Math.max(1, Math.min(depth, Math.round((depth - invested) * 100) / 100));
@@ -1251,6 +1252,7 @@ export function buildSpotFromGraphNode(nodeId, stackDepth = 100) {
     heroPosition: spec.heroPosition,
     opponentPosition: spec.opponentPosition,
     stackDepth: depth,
+    ...(spec.spotType === 'four-bet' ? { heroCommitted: invested } : {}),
     effectiveStack,
     pot,
     toCall,
