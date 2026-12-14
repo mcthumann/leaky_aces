@@ -1,11 +1,12 @@
 /**
  * @module coach-ui
- * The Coach tab: the lesson's hand dealt on a poker table, with the Coach popping up over it in a
- * chat window. The player's game slides in from the side, and the chat folds down to a bubble.
+ * The Coach, over My game: the lesson's hand dealt on a felt, with one panel beside it (desktop)
+ * or under it (phone). The quick question and the walk-through share that panel: one message at a
+ * time, answers as big buttons, the rarely used controls in one labelled menu, and typing a tap away.
  *
  * Pure HTML from the Coach profile (`coach-profile.js`) and the current lesson
- * (`coach-lessons.js`). Cards the lesson attaches to a message (a hand, the strategy mix, a range,
- * two hands compared, a slice of the decision map) are drawn inline in the chat. Controls use
+ * (`coach-lessons.js`). Cards the lesson attaches to a message (the strategy mix, a range,
+ * two hands compared, a slice of the decision map) are drawn in the panel. Controls use
  * `data-coach-*` attributes that `app.js` routes.
  */
 import { GRAPH_NODES, GRAPH_STREETS } from './knowledge-graph.js';
@@ -130,7 +131,7 @@ function pageMessage({ m, i }) {
 
 function progress(lesson) {
   const done = lessonStage(lesson);
-  return `<ol class="coach-progress" aria-label="Lesson progress: ${done} of ${LESSON_STAGES.length} parts done">${LESSON_STAGES.map((label, i) => `<li class="${i < done ? 'is-done' : i === done ? 'is-now' : ''}"><span>${safe(label)}</span></li>`).join('')}</ol>`;
+  return `<ol class="coach-progress" aria-label="Lesson progress: ${done} of ${LESSON_STAGES.length} parts done">${LESSON_STAGES.map((label, i) => `<li class="${i < done ? 'is-done' : i === done ? 'is-now' : ''}" title="${safe(label)}"></li>`).join('')}</ol>`;
 }
 
 /** What the text box suggests for the question on screen. */
@@ -282,22 +283,28 @@ function tableScene(lesson, upto = Infinity) {
 }
 
 
-/** The folded-down Coach: its face and the last thing it said, to tap back into the lesson. */
-function coachBubble(lesson) {
-  const last = [...(lesson?.messages ?? [])].reverse().find((m) => m.from !== 'you');
-  const text = plain(last?.text);
-  const short = text.length > 90 ? `${text.slice(0, 88).replace(/\s+\S*$/, '')}…` : text;
-  return `<button type="button" class="coach-fab" data-coach-command="open" aria-label="Open the Coach">
-    ${coachAvatar(58)}
-    <span class="coach-fab-bubble"><b>Coach</b><span>${safe(short || 'Ready when you are.')}</span></span>
-  </button>`;
+const QUIET = new Set(['tell', 'walk', 'hint', 'why', 'show', 'map', 'topics']);
+const MORE = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="5" cy="12" r="1.8" fill="currentColor"/><circle cx="12" cy="12" r="1.8" fill="currentColor"/><circle cx="19" cy="12" r="1.8" fill="currentColor"/></svg>';
+
+/** Everything the player rarely needs sits in one labelled menu, so the header stays quiet. */
+function lessonMenu({ lesson, transcript, canUndo, leaks }) {
+  const item = (command, glyph, label, extra = '') => `<button type="button" role="menuitem" data-coach-command="${command}">${icon(glyph, 16)}<span>${safe(label)}</span>${extra}</button>`;
+  return `<details class="coach-menu">
+    <summary aria-label="More options" title="More options">${MORE}${leaks ? '<i class="coach-menu-dot" aria-hidden="true"></i>' : ''}</summary>
+    <div class="coach-menu-list" role="menu">
+      ${item('game', 'user', 'Your game', leaks ? `<span class="coach-badge" aria-label="${leaks} ${leaks === 1 ? 'leak' : 'leaks'}">${leaks}</span>` : '')}
+      ${lesson ? item('next', 'shuffle', 'Different lesson') : ''}
+      ${lesson ? item('transcript', 'history', transcript ? 'One message at a time' : 'Whole conversation') : ''}
+      ${canUndo ? item('undo', 'undo', 'Undo my last answer') : ''}
+    </div>
+  </details>`;
 }
 
 /**
- * The Coach tab.
- * @param {{ profile: object, lesson: object|null, topicsOpen?: boolean, gameOpen?: boolean, minimized?: boolean }} view
+ * The Coach tab: the same table-and-panel layout as the quick question, with the lesson in the panel.
+ * One message at a time, answers as big buttons, and typing one tap away.
  */
-export function renderCoach({ profile, lesson, drill, topicsOpen = false, streak = null, canUndo = false, gameOpen = false, minimized = false, thinking = false, mood = '', voice = null, page = 0, transcript = false, scope = null, focus = null }) {
+export function renderCoach({ profile, lesson, drill, topicsOpen = false, streak = null, canUndo = false, gameOpen = false, thinking = false, mood = '', voice = null, page = 0, transcript = false, scope = null, focus = null, typing: typingOpen = false }) {
   const msgs = lesson?.messages ?? [];
   const { you, pages } = coachPages(msgs);
   const at = Math.max(0, Math.min(page, pages.length - 1));
@@ -306,48 +313,60 @@ export function renderCoach({ profile, lesson, drill, topicsOpen = false, streak
     !scope?.length || lesson?.step !== 'done' || !['topics', 'map'].includes(c.id));
   const shown = pages[at] ?? [];
   const upto = transcript || !shown.length ? Infinity : shown.at(-1).i;
-  const keys = choices.length <= 9;
   // Over My game the leaks are already on screen, so the badge stays off.
   const leaks = scope?.length ? 0 : profile.leaks.length;
   const done = lesson?.step === 'done';
-  return `<div class="coach-scene${gameOpen ? ' is-game-open' : ''}${minimized ? ' is-minimized' : ''}">
-    <div class="coach-stage" aria-hidden="true">${tableScene(lesson, upto)}</div>
-    ${lesson?.step === 'open' ? '<button type="button" class="coach-scene-title quick-return" data-coach-command="quick">Back to hand</button>' : `<h1 class="coach-scene-title">${scope?.length ? 'Coach · your leaks' : 'Coach'}</h1>`}
-    ${gamePanel(profile, { topicsOpen, streak, voice, scope, focus })}
-    ${minimized ? coachBubble(lesson) : `<section class="coach-pop" aria-label="Coach lesson">
-      <header class="coach-pop-head">
-        ${coachAvatar(52, { mood: thinking ? 'thinking' : mood || (done ? 'happy' : '') })}
-        <div class="coach-pop-id"><b>Coach</b><span class="coach-pop-status"><i aria-hidden="true"></i>${thinking ? 'Thinking…' : safe(lesson?.title ?? 'Your poker coach')}${voice?.id === 'chrome' && !thinking ? ' <em class="coach-ai-tag">AI</em>' : ''}</span></div>
-        <div class="coach-pop-actions">
-          <button type="button" class="coach-icon-button${gameOpen ? ' is-on' : ''}" data-coach-command="game" aria-expanded="${gameOpen}" aria-controls="coach-game" title="Your game">${icon('user', 17)}${leaks ? `<span class="coach-badge" aria-label="${leaks} ${leaks === 1 ? 'leak' : 'leaks'}">${leaks}</span>` : ''}<span class="sr-only">Your game</span></button>
-          ${lesson ? `<button type="button" class="coach-icon-button${transcript ? ' is-on' : ''}" data-coach-command="transcript" aria-pressed="${transcript}" title="${transcript ? 'Back to one message at a time' : 'Whole conversation'}" aria-label="Whole conversation">${icon('history', 17)}</button>` : ''}
-          ${lesson ? `<button type="button" class="coach-icon-button" data-coach-command="next" title="Different lesson" aria-label="Different lesson">${icon('shuffle', 17)}</button>` : ''}
-          <button type="button" class="coach-icon-button" data-coach-command="minimize" title="Fold the Coach down" aria-label="Fold the Coach down">${icon('down', 17)}</button>
-        </div>
-      </header>
-      ${lesson ? progress(lesson) : ''}
-      ${transcript
+  const stage = lessonStage(lesson);
+  const status = thinking ? 'Thinking…' : !lesson ? 'Your poker coach'
+    : done ? 'Lesson done' : `${LESSON_STAGES[stage]} · step ${stage + 1} of ${LESSON_STAGES.length}`;
+  // When the lesson is done, "Next lesson" is the one big button and the rest step back.
+  const lead = done ? choices.find((c) => c.id === 'next') : null;
+  const main = choices.filter((c) => !QUIET.has(c.id) && c !== lead);
+  const quiet = choices.filter((c) => QUIET.has(c.id));
+  const short = main.length > 1 && main.length <= 3 && main.every((c) => plain(c.text).length <= 14);
+  const keyOf = new Map([lead, ...main, ...quiet].filter(Boolean).map((c, i) => [c.id, i + 1]));
+  const reply = (c, cls) => `<button type="button" class="${cls}" data-coach-choice="${safe(c.id)}">${keyOf.get(c.id) <= 9 ? `<kbd aria-hidden="true">${keyOf.get(c.id)}</kbd>` : ''}<span>${tiles(c.text)}</span></button>`;
+  const typingShown = typingOpen || !choices.length;
+  const back = at > 0 && !thinking && !transcript
+    ? `<button type="button" class="coach-page-back" data-coach-command="page-prev" aria-label="Previous message">${icon('chevron', 14)}<span>Back</span></button>` : '';
+  const thread = transcript
     ? `<div class="coach-thread" aria-live="polite" aria-busy="${thinking}">${msgs.map(message).join('')}${thinking ? typing(msgs.length) : ''}</div>`
     : `<div class="coach-thread is-single" aria-live="polite" aria-busy="${thinking}">
-        ${you || at > 0 ? `<div class="coach-page-top">
-          ${at > 0 && !thinking ? `<button type="button" class="coach-page-back is-inline" data-coach-command="page-prev" aria-label="Previous message">${icon('chevron', 14)} Back</button>` : '<span></span>'}
-          ${you ? `<div class="coach-echo"><span>You</span> ${safe(you.text)}${you.meant ? ` <small class="coach-meant">Read as: ${tiles(you.meant)}</small>` : ''}</div>` : ''}
-        </div>` : ''}
+        ${you ? `<p class="coach-echo"><span>You said</span> ${safe(you.text)}${you.meant ? ` <small class="coach-meant">read as ${tiles(you.meant)}</small>` : ''}</p>` : ''}
         ${thinking ? typing(msgs.length) : `<div class="coach-page" data-page="${at}">${shown.map(pageMessage).join('')}</div>`}
-      </div>`}
-      ${more ? `<div class="coach-dock coach-pager">
-        <span class="coach-dots" aria-label="Message ${at + 1} of ${pages.length}">${pages.map((_, i) => `<i class="${i === at ? 'is-now' : i < at ? 'is-done' : ''}"></i>`).join('')}</span>
-        <button type="button" class="coach-next" data-coach-command="page-next">Next <kbd aria-hidden="true">↵</kbd></button>
-      </div>` : `<div class="coach-dock${thinking ? ' is-busy' : ''}">
-        ${done && drill && !thinking && !more ? `<button class="coach-next" data-leak-drill="${safe(drill)}">Practice 50/50 · 3 pairs</button>` : ''}
-        ${choices.length ? `<div class="coach-replies" role="group" aria-label="Replies">${choices.map((c, i) => `<button type="button" class="coach-reply${c.id === 'tell' || c.id === 'walk' || c.id === 'hint' || c.id === 'why' || c.id === 'show' ? ' is-quiet' : ''}" data-coach-choice="${safe(c.id)}">${keys ? `<kbd aria-hidden="true">${i + 1}</kbd>` : ''}${tiles(c.text)}</button>`).join('')}</div>` : ''}
-        <form class="coach-input" data-coach-form autocomplete="off">
-          ${canUndo ? `<button type="button" class="coach-undo" data-coach-command="undo" title="Take back your last answer" aria-label="Take back your last answer">${icon('undo', 16)}</button>` : ''}
+      </div>`;
+  const dock = more
+    ? `<div class="coach-dock coach-pager">${back}<button type="button" class="coach-next" data-coach-command="page-next">Next<kbd aria-hidden="true">↵</kbd></button></div>`
+    : `<div class="coach-dock${thinking ? ' is-busy' : ''}">
+        ${lead ? reply(lead, 'coach-next coach-reply') : ''}
+        ${done && drill && !thinking ? `<button type="button" class="coach-reply" data-leak-drill="${safe(drill)}"><span>Practice 50/50 · 3 pairs</span></button>` : ''}
+        ${main.length ? `<div class="coach-replies${short ? ' is-short' : ''}" role="group" aria-label="Replies">${main.map((c) => reply(c, 'coach-reply')).join('')}</div>` : ''}
+        ${typingShown ? `<form class="coach-input" data-coach-form autocomplete="off">
           <input type="text" name="coach-text" maxlength="200" enterkeyhint="send" placeholder="${safe(placeholder(choices))}" aria-label="Message the Coach">
           <button type="submit" class="coach-send" data-coach-send aria-label="Send">${icon('send', 18)}</button>
-        </form>
-      </div>`}
-    </section>`}
+        </form>` : ''}
+        ${back || quiet.length || !typingShown ? `<div class="coach-quiet">
+          ${back}
+          ${quiet.map((c) => reply(c, 'coach-reply is-quiet')).join('')}
+          ${typingShown ? '' : '<button type="button" class="coach-type" data-coach-command="type">Type a reply</button>'}
+        </div>` : ''}
+      </div>`;
+  return `<div class="coach-scene quick-coach is-lesson${gameOpen ? ' is-game-open' : ''}">
+    ${lesson?.step === 'open'
+    ? `<button type="button" class="coach-scene-title quick-return" data-coach-command="quick">${icon('chevron', 14)} Back to the quick question</button>`
+    : `<h1 class="coach-scene-title">${scope?.length ? 'Coach · Your leaks' : 'Coach'}</h1>`}
+    <div class="quick-felt" aria-hidden="true">${tableScene(lesson, upto)}</div>
+    ${gamePanel(profile, { topicsOpen, streak, voice, scope, focus })}
+    <section class="quick-panel coach-pop" aria-label="Coach lesson">
+      <header class="coach-pop-head">
+        ${coachAvatar(40, { mood: thinking ? 'thinking' : mood || (done ? 'happy' : '') })}
+        <div class="coach-pop-id"><b>${safe(lesson?.title ?? 'Coach')}</b><span class="coach-pop-status">${safe(status)}${voice?.id === 'chrome' && !thinking ? ' <em class="coach-ai-tag">AI</em>' : ''}</span></div>
+        ${lessonMenu({ lesson, transcript, canUndo, leaks })}
+      </header>
+      ${lesson ? progress(lesson) : ''}
+      ${thread}
+      ${dock}
+    </section>
   </div>`;
 }
 

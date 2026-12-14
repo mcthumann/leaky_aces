@@ -265,7 +265,7 @@ const S = {
   drillHistory: readStoredJson(STORAGE_DRILLS_KEY, []),
   // Coach tab: the open lesson and the lesson log (coach-lessons.js).
   leaksView: { source: localHands.length ? 'uploaded' : 'app', range: 100 },
-  tutor: { scope: null, lesson: null, log: readStoredJson(STORAGE_COACH_KEY, []), topicsOpen: false, history: [], gameOpen: false, minimized: false },
+  tutor: { scope: null, lesson: null, log: readStoredJson(STORAGE_COACH_KEY, []), topicsOpen: false, history: [], gameOpen: false },
   // 50/50 tab: the pair on screen, the player's picks once they answer, and the score.
   fifty: { deal: null, picks: null, loading: false, failed: false, newBest: false, seen: [], score: readStoredJson(STORAGE_FIFTY_KEY, { right: 0, played: 0, streak: 0, best: 0 }) },
   activeSiteGuide: 'pokerstars',
@@ -420,7 +420,7 @@ async function initializeAccount(room) {
       S.drillHistory = readStoredJson(localProfileKey(STORAGE_DRILLS_KEY), []);
       S.mistakeBank = readStoredJson(localProfileKey(STORAGE_MISTAKES_KEY), []);
       S.bookmarks = readStoredJson(localProfileKey(STORAGE_BOOKMARKS_KEY), []);
-      S.tutor = { lesson: null, log: readStoredJson(localProfileKey(STORAGE_COACH_KEY), []), topicsOpen: false, history: [], gameOpen: false, minimized: false };
+      S.tutor = { lesson: null, log: readStoredJson(localProfileKey(STORAGE_COACH_KEY), []), topicsOpen: false, history: [], gameOpen: false };
       S.profileAiSaved = readStoredJson(localProfileKey(STORAGE_PROFILE_AI), null);
       S.focusResults = null;
       handGrades = gradingRun = null;
@@ -3012,7 +3012,6 @@ function openLeakCoach(id) {
   if (!S.tutor.lesson || S.tutor.quickPick || S.tutor.lesson.step === 'done' || !(selected?.nodeIds ?? scope).includes(S.tutor.lesson.nodeId)) {
     openLesson(selected?.nodeIds[0]);
   }
-  S.tutor.minimized = false;
   S.tutor.gameOpen = false;
   S.mode = 'coach';
   syncUrl();
@@ -3054,7 +3053,7 @@ function coachWorkspace() {
     ? { ...lesson, messages: [...lesson.messages, { from: 'you', text: S.tutor.thinking }] } : lesson;
   return renderCoach({
     profile: coachProfile(), lesson: shownLesson, topicsOpen: S.tutor.topicsOpen, streak: coachStreak(S.tutor.log),
-    gameOpen: S.tutor.gameOpen || S.tutor.topicsOpen, minimized: S.tutor.minimized,
+    gameOpen: S.tutor.gameOpen || S.tutor.topicsOpen, typing: Boolean(S.tutor.typing),
     canUndo: S.tutor.history.length > 0 && lesson?.step !== 'done',
     thinking: Boolean(S.tutor.thinking), mood: S.tutor.mood ?? '', voice: S.tutor.voice,
     drill: lesson?.step === 'done' ? myLeaks().find((l) => l.drill === lesson.nodeId)?.drill : null,
@@ -3898,7 +3897,6 @@ function onClick(event) {
     if (S.mode !== 'coach') S.mode = 'coach';
     openLesson(el('[data-coach-topic]').dataset.coachTopic);
     S.tutor.gameOpen = false;
-    S.tutor.minimized = false;
     syncUrl();
     return renderCoach_();
   }
@@ -3908,7 +3906,6 @@ function onClick(event) {
     if (command === 'walk' || command === 'quick') {
       if (S.tutor.thinking) return;
       S.tutor.walk = command === 'walk';
-      S.tutor.minimized = false;
       S.tutor.gameOpen = false;
       S.tutor.topicsOpen = false;
       return renderCoach_();
@@ -3923,16 +3920,12 @@ function onClick(event) {
       S.tutor.gameOpen = open;
       S.tutor.topicsOpen = false;
       render({ animate: false });
-      return document.querySelector(open ? '.coach-game [data-coach-command="game"]' : '.coach-pop-head [data-coach-command="game"]')?.focus({ preventScroll: true });
+      return document.querySelector(open ? '.coach-game [data-coach-command="game"]' : '.coach-menu summary')?.focus({ preventScroll: true });
     }
-    if (command === 'minimize') {
-      S.tutor.minimized = true;
+    // Typing stays one tap away: once the player asks for the text box it stays for the session.
+    if (command === 'type') {
+      S.tutor.typing = true;
       render({ animate: false });
-      return document.querySelector('.coach-fab')?.focus({ preventScroll: true });
-    }
-    if (command === 'open') {
-      S.tutor.minimized = false;
-      renderCoach_(Math.max(0, (S.tutor.lesson?.messages.length ?? 1) - 1));
       return document.querySelector('[data-coach-form] input')?.focus({ preventScroll: true });
     }
     if (command === 'full-map') { S.mode = 'graph'; S.graphView = 'map'; syncUrl(); return render({ animate: false }); }
