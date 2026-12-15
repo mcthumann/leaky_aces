@@ -127,8 +127,29 @@ test('trackSize smoothly maps every slider position monotonically from min to al
       assert.ok(size >= prev - 1e-9 && size <= bounds.maxSize + 1e-9, `${id} monotonic at ${pos}: ${prev} -> ${size}`);
       prev = size;
     }
-    assert.ok(rulerMarks.every((m) => [33, 50, 75, 100, 200].includes(m.pct)), `${id} pot-% marks only`);
-    const potMark = rulerMarks.find((m) => m.pct === 100);
-    if (potMark) assert.equal(potMark.showLabel, true, `${id} always labels 100% pot`);
+    const expected = bounds.isRaise ? [50, 100, 200] : [...spot.betSizes, 100];
+    assert.ok(rulerMarks.every((m) => expected.includes(m.pct)), `${id} marks ${expected.join('/')}% pot only`);
+    if (bounds.isRaise) {
+      const potMark = rulerMarks.find((m) => m.pct === 100);
+      if (potMark) assert.equal(potMark.showLabel, true, `${id} always labels 100% pot`);
+    } else {
+      for (const pct of spot.betSizes) {
+        const mark = rulerMarks.find((m) => m.pct === pct);
+        if (mark) assert.equal(mark.showLabel, true, `${id} labels the modeled ${pct}% bet`);
+      }
+    }
   }
+});
+
+test('the bet ruler marks the sizes the strategy models, so a 75% tick shows (double-check #7)', () => {
+  const spot = createSpot('flop-dry-cbet');
+  const { bounds, stops } = withStops(spot);
+  const marks = potSizingMarks(bounds, spot);
+  const track = sizingTrack(stops, marks);
+  const ruler = potRulerMarks(bounds, spot, stops, track);
+  assert.deepEqual(ruler.filter((m) => m.showLabel).map((m) => m.pct), spot.betSizes);
+  const custom = { ...spot, betSizes: [50, 125] };
+  const customRuler = potRulerMarks(bounds, custom, stops, track);
+  assert.ok(customRuler.some((m) => m.pct === 125 && m.showLabel), 'an edited 125% size gets its own labeled tick');
+  assert.ok(!customRuler.some((m) => m.pct === 33 || m.pct === 75), 'sizes the spot does not model are not marked');
 });

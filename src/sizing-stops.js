@@ -35,21 +35,26 @@ export function potSizingMarks(bounds, { pot, toCall = 0 }) {
     .filter(({ size }) => size >= bounds.minSize && size <= bounds.maxSize);
 }
 
-// Visual ruler ticks strictly in reference to pot percentage (33%, 50%, 75%, 100%, 200%).
-const RULER_POT_PCTS = [33, 50, 75, 100, 200];
-const RULER_PRIORITY = [100, 50, 200, 33, 75];
+// Visual ruler ticks in pot percentage. A bet into an unopened pot marks the sizes the strategy
+// models (spot.betSizes, 33% and 75% by default) and the pot, so the ticks match the sizes the
+// analysis grades. Raises mark half pot, pot and twice pot.
+const RAISE_RULER_PCTS = [50, 100, 200];
+const RAISE_RULER_PRIORITY = [100, 50, 200];
 
-export function potRulerMarks(bounds, { pot, toCall = 0 }, stops, track) {
+export function potRulerMarks(bounds, { pot, toCall = 0, betSizes = [] }, stops, track) {
   if (!(pot > 0) || !bounds) return [];
-  const raw = RULER_POT_PCTS.map((pct) => {
+  const modeled = bounds.isRaise ? [] : betSizes.filter((pct) => Number.isFinite(pct) && pct > 0);
+  const pcts = bounds.isRaise ? RAISE_RULER_PCTS : [...new Set([...modeled, 100])].sort((a, b) => a - b);
+  const priority = bounds.isRaise ? RAISE_RULER_PRIORITY : [...new Set([...modeled, 100])];
+  const raw = pcts.map((pct) => {
     const multiple = pct / 100;
     const size = potSizedWager(pot, toCall, multiple);
-    return { pct, multiple, size, position: stopPercent(stops, size, track) };
+    return { pct, multiple, size, modeled: modeled.includes(pct), position: stopPercent(stops, size, track) };
   }).filter(({ size }) => size >= bounds.minSize && size <= bounds.maxSize);
-  // Keep labels spaced apart cleanly (always prioritizing 100%, then 50%, 200%, 33%, 75%).
+  // Keep labels spaced apart cleanly: modeled sizes first, then the pot.
   const labeled = new Set();
   const keptPos = [];
-  for (const pct of RULER_PRIORITY) {
+  for (const pct of priority) {
     const m = raw.find((item) => item.pct === pct);
     if (!m) continue;
     if (keptPos.every((p) => Math.abs(p - m.position) >= 10)) {
