@@ -1306,6 +1306,17 @@ function playFrames(frames, done, { dealing = false } = {}) {
   S.timer = setTimeout(step, firstDelay);
 }
 
+// Next hand during the replay of a finished hand: the replay's own ending (recording the hand) runs first.
+function nextHandNow() {
+  if (S.playing && S.hand?.complete) {
+    const done = S.onPlaybackDone;
+    stopPlayback();
+    done?.();
+  }
+  S.activePatternId = null;
+  startHand();
+}
+
 function skipPlayback() {
   if (!S.playing || !S.replaySkippable) return;
   const done = S.onPlaybackDone;
@@ -2358,7 +2369,9 @@ function continuationButtons() {
 function decisionBar() {
   const hand = S.hand;
   if (S.playing) {
-    return `<div class="decision-bar replay-bar">${S.replaySkippable ? '<button type="button" class="btn btn-ghost" data-command="skip">Skip replay</button>' : ''}</div>`;
+    // Once the hand is decided, the rest is only the replay: the next hand is one tap away right then.
+    const decided = hand?.complete && S.onPlaybackDone && !S.practice && S.mode !== 'daily';
+    return `<div class="decision-bar replay-bar">${S.replaySkippable ? `<button type="button" class="btn btn-ghost" data-command="skip">${decided ? 'Show result' : 'Skip replay'}</button>` : ''}${decided ? `<button type="button" class="btn btn-primary" data-command="next-hand-now">${icon('shuffle', 15)} Next hand</button>` : ''}</div>`;
   }
   if (S.awaitingSolve) return '<div class="decision-bar replay-bar"><span role="status">Checking solver…</span></div>';
   const revealed = revealedStrategy();
@@ -4142,6 +4155,7 @@ function onClick(event) {
       render({ animate: false });
       break;
     case 'skip': skipPlayback(); break;
+    case 'next-hand-now': nextHandNow(); break;
     case 'continue-hand': continueHand(el('[data-command]').dataset.line); break;
     case 'scenario':
       if (revealedStrategy() && !S.playing) {
