@@ -27,6 +27,7 @@ function actionShare(d, cards, exactSizes) {
   const hand = {
     street: d.street, players: d.players, positions: d.positions, currentBet: d.currentBet, raises: d.raises,
     limpers: d.limpers, preflopAggressor: d.preflopAggressor, aggressor: d.aggressor, board: d.board, pot: d.pot, seats: [], stackDepth: d.stackDepth,
+    solvedFlop: d.solvedFlop ?? null,
   };
   const seat = { position: d.position, profile: d.profile, committed: d.committed, stack: d.stack, cards };
   const mix = villainActionMix(hand, seat);

@@ -43,6 +43,7 @@ import { actionLabel, actionTones, coachingPanel, distributionPanel, icon, roomD
 import { createSolverRouter } from './solver-routing.js';
 import { createGtopenPreflopProvider, GTOPEN_PACKS } from './gtopen-preflop.js';
 import { createFlopPackProvider, FLOP_PACK_URL } from './flop-packs.js';
+import { configureSolvedFlops, fetchSolvedFlopFile, prefetchSolvedFlops, solvedFlopRecord, solvedFlopsFor, solvedFlopsLoaded } from './solved-flops.js';
 import { drawGraphEdges, renderGraph as renderKnowledgeGraph, renderPatternLesson, renderRanges, renderScenarioEditor } from './explorer.js';
 import { SIZING_TRACK_MAX, nearestStop, potRulerMarks, potSizingMarks, sizingStops, sizingTrack, stopPercent, trackSize } from './sizing-stops.js';
 import { createPracticeMix, nextMixedSpot, practiceSpotKey, repeatSpot } from './practice.js';
@@ -486,8 +487,12 @@ const SOLVERS = createSolverRouter([
   REAL && { lookup: REAL.provider, status: REAL.status, solve: REAL.solve },
   { lookup: (spot) => { loadGtopenPreflop(spot?.stackDepth).catch(() => {}); return S.gtopenPreflop?.(spot) ?? null; } },
   { lookup: (spot) => { if (spot?.street === 'flop') loadFlopPack(); return S.flopPack?.(spot) ?? null; } },
+  { lookup: (spot) => solvedFlopRecord(spot) },
   { lookup: (spot) => S.solver?.(spot) },
 ]);
+// Pre-solved heads-up flops (solved-flops.js): a hand's flop file loads while it is dealt, so the
+// opponents, the ranges and the hero's flop grade all come from the solve once the flop arrives.
+configureSolvedFlops({ load: typeof fetch === 'function' ? fetchSolvedFlopFile() : null });
 const isMixedPractice = (spot) => S.practice?.mode === 'mix' && S.practice.round.spot === spot;
 const solverForSpot = (spot) => isMixedPractice(spot) ? S.practice.mix.provider : SOLVERS.provider;
 // GTOpen packs load per stack depth: the first lookup at a new depth starts the download and
@@ -888,32 +893,39 @@ function dealFor(room) {
     // the leading action reaches the flop; the sixth is any playable deal (it may still end preflop).
     if (wantFlop && !late && !reachesFlop({ ...base, seed })) continue;
     if (playable && !wantFlop && !late && !playableDeal({ ...base, seed })) continue;
-    const hand = newHand({ ...base, seed, profiles: late ? looseProfiles : profiles, stopAfter: room === 'preflop' ? 'preflop' : null });
-    if (late) for (const seat of hand.seats) if (!seat.isHero) seat.profile = profiles[seat.position] ?? 'gto';
-    const frames = advanceFrames(hand);
-    if (room !== 'postflop') {
-      if (heroToAct(hand)) return { hand, frames };
-      continue;
-    }
-    // Postflop room: hero plays preflop optimally (the leading action) until the flop.
-    if (chenScore(heroSeat(hand).cards) < 5 && attempt < 200) continue;
-    let ok = true;
-    let guard = 0;
-    while (!hand.complete && hand.street === 'preflop' && guard++ < 8) {
-      if (!heroToAct(hand)) break;
-      const spot = withLineRange(hand, toSpot(hand, 'postflop'));
-      const result = calculateStrategy(spot, SOLVERS.provider, { exploit: S.exploitMode });
-      const best = result.actions.reduce((a, b) => (b.frequency > a.frequency ? b : a));
-      if (best.id === 'fold') { ok = false; break; }
-      const heroFrames = applyHeroActionFrames(hand, best);
-      for (const frame of heroFrames) for (const entry of frame.entries) {
-        if (entry.isHero) entry.auto = true;
-      }
-      frames.push(...heroFrames);
-      frames.push(...advanceFrames(hand));
-    }
-    if (ok && !hand.complete && hand.street !== 'preflop' && heroToAct(hand)) return { hand, frames };
+    const deal = () => dealSeed(room, { ...base, seed, profiles: late ? looseProfiles : profiles }, profiles, late, attempt);
+    const dealt = deal();
+    // A postflop deal is played to the flop at once; replaying the same seed after its solved
+    // flop file arrives lets the opponents play that flop from the solve (see startHand).
+    if (dealt) return room === 'postflop' ? { ...dealt, redeal: deal } : dealt;
   }
+  return null;
+}
+
+/** One deal for the room from fixed options, or null when it doesn't fit. Same options, same deal. */
+function dealSeed(room, options, profiles, late, attempt) {
+  const hand = newHand({ ...options, stopAfter: room === 'preflop' ? 'preflop' : null });
+  if (late) for (const seat of hand.seats) if (!seat.isHero) seat.profile = profiles[seat.position] ?? 'gto';
+  const frames = advanceFrames(hand);
+  if (room !== 'postflop') return heroToAct(hand) ? { hand, frames } : null;
+  // Postflop room: hero plays preflop optimally (the leading action) until the flop.
+  if (chenScore(heroSeat(hand).cards) < 5 && attempt < 200) return null;
+  let ok = true;
+  let guard = 0;
+  while (!hand.complete && hand.street === 'preflop' && guard++ < 8) {
+    if (!heroToAct(hand)) break;
+    const spot = withLineRange(hand, toSpot(hand, 'postflop'));
+    const result = calculateStrategy(spot, SOLVERS.provider, { exploit: S.exploitMode });
+    const best = result.actions.reduce((a, b) => (b.frequency > a.frequency ? b : a));
+    if (best.id === 'fold') { ok = false; break; }
+    const heroFrames = applyHeroActionFrames(hand, best);
+    for (const frame of heroFrames) for (const entry of frame.entries) {
+      if (entry.isHero) entry.auto = true;
+    }
+    frames.push(...heroFrames);
+    frames.push(...advanceFrames(hand));
+  }
+  if (ok && !hand.complete && hand.street !== 'preflop' && heroToAct(hand)) return { hand, frames };
   return null;
 }
 
@@ -926,6 +938,25 @@ function startHand() {
   const room = S.room;
   const dealt = dealFor(room);
   if (!dealt) { S.ticker = 'Could not deal a playable hand. Try again.'; render(); return; }
+  // The postflop room reaches the flop before anyone can wait for its solved file: when the flop
+  // is a solved spot that hasn't loaded, wait briefly for it and deal the same seed again.
+  if (dealt.redeal && !solvedFlopsLoaded(dealt.hand)) {
+    const token = (dealWait = {});
+    S.ticker = 'Dealing…';
+    render();
+    solvedFlopsFor(dealt.hand, 2500).then(() => {
+      if (token !== dealWait || S.room !== room) return;
+      beginHand((solvedFlopsLoaded(dealt.hand) && dealt.redeal()) || dealt);
+    });
+    return;
+  }
+  beginHand(dealt);
+}
+
+let dealWait = null;
+function beginHand(dealt) {
+  dealWait = null;
+  prefetchSolvedFlops(dealt.hand);
   S.hand = dealt.hand;
   S.preAct = null;
   S.preActDismissed = false;

@@ -12,6 +12,7 @@
 // lines and profiles use Chen thresholds. Postflop decisions use made-hand and draw strength.
 import { DECK, positionsFor, POSTFLOP_ORDER } from './game.js';
 import { canonicalHand, preflopBbDefenseMix, preflopOpeningMix } from './preflop-gto.js';
+import { solvedFlopMix, solvedFlopRef } from './solved-flops.js';
 
 export const PROFILES = Object.freeze({
   gto: {
@@ -638,6 +639,13 @@ export function villainActionMix(hand, seat, madeHand = null) {
     return out;
   }
 
+  // Heads-up flops in a solved spot play from the TexasSolver solve (solved-flops.js). A replay
+  // passes the reference recorded at the decision (hand.solvedFlop), so it reads what was played.
+  if (hand.street === 'flop' && (seat.profile ?? 'gto') === 'gto') {
+    const ref = hand.solvedFlop !== undefined ? hand.solvedFlop : solvedFlopRef(hand, seat);
+    const solved = ref && solvedFlopMix(ref, seat.cards, { pot: potTotal(hand), currentBet: hand.currentBet, stackTotal: seat.stack + seat.committed });
+    if (solved?.length) return solved;
+  }
   const { strength, draw } = madeHand ?? postflopStrength(seat.cards, hand.board);
   const pot = potTotal(hand);
   const drawLive = draw && hand.street !== 'river';
@@ -699,6 +707,7 @@ function decisionContext(hand, seat) {
     players: hand.players, positions: hand.positions, currentBet: hand.currentBet, raises: hand.raises, stackDepth: hand.stackDepth,
     limpers: hand.limpers, preflopAggressor: hand.preflopAggressor, aggressor: hand.aggressor, pot: potTotal(hand),
     committed: seat.committed, stack: seat.stack, minRaise: hand.minRaise, logIndex: hand.log.length,
+    solvedFlop: hand.street === 'flop' ? solvedFlopRef(hand, seat) : null,
   };
 }
 
@@ -802,6 +811,7 @@ export function toSpot(hand, mode = 'hand') {
     activePositions: active(hand).map((seat) => seat.position),
     playersInPot: active(hand).length,
     preflopRaises: hand.log.filter((entry) => entry.street === 'preflop' && ACTION_KIND[entry.type] === 'raise').length,
+    solvedFlop: hand.street === 'flop' ? solvedFlopRef(hand, hero) : null,
     streetStartedMultiway: active(hand).length > 2
       || hand.log.some((entry) => entry.street === hand.street && entry.type === 'fold'),
     liveStreetLine: {

@@ -66,7 +66,10 @@ const sources = [
 const generated = ['ios/App/App/public', 'ios/App/App/capacitor.config.json', 'ios/App/App/config.xml',
   'ios/App/build', 'ios/App/output', 'ios/App/Pods', 'ios/capacitor-cordova-ios-plugins',
   'ios/App/CapApp-SPM/.build', '*/xcuserdata', '*/DerivedData', '.DS_Store'];
-const archive = execFileSync('tar', ['-czf', '-', ...generated.map((path) => `--exclude=${path}`), ...sources], {
+// The solved flop files (data/solved-flops/, 30+ MB) are third-party data, not source: the archive
+// keeps their index and tools/solved-flops/build.mjs, which rebuilds them from the published data.
+const dataOnly = ['data/solved-flops/flops'];
+const archive = execFileSync('tar', ['-czf', '-', ...[...generated, ...dataOnly].map((path) => `--exclude=${path}`), ...sources], {
   cwd: fileURLToPath(root),
   maxBuffer: 8 * 1024 * 1024,
 });
@@ -78,6 +81,9 @@ const mimeTypes = {
 };
 
 async function addWorkerAsset(name, assets) {
+  // The Sites Worker bundle stays small: it ships without the solved flop files, so flops fall
+  // back to the app's own model there.
+  if (/^data\/solved-flops\/[^/]+\//.test(name)) return;
   const source = new URL(name, root);
   const info = await lstat(source);
   if (info.isDirectory()) {
