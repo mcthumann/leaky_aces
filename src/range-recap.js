@@ -49,9 +49,17 @@ function actionShare(d, cards, samples, matchChartSizes) {
   if (chart) return chart.reduce((sum, action) => sum + (matches(action, matchChartSizes) ? action.weight : 0), 0);
   const madeHand = d.street === 'preflop' ? null : postflopStrength(cards, d.board);
   let hits = 0;
+  const sized = d.kind === 'raise' && Number.isFinite(d.amount);
+  const sizeMatches = (to) => Math.abs(decisionRaiseAmount(d, { to }) - d.amount) <= 0.005;
   for (draws of samples) {
     index = 0;
-    if (matches(villainDecision(hand, seat, madeHand))) hits += 1;
+    const action = villainDecision(hand, seat, madeHand);
+    // A bet mixes two sizes: count the share of the size that was bet, not one sampled pick,
+    // so a hand that bets this size only sometimes keeps that weight instead of rounding to 0.
+    if (sized && action.mix && decisionKind(d, action) === 'raise') {
+      const { bigTo, smallTo, bigShare } = action.mix;
+      hits += (sizeMatches(bigTo) ? bigShare : 0) + (bigTo !== smallTo && sizeMatches(smallTo) ? 1 - bigShare : 0);
+    } else if (matches(action)) hits += 1;
   }
   return hits / samples.length;
 }

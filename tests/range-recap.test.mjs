@@ -77,8 +77,10 @@ test('the range uses the observed bet size', () => {
   const small = lineRange({ decisions: [{ ...decision, amount: 3.96 }] }, 'BB', { dead: decision.board });
   const large = lineRange({ decisions: [{ ...decision, amount: 9 }] }, 'BB', { dead: decision.board });
   assert.ok(small.some(({ cards }) => cards.includes('Ah') && cards.includes('Ad')));
-  assert.ok(!large.some(({ cards }) => cards.includes('Ah') && cards.includes('Ad')));
-  assert.ok(large.some(({ cards }) => cards.includes('7h') && cards.includes('7d')));
+  const share = (range, a, b) => range.find(({ cards }) => cards.includes(a) && cards.includes(b))?.weight ?? 0;
+  // Sizes mix: an overpair bets big less often than small, a set bets big more often than small.
+  assert.ok(share(large, 'Ah', 'Ad') < share(small, 'Ah', 'Ad'));
+  assert.ok(share(large, '7h', '7d') > share(small, '7h', '7d'));
 });
 
 test('extending a range after removing new board cards matches rebuilding the whole line', () => {

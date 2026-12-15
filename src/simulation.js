@@ -633,9 +633,18 @@ export function villainDecision(hand, seat, madeHand = null) {
   if (s > 0.6) pBet = 0.7 * p.aggression;
   else if (s > 0.35) pBet = 0.22 * p.aggression;
   else pBet = (draw ? 0.4 : hand.street === 'river' ? 0.16 : 0.18) * p.bluff * cbet;
-  if (rng() < Math.min(0.95, pBet)) {
-    const big = s > 0.85 || s <= 0.35 || p.aggression > 1.5;
-    return { type: 'raise', to: sizeTo(pot * (big ? 0.75 : 0.33)) };
+  const betChance = Math.min(0.95, pBet);
+  const betDraw = rng();
+  if (betDraw < betChance) {
+    // Sizes are mixed, not split by strength: nuts and air go big most of the time, strong
+    // one-pair hands (top pair good kicker, overpairs) often do too, and medium hands rarely.
+    // A hard cutoff left top pair out of every big bet, so a 75% c-bet read as sets or bluffs.
+    // The bet draw is reused (it is uniform below betChance) so no extra random number is drawn.
+    const bigShare = p.aggression > 1.5 ? 1 : s > 0.85 ? 0.85 : s <= 0.35 ? 0.75 : s > 0.6 ? 0.45 : 0.15;
+    const big = betDraw / betChance < bigShare;
+    // `mix` lets the range replay (range-recap.js) weigh both sizes exactly instead of sampling.
+    const sizes = { bigTo: sizeTo(pot * 0.75), smallTo: sizeTo(pot * 0.33), bigShare };
+    return { type: 'raise', to: big ? sizes.bigTo : sizes.smallTo, mix: sizes };
   }
   return { type: 'check' };
 }
