@@ -34,7 +34,7 @@
 // First import: installs the page's privacy policy before any other module runs.
 import './privacy.js';
 import {
-  MAX_PLAYERS, MIN_PLAYERS, createSpot, getSpots, legalActions, positionsFor, preflopCommitted, registerSpot, updateSpot,
+  MAX_PLAYERS, MIN_PLAYERS, createSpot, editSpot, getSpots, legalActions, positionsFor, preflopCommitted, registerSpot, updateSpot,
 } from './game.js';
 import { betSizeBounds, calculateStrategy, decisionBenchmark, exactBenchmark, createDatasetProvider, evaluateCustomSizing, leadingAction, sizeGrade, sizingGuide, actionTone } from './strategy.js';
 import { createRealSolver, workerRunner } from './real-solver.js';
@@ -2205,7 +2205,7 @@ function play(id, skipWait = false) {
 function whatIf(patch, reason) {
   const revealed = revealedStrategy();
   if (S.playing || !revealed) return;
-  const next = updateSpot(revealed.spot, patch);
+  const next = editSpot(revealed.spot, patch);
   if (Object.hasOwn(patch, 'heroRangeWeights')) {
     next.heroRangeLabel = undefined;
     next.heroRangeBasis = undefined;

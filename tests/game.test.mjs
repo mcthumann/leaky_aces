@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import {
-  SPOTS, getSpots, createSpot, defaultSpot, validateSpot, registerSpot, updateSpot,
+  SPOTS, getSpots, createSpot, defaultSpot, validateSpot, registerSpot, updateSpot, editSpot,
   legalActions, getBoardTexture, applyAction, advanceStreet,
 } from '../src/game.js';
 
@@ -122,4 +122,31 @@ test('the JSON spot template, if present, validates and registers', async (t) =>
   assert.doesNotThrow(() => validateSpot(copy));
   assert.equal(registerSpot(copy).id, copy.id);
   assert.throws(() => registerSpot(copy), RangeError, 'duplicate ids are refused');
+});
+
+test('an editor edit drops the source hand context, so one visible spot always solves the same (double-check #1)', () => {
+  const base = createSpot(getSpots().find((spot) => spot.street === 'flop').id);
+  const sources = [
+    { activePositions: ['CO', 'SB', 'BB'], playersInPot: 3, streetStartedMultiway: true, spotType: 'defense' },
+    { activePositions: ['CO', 'SB'], playersInPot: 2, spotType: 'continuation-bet', preflopRaises: 1 },
+    { activePositions: ['SB', 'BTN'], playersInPot: 2, spotType: 'defense', preflopRaises: 2, liveStreetLine: { street: 'flop' } },
+  ];
+  const edited = sources.map((context) => {
+    let spot = editSpot({ ...base, ...context, heroPosition: 'SB', opponentPosition: 'CO' }, { heroPosition: 'BB', opponentPosition: 'BTN', players: 6 });
+    spot = editSpot(spot, { heroCards: ['Qs', '7s'], board: ['Kh', 'Qh', 'Jh'], pot: 5.5, toCall: 0 });
+    return spot;
+  });
+  for (const spot of edited) {
+    assert.deepEqual(spot.activePositions, ['BB', 'BTN']);
+    assert.equal(spot.playersInPot, 2);
+    assert.equal(spot.streetStartedMultiway, false);
+    assert.equal(spot.spotType, 'defense');
+    assert.equal(spot.preflopRaises, undefined);
+    assert.equal(spot.liveStreetLine, undefined);
+  }
+  // Swapping seats around flips who opened.
+  assert.equal(editSpot(edited[0], { heroPosition: 'BTN', opponentPosition: 'BB' }).spotType, 'continuation-bet');
+  // An edit that leaves seats and price alone keeps a live multiway hand as it is.
+  const live = { ...base, ...sources[0], heroPosition: 'SB', opponentPosition: 'CO' };
+  assert.equal(editSpot(live, { heroCards: ['Ad', 'Kd'] }).playersInPot, 3);
 });
