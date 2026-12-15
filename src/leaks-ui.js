@@ -102,6 +102,15 @@ function rules(trend) {
   </details>`;
 }
 
+// Imported hands that can't be checked (unsupported games or lines) are not scored, so the count
+// of scored hands can trail the count imported. Say both, so "4 of 15" after importing 5 adds up.
+function uploadedShortfall(scored, uploaded, need) {
+  const scoredText = uploaded > scored
+    ? `${fmt(scored)} of your ${fmt(uploaded)} uploaded hands could be scored.`
+    : `${fmt(scored)} uploaded ${scored === 1 ? 'hand' : 'hands'} scored.`;
+  return `${scoredText} The trend starts at ${need} scored hands.`;
+}
+
 function gtoChart(trend, { source, range, counts, grading = false }) {
   const sourceTab = (id, label, n) => `<button type="button" role="tab" class="gto-seg${source === id ? ' is-on' : ''}" data-leaks-source="${id}" aria-selected="${source === id}">${safe(label)} <small>${fmt(n)}</small></button>`;
   const rangeTab = (n) => `<button type="button" class="gto-range${range === n ? ' is-on' : ''}" data-leaks-range="${n}" aria-pressed="${range === n}">${n ? n : 'All'}</button>`;
@@ -126,7 +135,7 @@ function gtoChart(trend, { source, range, counts, grading = false }) {
        ${rules(trend)}`
     : `<div class="gto-none"><p>${source === 'app'
       ? `The chart starts after ${need} graded decisions in the trainer. You have ${fmt(trend.total)}.`
-      : grading ? 'Checking supported hands…' : `${fmt(trend.total)} of ${need} scored hands needed for a trend.`}</p></div>`}
+      : grading ? 'Checking supported hands…' : uploadedShortfall(trend.total, counts.uploaded, need)}</p></div>`}
   </section>`;
 }
 
