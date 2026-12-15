@@ -62,13 +62,16 @@ const r2 = (x) => Math.round(x * 100) / 100;
 /** Grades and their rules, stated where the grade is shown (strategy.js actionTone). */
 export const GRADE_RULES = 'Correct: the most-used play, any play used 40% of the time or more, or one within 0.04 BB of the best EV. Defensible: used 10% of the time or more, or within 0.15 BB. Poor choice: anything costlier.';
 
+// The real gap, not the 0.04 BB allowance: a play with the best EV has none to report.
+const closeToBest = (loss) => (loss < 0.005 ? 'Ties the best EV here' : `Only ${r2(loss)} BB below the best EV`);
+
 /** Why this decision got its grade, in one line. */
 export function gradeReason({ tone, action, best, loss = 0 }) {
   const freq = r2(action?.frequency ?? 0);
   if (tone === 'good') {
     if (action?.id === best?.id) return 'The strategy’s most-used play here.';
     if (freq >= 40) return `A main part of the mix (${freq}%).`;
-    return `Within 0.04 BB of the best EV, though the strategy picks it only ${freq}% of the time.`;
+    return `${closeToBest(loss)}, though the strategy picks it only ${freq}% of the time.`;
   }
   if (tone === 'mixed') return freq >= 10 ? `Part of the mix (${freq}%), ${r2(loss)} BB below the best play.` : `${r2(loss)} BB below the best play: inside the 0.15 BB allowance, but the strategy picks it only ${freq}% of the time.`;
   if (tone === 'miss') return `${r2(loss)} BB below the best play, and the strategy picks it ${freq < 1 ? 'almost never' : `only ${freq}% of the time`}.`;
@@ -174,12 +177,12 @@ function reviewMix({ spot, result, action }) {
 
 /** The primary review keeps the numbers visible and longer coaching optional. */
 export function analysisVerdict(f, sizing = '') {
-  const { tone, best, result, spot, action } = f;
+  const { tone, best, result, spot, action, loss = 0 } = f;
   const family = result.grouped && (best.id === 'raise' || best.id.startsWith('bet'));
   const lead = family ? best.label : quickAction(spot, best);
   const differs = action.id !== best.id;
   const cue = differs && tone === 'good' && action.frequency < 40 && !action.evModel
-    ? `Your ${action.label.toLowerCase()} is within 0.04 BB of the best EV, even though ${best.label.toLowerCase()} is more common.`
+    ? `Your ${action.label.toLowerCase()} ${loss < 0.005 ? 'ties the best EV' : `is only ${r2(loss)} BB below the best EV`}, even though ${best.label.toLowerCase()} is more common.`
     : quickCue(spot, best);
   return `<section class="quick-verdict analysis-verdict">
     <div class="quick-grade" role="status">${emblem(tone, 32)}
