@@ -124,3 +124,94 @@ test('narrowSpotRanges carries prior-street hero and opponent ranges into postfl
   assert.equal(target.narrowedRanges, true);
   assert.ok(Object.keys(target.opponentRangeWeights).length === 169 || Object.keys(target.heroRangeWeights).length === 169);
 });
+
+// ---------- range audit guards ----------
+// A range the app shows must never rule out a hand the player could really hold this way.
+
+test('across many lines and every profile, the shown range keeps the opponent’s real hand', async () => {
+  const { createRng, PROFILES } = await import('../src/simulation.js');
+  const names = Object.keys(PROFILES);
+  let checked = 0;
+  for (let seed = 1; seed <= 150; seed += 1) {
+    const rng = createRng(seed * 31 + 5);
+    const profiles = Object.fromEntries(['UTG', 'HJ', 'CO', 'BTN', 'SB', 'BB'].map((p) => [p, names[Math.floor(rng() * names.length)]]));
+    const hand = newHand({ players: 6, seed, profiles });
+    advance(hand);
+    for (let guard = 0; !hand.complete && guard < 30; guard += 1) {
+      if (!heroToAct(hand)) { advance(hand); continue; }
+      const hero = hand.seats.find((s) => s.isHero);
+      const live = hand.seats.filter((s) => !s.isHero && !s.folded);
+      if (live.length === 1 && hand.decisions.some((d) => d.position === live[0].position)) {
+        const range = lineRange(hand, live[0].position, { dead: [...hero.cards, ...hand.board] });
+        assert.ok(range.some((x) => x.cards.every((c) => live[0].cards.includes(c))), `seed ${seed}: ${live[0].cards.join('')} is in ${live[0].position}'s range`);
+        checked += 1;
+      }
+      const spot = toSpot(hand);
+      const u = rng();
+      applyHeroAction(hand, spot.toCall > 0
+        ? (u < 0.75 ? { id: 'call' } : u < 0.87 ? { id: 'raise', size: Math.max(spot.toCall * 3, 2) } : { id: 'fold' })
+        : (u < 0.6 ? { id: 'check' } : { id: 'bet', size: Math.max(1, Math.round(spot.pot * (0.3 + u * 0.8) * 100) / 100) }));
+      advance(hand);
+    }
+  }
+  assert.ok(checked >= 150, `enough heads-up decisions (${checked})`);
+});
+
+test('the policy is an exact mix: weights add to 1 in every spot', async () => {
+  const { villainActionMix } = await import('../src/simulation.js');
+  for (let seed = 1; seed <= 30; seed += 1) {
+    const hand = playPassive(seed);
+    for (const d of hand.decisions) {
+      const seat = { position: d.position, profile: d.profile, committed: d.committed, stack: d.stack, cards: ['Ah', 'Kd'].some((c) => d.board.includes(c)) ? ['2c', '2d'] : ['Ah', 'Kd'] };
+      const mix = villainActionMix({ ...d, seats: [] }, seat);
+      assert.ok(Math.abs(mix.reduce((n, a) => n + a.weight, 0) - 1) < 1e-9);
+    }
+  }
+});
+
+const cbetSpot = (extra = {}) => ({
+  position: 'UTG', profile: 'gto', street: 'flop', board: ['Qd', '4s', '3c'],
+  players: 6, positions: ['UTG', 'HJ', 'CO', 'BTN', 'SB', 'BB'], currentBet: 0, raises: 0,
+  preflopAggressor: 'UTG', limpers: 0, pot: 5.5, committed: 0, stack: 97.5, minRaise: 1, logIndex: 6, ...extra,
+});
+
+test('a big flop c-bet keeps top pair and overpairs, not only sets and bluffs', () => {
+  const big = lineRange({ decisions: [{ ...cbetSpot(), kind: 'raise', amount: 4.13 }] }, 'UTG', { dead: ['Qd', '4s', '3c'] });
+  const w = classWeights(big, ['Qd', '4s', '3c']);
+  for (const cls of ['AQo', 'AQs', 'KK', 'AA', '44']) assert.ok(w.get(cls) > 0.1, `${cls} bets 75% sometimes`);
+});
+
+test('calling ranges hold the hands that really call: underpairs vs a small bet, second pair vs a big one', () => {
+  const facing = (amount) => cbetSpot({ position: 'BB', preflopAggressor: 'UTG', currentBet: amount, pot: 5.5 + amount, kind: 'call', amount });
+  const small = classWeights(lineRange({ decisions: [facing(1.82)] }, 'BB', { dead: ['Qd', '4s', '3c'] }), ['Qd', '4s', '3c']);
+  const big = classWeights(lineRange({ decisions: [facing(4.13)] }, 'BB', { dead: ['Qd', '4s', '3c'] }), ['Qd', '4s', '3c']);
+  assert.ok(small.get('99') > 0.3, 'an underpair calls a third-pot bet');
+  assert.ok((big.get('A4s') ?? 0) > 0.1, 'second pair calls a 75% bet sometimes');
+  assert.ok((big.get('AQo') ?? 0) > 0.9, 'top pair calls');
+  assert.equal(big.get('76o') ?? 0, 0, 'no pair, no draw folds');
+});
+
+test('your own range survives any bet size you choose', async () => {
+  const { perceivedRange } = await import('../src/pre-act-questions.js');
+  for (const fraction of [0.5, 1]) {
+    let found = 0;
+    for (let seed = 1; seed <= 200 && found < 5; seed += 1) {
+      const hand = newHand({ players: 6, seed, heroPosition: 'BTN' });
+      advance(hand);
+      for (let guard = 0; !hand.complete && guard < 20; guard += 1) {
+        if (!heroToAct(hand)) { advance(hand); continue; }
+        const spot = toSpot(hand);
+        if (hand.board.length >= 3 && spot.toCall === 0) {
+          applyHeroAction(hand, { id: 'bet', size: Math.round(spot.pot * fraction * 100) / 100 });
+          const range = perceivedRange(hand) ?? [];
+          assert.ok(range.reduce((n, x) => n + x.weight, 0) > 3, `seed ${seed}: a ${fraction * 100}% bet leaves a range`);
+          found += 1;
+          break;
+        }
+        applyHeroAction(hand, hand.street === 'preflop' && hand.raises === 0 ? { id: 'raise', size: 2.5 } : { id: spot.toCall > 0 ? 'call' : 'check' });
+        advance(hand);
+      }
+    }
+    assert.ok(found >= 5);
+  }
+});

@@ -560,93 +560,135 @@ export function chartedVillainActions(hand, seat) {
   ];
 }
 
-/** Decides an opponent action: { type, to }. Exported so profiles can be unit-tested. */
-export function villainDecision(hand, seat, madeHand = null) {
-  const p = PROFILES[seat.profile] ?? PROFILES.gto;
-  const rng = hand.rng;
-  const firstDraw = rng();
+// The policy is a probability mix, so the range replay (range-recap.js) reads each action's exact
+// chance instead of sampling the policy. Sampling left hands with a rare action (a suited
+// bluff 3-bet, a thin call) at zero weight, so a hand the opponent really held could vanish from
+// the range shown. The table noise (preflop jitter, postflop read noise) is a uniform draw,
+// integrated over NOISE_STEPS evenly spaced points.
+const NOISE_STEPS = 32;
+const chance = (x) => Math.max(0, Math.min(1, x));
+
+/**
+ * Every action the opponent can take here, as [{ type, to?, weight }] with weights summing to 1.
+ * villainDecision() draws from it; the range replay weighs a combo by the weight of the action seen.
+ */
+export function villainActionMix(hand, seat, madeHand = null) {
   const chart = chartedVillainActions(hand, seat);
-  if (chart) {
-    if (firstDraw < chart[0].weight) return { type: 'raise', to: chart[0].to };
-    return { type: firstDraw < chart[0].weight + chart[1].weight ? 'call' : 'fold' };
-  }
-  const jitter = (firstDraw - 0.5) * 1.6;
+  if (chart) return chart;
+  const p = PROFILES[seat.profile] ?? PROFILES.gto;
+  const out = [];
+  const add = (type, to, weight) => {
+    if (weight <= 0) return;
+    const same = out.find((a) => a.type === type && a.to === to);
+    if (same) same.weight += weight;
+    else out.push(to === undefined ? { type, weight } : { type, to, weight });
+  };
   const toCall = round2(Math.max(0, hand.currentBet - seat.committed));
   const stackTotal = seat.stack + seat.committed;
   const sizeTo = (to) => (to >= stackTotal * 0.4 ? stackTotal : round2(to));
+  const w = 1 / NOISE_STEPS;
 
   if (hand.street === 'preflop') {
-    const chen = chenScore(seat.cards) - jitter;
+    const base = chenScore(seat.cards);
     const isBB = seat.position === 'BB';
     const isSB = seat.position === 'SB' || (hand.players === 2 && seat.position === 'BTN');
     // Heads-up the button opens most hands and the big blind defends most of them (Chen 2+ is
     // about 80% of hands, 3+ about two thirds), so the thresholds drop well below the ring-game ones.
     const hu = hand.players === 2;
-    if (hand.raises === 0) {
-      if (isBB && toCall === 0) {
-        return chen >= 11 + p.threeBet * 0.5 && rng() < 0.7 * p.aggression ? { type: 'raise', to: sizeTo(3 + hand.limpers) } : { type: 'check' };
-      }
-      const threshold = (hu ? 2 : isSB ? 4.8 : OPEN_BY_BEHIND[behindCount(hand, seat.position)] ?? 8) + p.open;
-      if (chen >= threshold) return { type: 'raise', to: sizeTo((isSB ? 3 : hand.limpers ? 4 : 2.5) + hand.limpers) };
-      if (p.limp && chen >= threshold - 5) return { type: 'call' };
-      if (hand.limpers && chen >= threshold - 1.5 && rng() < 0.5) return { type: 'call' };
-      return { type: 'fold' };
-    }
+    const suited = seat.cards[0][1] === seat.cards[1][1];
     const lastRaiseTo = hand.currentBet;
     const inPosition = !isSB && !isBB;
-    if (hand.raises === 1) {
-      // About 7–9% 3-bets; the big blind defends about half its hands against a late open and a
-      // third against an early one; other seats flat a tighter range in position.
-      const late = hand.aggressor ? openerLate(hand, hand.aggressor) : 0.5;
-      const threeBetAt = (hu ? 8 : 8.2 + (1 - late) * 1.2) + p.threeBet;
-      const callAt = (hu ? 3 : isBB ? 5.6 - late * 1.4 : isSB ? 8.5 : 7.4 - late * 0.8) + p.call + Math.max(0, (toCall - 2.5) * 0.4);
-      const bluff = chen >= 6 && chen < callAt && seat.cards[0][1] === seat.cards[1][1] && rng() < 0.12 * p.bluff;
-      if (chen >= threeBetAt || bluff) return { type: 'raise', to: sizeTo(lastRaiseTo * (inPosition ? 3 : 3.8)) };
-      if (chen >= callAt) return { type: 'call' };
-      return { type: 'fold' };
+    const late = hand.aggressor ? openerLate(hand, hand.aggressor) : 0.5;
+    for (let i = 0; i < NOISE_STEPS; i += 1) {
+      const chen = base - ((i + 0.5) / NOISE_STEPS - 0.5) * 1.6;
+      if (hand.raises === 0) {
+        if (isBB && toCall === 0) {
+          const raise = chen >= 11 + p.threeBet * 0.5 ? chance(0.7 * p.aggression) : 0;
+          add('raise', sizeTo(3 + hand.limpers), w * raise);
+          add('check', undefined, w * (1 - raise));
+          continue;
+        }
+        const threshold = (hu ? 2 : isSB ? 4.8 : OPEN_BY_BEHIND[behindCount(hand, seat.position)] ?? 8) + p.open;
+        if (chen >= threshold) add('raise', sizeTo((isSB ? 3 : hand.limpers ? 4 : 2.5) + hand.limpers), w);
+        else if (p.limp && chen >= threshold - 5) add('call', undefined, w);
+        else if (hand.limpers && chen >= threshold - 1.5) { add('call', undefined, w / 2); add('fold', undefined, w / 2); }
+        else add('fold', undefined, w);
+        continue;
+      }
+      if (hand.raises === 1) {
+        // About 7–9% 3-bets; the big blind defends about half its hands against a late open and a
+        // third against an early one; other seats flat a tighter range in position.
+        const threeBetAt = (hu ? 8 : 8.2 + (1 - late) * 1.2) + p.threeBet;
+        const callAt = (hu ? 3 : isBB ? 5.6 - late * 1.4 : isSB ? 8.5 : 7.4 - late * 0.8) + p.call + Math.max(0, (toCall - 2.5) * 0.4);
+        const raiseTo = sizeTo(lastRaiseTo * (inPosition ? 3 : 3.8));
+        if (chen >= threeBetAt) { add('raise', raiseTo, w); continue; }
+        const bluff = chen >= 6 && chen < callAt && suited ? chance(0.12 * p.bluff) : 0;
+        add('raise', raiseTo, w * bluff);
+        add(chen >= callAt ? 'call' : 'fold', undefined, w * (1 - bluff));
+        continue;
+      }
+      if (hand.raises === 2) {
+        if (chen >= (hu ? 12 : 13) + p.threeBet * 0.4) add('raise', sizeTo(lastRaiseTo * 2.3), w);
+        else add(chen >= (hu ? 5 : 8.5) + p.call * 0.5 ? 'call' : 'fold', undefined, w);
+        continue;
+      }
+      if (chen >= 16 + p.threeBet * 0.3) add('raise', stackTotal, w);
+      else add(chen >= 12 + p.call * 0.3 ? 'call' : 'fold', undefined, w);
     }
-    if (hand.raises === 2) {
-      if (chen >= (hu ? 12 : 13) + p.threeBet * 0.4) return { type: 'raise', to: sizeTo(lastRaiseTo * 2.3) };
-      if (chen >= (hu ? 5 : 8.5) + p.call * 0.5) return { type: 'call' };
-      return { type: 'fold' };
-    }
-    if (chen >= 16 + p.threeBet * 0.3) return { type: 'raise', to: stackTotal };
-    if (chen >= 12 + p.call * 0.3) return { type: 'call' };
-    return { type: 'fold' };
+    return out;
   }
 
   const { strength, draw } = madeHand ?? postflopStrength(seat.cards, hand.board);
-  const s = strength + p.stickiness * 0.5 + (rng() - 0.5) * 0.08;
   const pot = potTotal(hand);
-  if (toCall > 0) {
-    const potOdds = toCall / (pot + toCall);
-    const continueAt = 0.25 + potOdds * 0.9 - p.stickiness;
-    if (s < continueAt && !(draw && hand.street !== 'river' && s > continueAt - 0.12)) {
-      return rng() < 0.05 * p.bluff ? { type: 'raise', to: sizeTo(hand.currentBet * 3) } : { type: 'fold' };
+  const drawLive = draw && hand.street !== 'river';
+  for (let i = 0; i < NOISE_STEPS; i += 1) {
+    const s = strength + p.stickiness * 0.5 + ((i + 0.5) / NOISE_STEPS - 0.5) * 0.08;
+    if (toCall > 0) {
+      const potOdds = toCall / (pot + toCall);
+      const continueAt = 0.25 + potOdds * 0.9 - p.stickiness;
+      // Continuing is a ramp, not a cliff: from 0 at 0.15 below the price to always at 0.05 above
+      // it. A hard cutoff folded every underpair to a small c-bet and every second pair to a big
+      // one, so a calling range read as top pair or better. Live draws get 0.12 of extra room.
+      const margin = s - continueAt + (drawLive ? 0.12 : 0);
+      const cont = chance((margin + 0.15) / 0.2);
+      const bluffRaise = chance(0.05 * p.bluff);
+      add('raise', sizeTo(hand.currentBet * 3), w * (1 - cont) * bluffRaise);
+      add('fold', undefined, w * (1 - cont) * (1 - bluffRaise));
+      // Strong hands raise for value and draws semi-bluff, so a c-bet meets a check-raise now and then.
+      const valueRaise = s > 0.72 ? chance(0.4 * p.aggression) : 0;
+      const semiRaise = drawLive ? chance(0.2 * p.bluff) : 0;
+      const raise = 1 - (1 - valueRaise) * (1 - semiRaise);
+      add('raise', sizeTo(hand.currentBet * 3), w * cont * raise);
+      add('call', undefined, w * cont * (1 - raise));
+      continue;
     }
-    // Strong hands raise for value and draws semi-bluff, so a c-bet meets a check-raise now and then.
-    if ((s > 0.72 && rng() < 0.4 * p.aggression) || (draw && hand.street !== 'river' && rng() < 0.2 * p.bluff)) return { type: 'raise', to: sizeTo(hand.currentBet * 3) };
-    return { type: 'call' };
-  }
-  const cbet = hand.preflopAggressor === seat.position ? 1.5 : 1;
-  let pBet;
-  if (s > 0.6) pBet = 0.7 * p.aggression;
-  else if (s > 0.35) pBet = 0.22 * p.aggression;
-  else pBet = (draw ? 0.4 : hand.street === 'river' ? 0.16 : 0.18) * p.bluff * cbet;
-  const betChance = Math.min(0.95, pBet);
-  const betDraw = rng();
-  if (betDraw < betChance) {
+    const cbet = hand.preflopAggressor === seat.position ? 1.5 : 1;
+    let pBet;
+    if (s > 0.6) pBet = 0.7 * p.aggression;
+    else if (s > 0.35) pBet = 0.22 * p.aggression;
+    else pBet = (draw ? 0.4 : hand.street === 'river' ? 0.16 : 0.18) * p.bluff * cbet;
+    const bet = chance(Math.min(0.95, pBet));
     // Sizes are mixed, not split by strength: nuts and air go big most of the time, strong
     // one-pair hands (top pair good kicker, overpairs) often do too, and medium hands rarely.
     // A hard cutoff left top pair out of every big bet, so a 75% c-bet read as sets or bluffs.
-    // The bet draw is reused (it is uniform below betChance) so no extra random number is drawn.
     const bigShare = p.aggression > 1.5 ? 1 : s > 0.85 ? 0.85 : s <= 0.35 ? 0.75 : s > 0.6 ? 0.45 : 0.15;
-    const big = betDraw / betChance < bigShare;
-    // `mix` lets the range replay (range-recap.js) weigh both sizes exactly instead of sampling.
-    const sizes = { bigTo: sizeTo(pot * 0.75), smallTo: sizeTo(pot * 0.33), bigShare };
-    return { type: 'raise', to: big ? sizes.bigTo : sizes.smallTo, mix: sizes };
+    add('raise', sizeTo(pot * 0.75), w * bet * bigShare);
+    add('raise', sizeTo(pot * 0.33), w * bet * (1 - bigShare));
+    add('check', undefined, w * (1 - bet));
   }
-  return { type: 'check' };
+  return out;
+}
+
+/** Decides an opponent action: { type, to }, drawn from villainActionMix(). Exported for tests. */
+export function villainDecision(hand, seat, madeHand = null) {
+  const mix = villainActionMix(hand, seat, madeHand);
+  let u = hand.rng();
+  for (const action of mix) {
+    if (u < action.weight) return action.to === undefined ? { type: action.type } : { type: action.type, to: action.to };
+    u -= action.weight;
+  }
+  const last = mix.at(-1);
+  return last.to === undefined ? { type: last.type } : { type: last.type, to: last.to };
 }
 
 // Everything villainDecision() reads about the table, captured before an opponent acts, so the

@@ -1,14 +1,12 @@
 // After-hand recap: the opponent's range for the line they actually took, and how the hero's
 // last decision stood up against it.
 //
-// Estimate the simulated player's range by weighting each live combo by the likelihood of its
-// observed actions under villainDecision(), starting from a uniform deal prior. Charted actions
-// have exact training-model likelihoods. Other actions use deterministic, stratified samples.
+// The simulated player's range: each live combo weighted by the exact chance of its observed
+// actions under the opponent policy (villainActionMix), starting from a uniform deal prior.
 import { DECK, RANGE_HANDS } from './game.js';
-import { chartedVillainActions, createRng, decisionKind, decisionRaiseAmount, evaluateHand, handName, postflopStrength, villainDecision } from './simulation.js';
+import { createRng, decisionKind, decisionRaiseAmount, evaluateHand, handName, villainActionMix } from './simulation.js';
 import { canonicalHand } from './preflop-gto.js';
 
-const SAMPLES = 24;
 const RUNOUTS = 10;
 const round1 = (n) => Math.round(n * 10) / 10;
 
@@ -19,68 +17,50 @@ function combos(dead) {
   return out;
 }
 
-function replaySamples(count, seed) {
-  const rng = createRng(seed);
-  const samples = Array.from({ length: count }, () => []);
-  // Each random input gets a stratified sample, shared across all combos at this decision.
-  for (let draw = 0; draw < 4; draw += 1) {
-    const values = samples.map((_, i) => (i + rng()) / count);
-    for (let i = values.length - 1; i > 0; i -= 1) {
-      const j = Math.floor(rng() * (i + 1));
-      [values[i], values[j]] = [values[j], values[i]];
-    }
-    for (let i = 0; i < count; i += 1) samples[i].push(values[i]);
-  }
-  return samples;
-}
-
-/** Share of sampled policy runs that match the action and, for a wager, its size. */
-function actionShare(d, cards, samples, matchChartSizes) {
-  let draws;
-  let index;
+/**
+ * Chance the policy takes the action seen, read exactly from villainActionMix(). For a wager the
+ * size must match too, unless `exactSizes` is false: a player's own bets come in any size, so a
+ * size between two the model uses takes a blend of both by distance, and one past the end the
+ * nearest. (An exact match there left the player's range empty after any 50% or pot-size bet.)
+ */
+function actionShare(d, cards, exactSizes) {
   const hand = {
-    rng: () => draws[index++] ?? 0.5, street: d.street, players: d.players, positions: d.positions, currentBet: d.currentBet, raises: d.raises,
+    street: d.street, players: d.players, positions: d.positions, currentBet: d.currentBet, raises: d.raises,
     limpers: d.limpers, preflopAggressor: d.preflopAggressor, aggressor: d.aggressor, board: d.board, pot: d.pot, seats: [], stackDepth: d.stackDepth,
   };
   const seat = { position: d.position, profile: d.profile, committed: d.committed, stack: d.stack, cards };
-  const matches = (action, matchSize = true) => decisionKind(d, action) === d.kind
-    && (!matchSize || d.kind !== 'raise' || !Number.isFinite(d.amount) || Math.abs(decisionRaiseAmount(d, action) - d.amount) <= 0.005);
-  const chart = chartedVillainActions(hand, seat);
-  if (chart) return chart.reduce((sum, action) => sum + (matches(action, matchChartSizes) ? action.weight : 0), 0);
-  const madeHand = d.street === 'preflop' ? null : postflopStrength(cards, d.board);
-  let hits = 0;
-  const sized = d.kind === 'raise' && Number.isFinite(d.amount);
-  const sizeMatches = (to) => Math.abs(decisionRaiseAmount(d, { to }) - d.amount) <= 0.005;
-  for (draws of samples) {
-    index = 0;
-    const action = villainDecision(hand, seat, madeHand);
-    // A bet mixes two sizes: count the share of the size that was bet, not one sampled pick,
-    // so a hand that bets this size only sometimes keeps that weight instead of rounding to 0.
-    if (sized && action.mix && decisionKind(d, action) === 'raise') {
-      const { bigTo, smallTo, bigShare } = action.mix;
-      hits += (sizeMatches(bigTo) ? bigShare : 0) + (bigTo !== smallTo && sizeMatches(smallTo) ? 1 - bigShare : 0);
-    } else if (matches(action)) hits += 1;
-  }
-  return hits / samples.length;
+  const mix = villainActionMix(hand, seat);
+  const same = mix.filter((action) => decisionKind(d, action) === d.kind);
+  if (d.kind !== 'raise' || !Number.isFinite(d.amount)) return same.reduce((sum, action) => sum + action.weight, 0);
+  const sized = same.map((action) => ({ amount: decisionRaiseAmount(d, action), weight: action.weight }));
+  if (exactSizes) return sized.reduce((sum, x) => sum + (Math.abs(x.amount - d.amount) <= 0.005 ? x.weight : 0), 0);
+  if (!sized.length) return 0;
+  const sizes = [...new Map(sized.map((x) => [x.amount, 0])).keys()].sort((x, y) => x - y);
+  const at = (amount) => sized.reduce((sum, x) => sum + (x.amount === amount ? x.weight : 0), 0);
+  if (d.amount <= sizes[0]) return at(sizes[0]);
+  if (d.amount >= sizes.at(-1)) return at(sizes.at(-1));
+  const hi = sizes.findIndex((x) => x >= d.amount);
+  const t = (d.amount - sizes[hi - 1]) / (sizes[hi] - sizes[hi - 1]);
+  return at(sizes[hi - 1]) * (1 - t) + at(sizes[hi]) * t;
 }
 
 /**
  * Range of `position` given its decisions (optionally only those before log index `before`).
  * `dead` holds the cards the hero can see. Returns [{ cards, weight }] with weight > 0.
  */
-export function lineRange(hand, position, { dead = [], before = Infinity, seed = 7, prior = null, skip = 0, samples = SAMPLES, matchChartSizes = true } = {}) {
+export function lineRange(hand, position, { dead = [], before = Infinity, prior = null, skip = 0, matchChartSizes = true } = {}) {
   // `prior` (a range already built from the first `skip` decisions) lets a caller extend a range
-  // decision by decision instead of replaying the whole line every time.
+  // decision by decision instead of replaying the whole line every time. `matchChartSizes: false`
+  // is the player's own line (their sizes are free; see actionShare).
   const decisions = (hand.decisions ?? []).filter((d) => d.position === position && d.logIndex < before).slice(skip);
-  const trials = decisions.map((d, i) => replaySamples(samples, seed + (d.logIndex ?? skip + i) * 997));
   const out = [];
   const deadSet = new Set(dead);
   const start = prior ? prior.filter((x) => !x.cards.some((c) => deadSet.has(c))) : combos(deadSet).map((cards) => ({ cards, weight: 1 }));
   for (const { cards, weight: w0 } of start) {
     let weight = w0;
-    for (const [index, d] of decisions.entries()) {
+    for (const d of decisions) {
       if (d.board.some((c) => cards.includes(c))) { weight = 0; break; }
-      weight *= actionShare(d, cards, trials[index], matchChartSizes);
+      weight *= actionShare(d, cards, matchChartSizes);
       if (weight === 0) break;
     }
     if (weight > 0) out.push({ cards, weight });
