@@ -231,6 +231,46 @@ export function updateSpot(state, patch) {
   };
 }
 
+/**
+ * A scenario-editor edit. updateSpot keeps every other field of the spot, and a spot copied from a
+ * live hand also carries that hand's seats and betting line (activePositions, playersInPot,
+ * preflopRaises, spotType, liveStreetLine). The editor shows none of them, so after an edit they
+ * would make the same visible spot solve differently depending on which hand it was opened from,
+ * and draw the old hand's opponent on the table. Fields that the edit made stale are reset here,
+ * so the visible fields alone decide the result.
+ */
+export function editSpot(state, patch) {
+  const next = updateSpot(state, patch);
+  const seatsChanged = next.heroPosition !== state.heroPosition || next.opponentPosition !== state.opponentPosition
+    || next.players !== state.players;
+  const priceChanged = seatsChanged || next.street !== state.street || next.pot !== state.pot
+    || next.toCall !== state.toCall || next.effectiveStack !== state.effectiveStack;
+  if (priceChanged) {
+    // The hand's own line no longer leads to this decision; the pot size stands in for how it got here.
+    delete next.liveStreetLine;
+    delete next.preflopRaises;
+  }
+  if (seatsChanged || next.street !== state.street || next.toCall !== state.toCall) {
+    // What the hero already put in, and the wager faced, belonged to the old price.
+    delete next.heroCommitted;
+    delete next.lastWagerSize;
+    delete next.minRaiseIncrement;
+  }
+  if (seatsChanged) {
+    // The editor names two players, so the edited spot is heads-up between them.
+    next.activePositions = [next.heroPosition, next.opponentPosition];
+    next.playersInPot = 2;
+    next.streetStartedMultiway = false;
+    if (next.street !== 'preflop') {
+      // In a single-raised pot the big blind is the caller, and otherwise the earlier seat opened.
+      const heroOpened = next.heroPosition !== 'BB' && (next.opponentPosition === 'BB'
+        || positionsFor(next.players).indexOf(next.heroPosition) < positionsFor(next.players).indexOf(next.opponentPosition));
+      next.spotType = heroOpened ? 'continuation-bet' : 'defense';
+    }
+  }
+  return next;
+}
+
 export function minimumRaiseSize(state) {
   const toCall = Math.min(state.toCall ?? 0, state.effectiveStack);
   const increment = state.minRaiseIncrement ?? Math.max(1, toCall);
