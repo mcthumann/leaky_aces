@@ -40,6 +40,6 @@ test('a live coach response stays optional without replacing the decision write-
   };
   const html = coachingPanel(result, 'ready', { insight: { heading: 'Why calling fits here', html: '<p>The bet is small.</p>' } });
   assert.match(html, /The bet is small/);
-  assert.match(html, /<details[^>]*>\s*<summary[^>]*>AI coach note/);
+  assert.match(html, /<div class="coach-factors"><div class="factor-heading">AI coach note<\/div>/);
   assert.match(html, /&lt;test&gt;/);
 });

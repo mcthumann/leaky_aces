@@ -108,13 +108,14 @@ test('a limp into an unopened pot is called a limp', () => {
   assert.match(text(out.key), /^Limping lets the blinds see a cheap flop/);
 });
 
-test('insightHtml shows the key line and puts the rest behind "Why?"', () => {
+test('insightHtml shows the key line and every other reason at once, with nothing to expand', () => {
   const html = insightHtml({ key: 'Key.', paragraphs: ['More.'] });
   assert.match(html, /<p class="insight-key">Key\.<\/p>/);
-  assert.match(html, /<details class="insight-more"><summary>Why\?<\/summary><div class="insight-more-body"><p>More\.<\/p><!--more--><\/div><\/details>/);
+  assert.match(html, /<div class="insight-more"><div class="insight-more-body"><p>More\.<\/p><!--more--><\/div><\/div>/);
+  assert.doesNotMatch(html, /<details|<summary|Why\?/);
 });
 
-test('routine reviews put supporting detail behind Why without duplicating it', () => {
+test('routine reviews list supporting detail under the key line without duplicating it', () => {
   const insight = { key: 'The main reason.', support: 'A supporting detail.', paragraphs: ['More.'] };
   const routine = insightHtml(insight, { showSupport: false });
   assert.match(routine, /insight-key">The main reason\.<\/p>/);

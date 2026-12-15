@@ -769,9 +769,10 @@ export function renderReview(questions, { compact = false } = {}) {
   if (!questions?.length) return '';
   return questions.map((q) => {
     const r = questionType(q).review(q);
-    // compact (the end-of-hand list of every decision): one line each, the graphic folded away.
+    // compact (the full analysis's list of answers): a one-line heading each, open so the whole
+    // analysis is one click from the brief verdict; tapping a heading folds it away.
     if (compact) {
-      return `<details class="panel pq-review-item is-compact ${r.correct ? 'is-correct' : 'is-wrong'}">
+      return `<details class="panel pq-review-item is-compact ${r.correct ? 'is-correct' : 'is-wrong'}" open>
       <summary class="pq-review-head"><strong>${esc(r.title)}</strong><span class="pq-mark">${r.correct ? '✓ Right' : '✗ Missed'}</span></summary>
       <p>${cardTiles(esc(r.text))}</p>
       ${r.html}

@@ -112,7 +112,7 @@ const kindKey = (id) => (AGGRESSIVE.has(kindOf(id)) ? 'aggressive' : kindOf(id))
 /**
  * The reasons for a decision as tagged sentences, each with a weight: how much it explains this
  * spot rather than any spot. The heaviest one becomes the key line shown under the verdict; the
- * others go behind "Why?". Generic filler ("a bigger pot helps", "betting puts the decision on
+ * others follow it in the full analysis. Generic filler ("a bigger pot helps", "betting puts the decision on
  * them") is not written at all: every sentence names something about this hand, board or price.
  */
 function reasonPool(best, ctx, { reasoning = null, other = null, accepted = false, sized = null, tone = null } = {}) {
@@ -122,7 +122,7 @@ function reasonPool(best, ctx, { reasoning = null, other = null, accepted = fals
   const kind = kindOf(best.id);
   const priced = nums.equity != null && nums.need != null;
   const conflicts = priced && nums.closes && ((kind === 'call' && nums.equity < nums.need) || (kind === 'fold' && nums.equity > nums.need));
-  // What the play is: first behind "Why?", and the key line only when nothing else explains it.
+  // What the play is: first under the key line, and the key line only when nothing else explains it.
   const share = kindShares(result.actions ?? [best]).get(kindKey(best.id)) ?? best.frequency;
   const clear = share >= 90 && result?.confidence?.bars !== 1 ? 'a clear' : share >= 60 ? 'mostly a' : 'a close';
   const hand = `${handPhrase(spot)} ${situation(spot, opp)}`;
@@ -305,7 +305,7 @@ function whyNotText(alt, best, { spot, read, nums }) {
 
 /**
  * The write-up: { heading, key, paragraphs } (HTML, glossary-marked), or null. `key` is the one line
- * that explains this spot best; `paragraphs` are the rest, shown behind "Why?". `full: false` (an
+ * that explains this spot best; `paragraphs` are the rest, shown under it in the full analysis. `full: false` (an
  * obvious spot played wrong) keeps only why your pick was worse plus the basics. `brief` returns
  * the key line alone, and nothing when no reason is specific enough to be worth a line.
  */
@@ -338,11 +338,11 @@ export function decisionInsight({ spot, result, read = null, chosen = null, ques
   // A pick that was fine gets a note only when something specific explains the spot.
   const fine = tone ? tone !== 'miss' : !other || accepted;
   if (!key || (!lesson && ((brief && key.weight < 75) || (fine && key.weight < 30)))) return null;
-  // Behind "Why?": what the play is, then the reasons by weight, then where you stand.
+  // Under the key line: what the play is, then the reasons by weight, then where you stand.
   const order = ['lesson', 'what', ...ranked.filter((x) => !['lesson', 'what', 'read'].includes(x.tag)).map((x) => x.tag), 'read'];
   // The verdict already shows what a pick cost, so a bare EV line only appears as the key line.
   // The strongest specific reason after the lesson stays visible under it (a solved neighbor hand,
-  // a thin price, a river value target, the specific cost of your pick); the rest go behind "Why?".
+  // a thin price, a river value target, the specific cost of your pick); the rest follow it.
   const SUPPORT = ['neighbor', 'thin', 'river', 'exploit', 'range-check', 'narrow', 'whynot', 'bluff-price', 'size', 'semi', 'blocker'];
   const support = lesson && !brief ? ranked.find((x) => x !== key && SUPPORT.includes(x.tag) && x.weight >= 45 && x.text !== key.text) ?? null : null;
   const rest = brief ? [] : pool.filter((x) => x !== key && x !== support && x.tag !== 'cost').sort((x, y) => order.indexOf(x.tag) - order.indexOf(y.tag));
@@ -464,10 +464,12 @@ export function insightHtml(insight, { showSupport = true } = {}) {
   if (!insight) return '';
   const paragraphs = !showSupport && insight.support ? [insight.support, ...insight.paragraphs] : insight.paragraphs;
   // <!--more--> is where the panel adds the range bar and the tested factors (ui.js coachingPanel).
+  // The analysis only reaches this full write-up after "Say more", so every reason shows at once:
+  // no second disclosure to open.
   return `<div class="decision-insight">
     <p class="insight-key">${insight.key}</p>
     ${showSupport && insight.support ? `<p class="insight-support">${insight.support}</p>` : ''}
     ${insight.caveat ? `<p class="insight-caveat">${safe(insight.caveat)}</p>` : ''}
-    <details class="insight-more"><summary>Why?</summary><div class="insight-more-body">${paragraphs.map((p) => `<p>${p}</p>`).join('')}<!--more--></div></details>
+    <div class="insight-more"><div class="insight-more-body">${paragraphs.map((p) => `<p>${p}</p>`).join('')}<!--more--></div></div>
   </div>`;
 }

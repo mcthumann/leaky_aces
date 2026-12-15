@@ -330,10 +330,10 @@ export function coachingPanel(result, status, { read = null, compact = false, re
   // insight (insight.js): the plain-English write-up replaces the deciding-factor card and takeaway;
   // the range read bar stays under it as the picture of the same numbers.
   // With a write-up, its key line stays visible. The range bar, what drove it, and an exploit note
-  // that did not change the play go behind its "Why?" with the rest of the reasons.
+  // that did not change the play follow it with the rest of the reasons, all shown at once.
   const extra = `${result.exploit?.flipped ? '' : exploitHtml}${read ? readBlock(read) : ''}${drivers ? `<div class="coach-factors is-drivers"><div class="factor-heading">What drove it</div>${drivers}</div>` : ''}`;
   const insightBody = insight
-    ? insight.html.replace('<!--more-->', extra).replace(/<details class="insight-more"><summary>Why\?<\/summary><div class="insight-more-body"><\/div><\/details>/, '')
+    ? insight.html.replace('<!--more-->', extra).replace('<div class="insight-more"><div class="insight-more-body"></div></div>', '')
     : '';
   const body = insight
     ? `<div class="action-reasons has-insight">${result.exploit?.flipped ? exploitHtml : ''}${insightBody}</div>`
@@ -352,7 +352,7 @@ export function coachingPanel(result, status, { read = null, compact = false, re
     <div class="coaching-body">
       ${status === 'error' ? '<p class="coach-error" role="status">Live coaching is unavailable. Showing the built-in analysis.</p>' : ''}
       ${body}
-      ${insight && status === 'ready' && result.summary ? `<details class="coach-factors"><summary class="factor-heading">AI coach note</summary><p>${safe(result.summary)}</p></details>` : ''}
+      ${insight && status === 'ready' && result.summary ? `<div class="coach-factors"><div class="factor-heading">AI coach note</div><p>${safe(result.summary)}</p></div>` : ''}
       ${drivers && !insight ? `<div class="coach-factors is-drivers"><div class="factor-heading">What drove it</div>${drivers}</div>` : ''}
     </div>
   </section>`;

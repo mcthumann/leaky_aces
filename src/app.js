@@ -193,7 +193,7 @@ const S = {
   result: null,
   previous: null,
   deltaReason: '',
-  rangesOpen: false,
+  rangesOpen: true,
   siteGuideOpen: false,
   editorOpen: false,
   scenarioInputTimer: null,
@@ -3725,7 +3725,7 @@ function setRoom(mode, { initial = false, playToday = false } = {}) {
   S.reviewReplay = null;
   S.editorOpen = false;
   S.practice = null;
-  S.rangesOpen = false;
+  S.rangesOpen = true;
   if (mode === 'daily') {
     if (playToday) return openDaily(utcDateString());
     openBoards();
