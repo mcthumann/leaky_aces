@@ -65,7 +65,7 @@ import { handRecap, narrowSpotRanges } from './range-recap.js';
 import { rangeRead, rangeSummary, decidingFactor, explanationNeed, handKind } from './hand-read.js';
 import { decisionInsight, insightHtml, installGlossary } from './insight.js';
 import { createReasoner } from './reasoning.js';
-import { QUESTION_TYPES, allAnswered, answerQuestion, buildPreActQuestions, headsUpOpponent, opponentLine, perceivedRange, renderAsk as renderPreActAsk, renderRangeFeedback, renderReview as renderPreActReview } from './pre-act-questions.js';
+import { QUESTION_TYPES, allAnswered, answerQuestion, buildPreActQuestions, headsUpOpponent, opponentLine, perceivedRange, questionType, renderAsk as renderPreActAsk, renderRangeFeedback, renderReview as renderPreActReview } from './pre-act-questions.js';
 import { VERDICT_WORD, verdictCard, analysisVerdict } from './verdict.js';
 import { play as sfx, setSound, soundOn } from './sound.js';
 import { classifyDrillDomain, decodeHandHistory, HAND_HISTORY_IMPORT_VERSION, handToProfileRecord, parseHandHistory, PROFILE_MIN_SAMPLES } from './hand-history.js';
@@ -1135,9 +1135,11 @@ function answerPreAct(value) {
   // steps are in), so each one shows its result the same way.
   if (question?.answerId != null) {
     p.rangeFeedback = question;
-    if (HISTORY_QUESTIONS.has(question.type)) {
+    // Every graded question counts once, on its first answer (equity and concept answers can be changed).
+    if (!question.counted) {
+      question.counted = true;
       S.session.rangeQuestions.answered += 1;
-      if (question.answerId === question.correctId) S.session.rangeQuestions.correct += 1;
+      if (questionType(question)?.review(question)?.correct) S.session.rangeQuestions.correct += 1;
     }
     render({ animate: false });
     visiblePreAct('[data-command="continue-preact"]')?.focus({ preventScroll: true });
@@ -2259,7 +2261,7 @@ function sessionStats() {
       ${row('Full-hand result', hands ? signedBB(net) : '—')}
       ${winRate == null ? '' : row('Full-hand win rate', `${winRate > 0 ? '+' : winRate < 0 ? '−' : ''}${Math.abs(winRate)} BB/100`)}
       ${row('Decisions in strategy', decisions ? `${matched}/${decisions} (${acc}%)` : '—')}
-      ${row('Range questions correct', rangeQuestions.answered ? `${rangeQuestions.correct}/${rangeQuestions.answered}` : '—')}
+      ${row('Pre-decision questions correct', rangeQuestions.answered ? `${rangeQuestions.correct}/${rangeQuestions.answered}` : '—')}
       ${row('Decision EV lost', `${evLoss > 0 ? '−' : ''}${evLoss} BB`)}
       ${spots.length ? `<div class="ss-head">Accuracy by situation</div>${spots.map((s) => `<div class="ss-spot"><span>${safe(s.name)}</span><i style="--a:${s.acc}%"></i><b>${s.acc}%</b><small>${s.ok}/${s.n}</small></div>`).join('')}` : ''}
     </div>
