@@ -4,7 +4,7 @@ import { buildSpotFromGraphNode } from '../src/knowledge-graph.js';
 import { createSpot } from '../src/game.js';
 import { dailyActionLog, buildDailySpot, DAILY_PUZZLE_BANK } from '../src/daily-puzzles.js';
 import { pairHistory, renderHandLine, studyLine } from '../src/hand-line.js';
-import { analysisVerdict } from '../src/verdict.js';
+import { analysisVerdict, gradeReason } from '../src/verdict.js';
 import { calculateStrategy, evaluateCustomSizing } from '../src/strategy.js';
 
 test('50/50 shows each opener and counts the posted BB once', () => {
@@ -80,5 +80,15 @@ test('a correct minority play is distinguished from the more common alternative'
   const action = { id: 'call', label: 'Call', frequency: 33.1, ev: -0.04, size: 1.5 };
   const html = analysisVerdict({ spot, result: { actions: [best, action] }, action, best, tone: 'good', loss: .04 });
   assert.match(html, /You chose Call.*Correct.*Most used.*Fold · 66.9%/s);
-  assert.match(html, /within 0.04 BB/);
+  assert.match(html, /only 0.04 BB below the best EV/);
+});
+
+test('a correct minority play states its real EV gap, and none when it has the best EV (double-check #5)', () => {
+  const spot = buildSpotFromGraphNode('pf-bb-defend');
+  const best = { id: 'fold', label: 'Fold', frequency: 66.9, ev: 0 };
+  const action = { id: 'call', label: 'Call', frequency: 33.1, ev: 0, size: 1.5 };
+  const html = analysisVerdict({ spot, result: { actions: [best, action] }, action, best, tone: 'good', loss: 0 });
+  assert.match(html, /ties the best EV/);
+  assert.doesNotMatch(html, /0\.04 BB/);
+  assert.match(gradeReason({ tone: 'good', action: { ...action, frequency: 20 }, best, loss: 0.03 }), /Only 0.03 BB below the best EV/);
 });
