@@ -124,7 +124,7 @@ export function renderScenarioEditor(state, { hasLiveHand = false } = {}) {
           ${numberField('Amount to call', 'toCall', state.toCall, 0, state.effectiveStack, 'any', 'bb')}
           ${selectField('Starting stack', 'stackDepth', stackOptions, state.stackDepth)}
           ${numberField('Effective stack', 'effectiveStack', state.effectiveStack, 0.1, state.stackDepth, 'any', 'bb')}
-          ${numberField('SPR', 'spr', spr, 0.01, Math.max(spr, state.stackDepth / Math.max(state.pot, 0.1)), 'any', '×')}
+          ${numberField('SPR', 'spr', spr, 0.01, Math.max(spr, Math.round(state.stackDepth / Math.max(state.pot, 0.1) * 100) / 100), 'any', '×')}
         </div>
       </details>
       ${board.length ? `<details class="scenario-group" data-editor-group="sizes">
