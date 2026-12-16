@@ -15,9 +15,16 @@ serves them to the solver router, loading the pack for the current stack depth o
 6-max, zero rake, card removal on. Sizes match RangeLab's buttons: opens to 2.5 BB
 (the small blind to 3), 3-bets to 3x in position and 4x out of position, 4-bets and later
 2.25x in position and 2.5x out of position, plus an all-in at every decision. No limps.
+A squeeze over cold callers uses the same 3x/4x of the open (7.5 or 10), without adding the
+callers' chips. A game with `caller_extra: 1` (squeezes to 10 to 15) was solved too, but at
+100 iterations its summed gap was 0.035 BB instead of 0.021 and it moved about 9% of the
+heads-up hand strategies by more than 10 points, so the shipped pack keeps the original game.
 
-The pack holds every decision on a line where only two players put chips in voluntarily:
-first in, facing an open, facing a 3-bet, facing a 4-bet, and so on. For each of the 169
+Each pack holds every decision on a line where only two players put chips in voluntarily:
+first in, facing an open, facing a 3-bet, facing a 4-bet, and so on. The 100 BB pack also
+holds the 35 multiway decisions after an open to 2.5 and one or two cold calls, before
+anyone re-raises (squeeze, overcall or fold, including the blinds), with the callers listed
+on each node. 50/50 and the situation map deal these spots. For each of the 169
 hand classes it stores each action's frequency and EV in BB. A decision gets a GTOpen
 reference only when the table size, stack, rake, pot, price, positions and every legal
 action size match a solved node. Anything else falls back to the authored chart.
@@ -26,7 +33,17 @@ GTOpen solves the preflop tree with CFR. Pots that reach the flop are valued by 
 `balanced` model: pairwise all-in equity scaled by fitted, position-aware realization
 weights, with the pot conserved; multiway pots use its coupled-deck equity model. That is
 why the review shows two bars, not three: the preflop strategy is solved, but what happens
-after the flop is modeled.
+after the flop is modeled. Multiway pots are the least reliable part: they are valued at
+showdown equity with no postflop betting, so the review says so for multiway decisions.
+
+## Multiway flops
+
+GTOpen also has a three-player postflop solver, but a flop tree is too big for this kind
+of machine. With the ranges of a CO open, BTN call and BB call, one 33% bet and one
+pot-sized raise per street needs 5.8 GB of compressed arena, and three iterations (with an
+exploitability check after each) did not finish in 400 seconds on 4 CPU cores, where a
+usable solve needs hundreds. The GTOpen bench's "lean" flop needs 22.5 GB. Multiway flop packs need a CUDA GPU (`--features gpu`) or a large
+machine.
 
 GTOpen's `leafnet` mode (a learned correction trained on exact flop solves) was tried first
 and rejected for now. On this 4-core CPU it refreshes the correction every 100 iterations at

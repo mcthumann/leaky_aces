@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { calculateStrategy, exactBenchmark } from '../src/strategy.js';
 import { createGtopenPreflopProvider, GTOPEN_PACKS } from '../src/gtopen-preflop.js';
-import { dealFiftyFifty, explainFiftyFifty, familyEv, gradeFiftyFifty, pairKey, FIFTY_CLEAR } from '../src/fifty-fifty.js';
+import { callersOf, dealFiftyFifty, explainFiftyFifty, familyEv, gradeFiftyFifty, lineSpot, pairKey, FIFTY_CLEAR, MULTIWAY_LINES } from '../src/fifty-fifty.js';
+import { buildSpotFromGraphNode } from '../src/knowledge-graph.js';
 import { renderFifty } from '../src/fifty-ui.js';
 import { handClass } from '../src/coach-lessons.js';
 
@@ -37,9 +38,10 @@ test('every 50/50 pair is two solver-backed spots one detail apart with clear pl
       assert.equal(t.spot.stackDepth, stackDepth);
       assert.ok(deal.labels[t.family]);
     }
-    const differences = [a.spot.heroPosition !== b.spot.heroPosition, a.spot.opponentPosition !== b.spot.opponentPosition, handClass(a.spot.heroCards) !== handClass(b.spot.heroCards)];
+    const callers = (s) => callersOf(s).join();
+    const differences = [a.spot.heroPosition !== b.spot.heroPosition, a.spot.opponentPosition !== b.spot.opponentPosition, callers(a.spot) !== callers(b.spot), handClass(a.spot.heroCards) !== handClass(b.spot.heroCards)];
     assert.equal(differences.filter(Boolean).length, 1, 'one detail differs');
-    assert.equal(a.spot.pot, b.spot.pot);
+    if (deal.change.kind !== 'callers') assert.equal(a.spot.pot, b.spot.pot);
     assert.equal(a.spot.toCall, b.spot.toCall);
   }
   assert.deepEqual(kinds, { same: 3, different: 3 });
@@ -149,7 +151,8 @@ test('ranked pairs agree on frequency and EV across every shipped stack and pay 
       }
     }
     assert.ok(same >= 40 && same <= 80, `${same}/120 shared answers`);
-    assert.equal(templates.size, 4);
+    // Multiway lines are solved at 100 BB only.
+    assert.equal(templates.size, stackDepth === 100 ? 5 : 4);
   }
 });
 
@@ -171,7 +174,7 @@ test('the lesson compares relative EV, even when both actions earn more at the s
 });
 
 test('a focused practice set stays on the lesson and can deal either answer pattern', () => {
-  for (const nodeId of ['pf-bb-defend', 'pf-rfi', 'pf-3bet-ip', 'pf-4bet-oop']) {
+  for (const nodeId of ['pf-bb-defend', 'pf-rfi', 'pf-3bet-ip', 'pf-4bet-oop', 'pf-3way-coldcall']) {
     for (const same of [true, false]) {
       const deal = dealFiftyFifty({ nodeId, same, random, solve: (spot) => exactBenchmark(spot, provider) });
       assert.equal(deal?.nodeId, nodeId);
@@ -188,4 +191,38 @@ test('the two plays always sit in the same order, passive on the left', async ()
   assert.deepEqual(orderPlays(['bet', 'check']), ['check', 'bet']);
   assert.deepEqual(orderPlays(['raise', 'fold']), ['fold', 'raise']);
   assert.deepEqual(orderPlays(['call', 'raise']), ['call', 'raise']);
+});
+
+test('every multiway line is solver-backed, with the squeeze sized like a 3-bet', () => {
+  const base = buildSpotFromGraphNode('pf-3way-coldcall', 100);
+  assert.equal(MULTIWAY_LINES.length, 35);
+  for (const [hero, opener, callers] of MULTIWAY_LINES) {
+    const spot = lineSpot(base, hero, opener, callers);
+    const result = solve(spot);
+    assert.ok(result.exact, `${hero} vs ${opener} + ${callers}`);
+    assert.deepEqual(result.solverMeta.callers, callers);
+    const raise = result.actions.find((a) => a.id === 'raise');
+    const inPosition = !['SB', 'BB'].includes(hero);
+    assert.equal(raise.size + spot.heroCommitted, 2.5 * (inPosition ? 3 : 4), `${hero} squeeze size`);
+  }
+  // A heads-up spot never borrows a multiway answer, and the reverse.
+  const headsUp = lineSpot(base, 'BB', 'CO', []);
+  assert.deepEqual(solve(headsUp).solverMeta.callers, []);
+  assert.equal(lineSpot(base, 'BB', 'CO', ['UTG']), null, 'a caller acts after the opener');
+});
+
+test('multiway 50/50 pairs change one seat, a caller, or the hand, and say so', () => {
+  const kinds = new Set();
+  for (let i = 0; i < 16; i++) {
+    const deal = dealFiftyFifty({ solve, random, nodeId: 'pf-3way-coldcall', same: i % 2 === 0 });
+    assert.ok(deal, `multiway deal ${i}`);
+    kinds.add(deal.change.kind);
+    assert.ok(deal.tables.some((t) => t.spot.playersInPot >= 3));
+    const lesson = explainFiftyFifty(deal);
+    assert.doesNotMatch(lesson.headline + lesson.why + lesson.takeaway, /NaN|undefined|null/);
+    if (deal.change.kind === 'callers') assert.match(lesson.takeaway, /makes the pot/);
+    const html = renderFifty({ deal, picks: null });
+    assert.match(html, / called · /);
+  }
+  assert.ok(kinds.has('callers'), [...kinds].join());
 });

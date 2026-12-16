@@ -14,7 +14,9 @@ if (config.rake_pct !== 0) throw new Error('RangeLab grades zero-rake games; re-
 // RangeLab lets only the small blind complete. A solve with limping allowed is used for the
 // small blind's unopened pots and the lines that follow its raise, and nothing else.
 const sbComplete = config.limp === true;
-const keep = (node) => !sbComplete || (node.raisers.length === 0 ? node.actor === 'SB' : node.raisers[0].position === 'SB');
+const limpKeep = (node) => !sbComplete || (node.raisers.length === 0 ? node.actor === 'SB' : node.raisers[0].position === 'SB');
+// Multiway decisions are kept after a standard open only, not after an all-in called cold.
+const keep = (node) => limpKeep(node) && !(node.callers?.length && node.raisers[0].to >= config.stack - 1e-9);
 const gap = source.brGapBB.reduce((sum, value) => sum + value, 0);
 const pack = {
   engine: 'GTOpen (Apache-2.0) https://github.com/MatthewPDingle/GTOpen',
@@ -37,6 +39,7 @@ const pack = {
   nodes: source.nodes.filter(keep).map((node) => ({
     actor: node.actor,
     raisers: node.raisers,
+    ...(node.callers?.length ? { callers: node.callers } : {}),
     pot: node.pot,
     invested: node.invested,
     toCall: node.toCall,

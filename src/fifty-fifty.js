@@ -4,7 +4,8 @@
  * opener's seat). Half the time the solver's leading play differs between them, half the time it
  * is the same. The player answers each table.
  *
- * The preflop dealer uses GTOpen. The postflop dealer uses the DCFR packs (fifty-postflop.js). A pair is
+ * The preflop dealer uses GTOpen, including multiway pots: an open with one or two cold callers,
+ * where the extra player (or one fewer) can be the detail that changes. The postflop dealer uses the DCFR packs (fifty-postflop.js). A pair is
  * only dealt when both spots are solver-backed (`result.exact`) and both plays are clear, so the
  * right answer is never a coin flip.
  */
@@ -19,16 +20,61 @@ const RANKS = '23456789TJQKA';
 /** A play counts as clear when its family takes at least this share of the strategy. */
 export const FIFTY_CLEAR = 70;
 
+const SIX_MAX = ['UTG', 'HJ', 'CO', 'BTN', 'SB', 'BB'];
+
 /**
- * Templates: the curriculum's preflop heads-up spots, plus the seats each can move between
- * without changing the price (so a seat change keeps the rest of the spot identical).
+ * Every multiway line the GTOpen packs solve: an open, then one or two cold calls from the seats
+ * between the opener and the hero. `[hero, opener, callers]`.
+ */
+export const MULTIWAY_LINES = Object.freeze(SIX_MAX.flatMap((hero, h) => SIX_MAX.slice(0, h).flatMap((opener, o) => {
+  if (opener === 'SB') return [];
+  const between = SIX_MAX.slice(o + 1, h);
+  const one = between.map((caller) => [hero, opener, [caller]]);
+  const two = between.flatMap((x, i) => between.slice(i + 1).map((y) => [hero, opener, [x, y]]));
+  return [...one, ...two];
+})));
+
+/**
+ * Templates: the curriculum's preflop spots, plus the seats each can move between without
+ * changing the price (so a seat change keeps the rest of the spot identical). The multiway
+ * template moves between the lines above, and can also add or remove a caller.
  */
 export const FIFTY_TEMPLATES = Object.freeze([
   { nodeId: 'pf-rfi', heroSeats: ['UTG', 'HJ', 'CO', 'BTN'] },
   { nodeId: 'pf-bb-defend', openerSeats: ['UTG', 'HJ', 'CO', 'BTN'] },
   { nodeId: 'pf-3bet-ip', pairs: [['HJ', 'UTG'], ['CO', 'UTG'], ['CO', 'HJ'], ['BTN', 'UTG'], ['BTN', 'HJ'], ['BTN', 'CO']] },
   { nodeId: 'pf-4bet-oop' },
+  { nodeId: 'pf-3way-coldcall', lines: MULTIWAY_LINES },
 ]);
+
+/** The players besides the hero and the opener in a preflop pot. */
+export const callersOf = (spot) => (spot.activePositions ?? []).filter((p) => p !== spot.heroPosition && p !== spot.opponentPosition);
+
+/**
+ * A facing-an-open spot for one line: `opener` raised to 2.5 (the small blind's 3 is not used),
+ * `callers` called, and the hero acts. With no callers it is the heads-up spot.
+ */
+export function lineSpot(spot, hero, opener, callers = []) {
+  const o = SIX_MAX.indexOf(opener);
+  const h = SIX_MAX.indexOf(hero);
+  if (o < 0 || h <= o || opener === 'SB' || callers.some((c) => SIX_MAX.indexOf(c) <= o || SIX_MAX.indexOf(c) >= h)) return null;
+  const posted = hero === 'BB' ? 1 : hero === 'SB' ? 0.5 : 0;
+  const sbDead = hero === 'SB' || callers.includes('SB') ? 0 : 0.5;
+  const pot = 2.5 * (1 + callers.length) + sbDead + (hero === 'SB' ? 0.5 : 0) + 1;
+  const ordered = SIX_MAX.filter((p) => p === opener || callers.includes(p) || p === hero);
+  return {
+    ...spot,
+    spotType: hero === 'BB' ? 'blind-defense' : callers.length ? 'squeeze' : 'three-bet',
+    heroPosition: hero,
+    opponentPosition: opener,
+    activePositions: ordered,
+    playersInPot: ordered.length,
+    heroCommitted: posted,
+    pot,
+    toCall: 2.5 - posted,
+    effectiveStack: Math.round((spot.stackDepth - posted) * 100) / 100,
+  };
+}
 
 const FAMILY_LABEL = { fold: 'Fold', check: 'Check', call: 'Call', raise: 'Raise', bet: 'Bet', 'all-in': 'All-in' };
 const family = (id) => (id.startsWith('bet') ? 'bet' : id);
@@ -79,6 +125,13 @@ function shuffle(out, random) {
 function changeOf(a, b) {
   if (a.heroPosition !== b.heroPosition) return { kind: 'hero-seat' };
   if (a.opponentPosition !== b.opponentPosition) return { kind: 'opener-seat' };
+  const [ca, cb] = [callersOf(a), callersOf(b)];
+  if (ca.length !== cb.length) {
+    const more = ca.length > cb.length ? ca : cb;
+    const fewer = more === ca ? cb : ca;
+    return { kind: 'callers', seats: more.filter((p) => !fewer.includes(p)) };
+  }
+  if (ca.some((p) => !cb.includes(p))) return { kind: 'caller-seat', seats: [...ca, ...cb].filter((p) => !(ca.includes(p) && cb.includes(p))) };
   const cards = [0, 1].filter((i) => a.heroCards[i] !== b.heroCards[i]);
   if (handClass(a.heroCards) !== handClass(b.heroCards)) return { kind: 'hand', cards };
   return null;
@@ -94,7 +147,24 @@ function neighbours(spot, template, random) {
       if (hero === spot.heroPosition && opener !== spot.opponentPosition) out.push(withSeats(spot, { hero, opener }));
     }
   }
+  if (template.lines) out.push(...multiwayNeighbours(spot));
   return shuffle(out.filter(Boolean), random);
+}
+
+/** One seat changes: the opener, a caller, a caller joins or a caller folds (down to heads-up). */
+function multiwayNeighbours(spot) {
+  const hero = spot.heroPosition;
+  const opener = spot.opponentPosition;
+  const callers = callersOf(spot);
+  const out = [];
+  const between = SIX_MAX.slice(SIX_MAX.indexOf(opener) + 1, SIX_MAX.indexOf(hero));
+  for (const other of SIX_MAX) if (other !== opener && !callers.includes(other)) out.push(lineSpot(spot, hero, other, callers));
+  for (const seat of between.filter((p) => !callers.includes(p))) {
+    for (const gone of callers) out.push(lineSpot(spot, hero, opener, callers.map((c) => (c === gone ? seat : c))));
+    if (callers.length < 2) out.push(lineSpot(spot, hero, opener, [...callers, seat]));
+  }
+  for (const gone of callers) out.push(lineSpot(spot, hero, opener, callers.filter((c) => c !== gone)));
+  return out;
 }
 
 export function clearRead(result) {
@@ -109,6 +179,10 @@ export function clearRead(result) {
 
 function templateSpot(template, stackDepth, random) {
   let spot = buildSpotFromGraphNode(template.nodeId, stackDepth);
+  if (template.lines) {
+    const [hero, opener, callers] = template.lines[Math.floor(random() * template.lines.length)];
+    return lineSpot(spot, hero, opener, callers);
+  }
   if (template.heroSeats) spot = withSeats(spot, { hero: template.heroSeats[Math.floor(random() * template.heroSeats.length)] });
   if (template.openerSeats) spot = withSeats(spot, { opener: template.openerSeats[Math.floor(random() * template.openerSeats.length)] });
   if (template.pairs) {
@@ -185,7 +259,8 @@ function alternative(tables, right, nearby) {
 /** The same pair in either order has one key, so a session doesn't repeat it. */
 export function pairKey(a, b) {
   const one = (s) => s.board?.length
-    ? [s.id, s.board.join(''), [...s.heroCards].sort().join(''), s.stackDepth].join(':') : `${s.heroPosition}>${s.opponentPosition}:${handClass(s.heroCards)}:${s.stackDepth}`;
+    ? [s.id, s.board.join(''), [...s.heroCards].sort().join(''), s.stackDepth].join(':')
+    : `${s.heroPosition}>${[s.opponentPosition, ...callersOf(s)].join('+')}:${handClass(s.heroCards)}:${s.stackDepth}`;
   return [one(a), one(b)].sort().join('|');
 }
 
@@ -256,6 +331,30 @@ function changeWords(deal) {
       takeaway: `${later.heroPosition} has ${Math.min(na, nb)} players left to act instead of ${Math.max(na, nb)}. Fewer players can wake up with a hand.`,
       tag: (spot) => at(spot),
       why: 'Later seats can open a wider range. They face fewer potential 3-bets and have position when only a blind calls.',
+    };
+  }
+  if (kind === 'callers') {
+    const [few, many] = [a, b].sort((x, y) => callersOf(x).length - callersOf(y).length);
+    const seats = deal.change.seats;
+    const ways = (s) => `${s.playersInPot ?? 2}-way`;
+    return {
+      what: `${ways(few)} vs ${ways(many)}`,
+      tag: (spot) => (spot === many ? `with ${seats.join(' and ')} in` : callersOf(spot).length ? `with only ${callersOf(spot).join(' and ')} in` : 'heads-up'),
+      takeaway: `${seats.join(' and ')} calling makes the pot ${many.pot} BB instead of ${few.pot} BB for the same ${a.toCall} BB call, but you now have to beat ${many.playersInPot - 1} players instead of ${few.playersInPot - 1}.`,
+      why: 'Each caller improves your price, but your hand is best less often, and a raise has to get more players to fold. Pairs and suited, connected hands that make strong hands keep their value multiway. Offsuit hands that win as top pair with a weak kicker lose it.',
+    };
+  }
+  if (kind === 'caller-seat') {
+    const order = positionsFor(a.players);
+    const [x, y] = deal.change.seats;
+    const behind = (seat) => order.indexOf(seat) > order.indexOf(a.heroPosition) || a.heroPosition === 'SB' || a.heroPosition === 'BB';
+    return {
+      what: `${x} vs ${y} calling`,
+      tag: (spot) => `with ${callersOf(spot).join(' and ')} in`,
+      takeaway: `Same price and the same number of players. Only who called the ${a.opponentPosition} open changes, ${x} or ${y}.`,
+      why: behind(x) || behind(y)
+        ? 'A caller in a later seat will have position on you after the flop, and a cold call from a seat with more players behind it is usually a stronger range.'
+        : 'A cold call from an earlier seat, with more players still to act behind it, is usually a stronger range than one from a later seat.',
     };
   }
   if (kind === 'opener-seat') {
@@ -329,7 +428,7 @@ export function explainFiftyFifty(deal) {
     return {
       cards: sortedCards(t.spot.heroCards).map(cardText).join(' '),
       seat: t.spot.heroPosition,
-      versus: t.spot.spotType === 'rfi' ? null : t.spot.opponentPosition,
+      versus: t.spot.spotType === 'rfi' ? null : [t.spot.opponentPosition, ...(t.spot.board?.length ? [] : callersOf(t.spot))].join(' + '),
       play: deal.labels[t.family],
       rate: Math.round(t.rate),
       ev: bb2(ev),

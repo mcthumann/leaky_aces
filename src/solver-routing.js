@@ -36,6 +36,9 @@ export function solverConfidence(result) {
   if (result.solverOrigin !== 'verified') {
     return { bars: 2, reason: 'The reference matches this decision. Solver provenance and convergence are unverified.' };
   }
+  if (meta?.modeledContinuation && meta.callers?.length) {
+    return { bars: 2, reason: 'A GTOpen preflop solve matches this multiway decision. Pots that reach the flop with three or more players are valued at showdown equity, with no postflop betting.' };
+  }
   if (meta?.modeledContinuation) {
     return { bars: 2, reason: 'A GTOpen preflop solve matches this decision. Pots that reach the flop are valued by the GTOpen equity-realization model, not a full postflop solve.' };
   }

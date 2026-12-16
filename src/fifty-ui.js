@@ -5,7 +5,7 @@
  * the same at both. Once both tables have a pick, both reveal the solver's answer. The changed detail glows.
  */
 import { historyControl, pairHistory } from './hand-line.js';
-import { explainFiftyFifty } from './fifty-fifty.js';
+import { callersOf, explainFiftyFifty } from './fifty-fifty.js';
 import { positionsFor } from './ranges.js';
 import { card as tableCard } from './table.js';
 import { icon, safe } from './ui.js';
@@ -17,7 +17,7 @@ const SEAT = (i, n) => {
 const amount = (n) => String(Math.round(n * 100) / 100);
 const TONE = { fold: 'fold', check: 'check', call: 'call', raise: 'raise', bet: 'raise', 'all-in': 'jam' };
 
-/** Chips in front of each seat: the blinds, the opener's bet, any 3-bet and the hero's own chips. */
+/** Chips in front of each seat: the blinds, the opener's bet, any callers, any 3-bet and the hero's own chips. */
 function seatChips(spot) {
   const chips = new Map();
   if (spot.board?.length) return chips;
@@ -30,7 +30,9 @@ function seatChips(spot) {
     return chips;
   }
   const facing = (spot.toCall ?? 0) + invested;
-  if (spot.spotType === 'blind-defense' && hero !== 'SB' && villain !== 'SB') chips.set('SB', 0.5);
+  if (['blind-defense', 'squeeze'].includes(spot.spotType) && hero !== 'SB' && villain !== 'SB') chips.set('SB', 0.5);
+  if (spot.spotType === 'squeeze' && hero !== 'BB') chips.set('BB', 1);
+  for (const caller of callersOf(spot)) chips.set(caller, facing);
   if (hero === 'BB' || hero === 'SB') chips.set(hero, invested || (hero === 'BB' ? 1 : 0.5));
   else if (invested) chips.set(hero, invested);
   chips.set(villain, facing);
@@ -48,7 +50,9 @@ function table(t, i, deal, view) {
   const answered = isAnswered(view.picks);
   const picked = view.picks?.[i] ?? null;
   const right = answered && picked === t.family;
-  const glowSeat = (pos) => (change.kind === 'hero-seat' && pos === spot.heroPosition) || (change.kind === 'opener-seat' && pos === spot.opponentPosition);
+  const callers = spot.board?.length ? [] : callersOf(spot);
+  const glowSeat = (pos) => (change.kind === 'hero-seat' && pos === spot.heroPosition) || (change.kind === 'opener-seat' && pos === spot.opponentPosition)
+    || (['callers', 'caller-seat'].includes(change.kind) && change.seats?.includes(pos) && callers.includes(pos));
   const heroCards = spot.heroCards.map((c, k) => tableCard(c, { size: 'md', extra: change.kind === 'hand' && change.cards?.includes(k) ? 'ff-diff' : '' })).join('');
   const buttons = deal.plays.map((fam) => {
     const state = !answered ? '' : fam === t.family ? ' is-answer' : fam === picked ? ' is-wrong' : ' is-dim';
@@ -61,7 +65,7 @@ function table(t, i, deal, view) {
       <div class="rail"><div class="felt"><div class="felt-ring"></div></div></div>
       ${seats.map((pos, k) => {
         const { x, y } = SEAT(k, seats.length);
-        const role = pos === spot.heroPosition ? 'is-hero' : pos === spot.opponentPosition ? 'is-villain' : '';
+        const role = pos === spot.heroPosition ? 'is-hero' : pos === spot.opponentPosition || callers.includes(pos) ? 'is-villain' : '';
         const chip = chips.get(pos);
         return `<div class="ff-seat ${role}${glowSeat(pos) ? ' ff-diff' : ''}" style="left:${x.toFixed(1)}%;top:${y.toFixed(1)}%">
           ${pos === spot.heroPosition ? `<span class="ff-cards">${heroCards}</span>` : ''}
@@ -72,7 +76,7 @@ function table(t, i, deal, view) {
       <div class="ff-center">
         <span class="ff-pot">Pot ${amount(spot.pot)} BB</span>
         ${spot.board?.length ? `<span class="ff-board">${spot.board.map((c) => tableCard(c, { size: 'board' })).join('')}</span>` : ''}
-        <span class="ff-price">${spot.board?.length && !spot.toCall ? spot.opponentPosition + ' checks' : spot.spotType === 'rfi' ? 'First in' : `${amount(spot.toCall)} BB to call`}</span>
+        <span class="ff-price">${spot.board?.length && !spot.toCall ? spot.opponentPosition + ' checks' : spot.spotType === 'rfi' ? 'First in' : `${callers.length ? `${safe(callers.join(' and '))} called · ` : ''}${amount(spot.toCall)} BB to call`}</span>
       </div>
       ${answered ? `<span class="ff-mark" aria-label="${right ? 'Right' : 'Wrong'}">${icon(right ? 'check' : 'close', 22)}</span>` : ''}
     </div>

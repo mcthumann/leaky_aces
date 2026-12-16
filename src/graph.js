@@ -123,6 +123,12 @@ function others(hero, villain, seats, ways) {
   return pool.slice(0, Math.max(0, ways - 2));
 }
 
+/** The seat that called the open before the hero: the one just before the hero. */
+function coldCaller(seats, opener, hero) {
+  const between = after(seats, opener).filter((p) => seats.indexOf(p) < seats.indexOf(hero));
+  return between.at(-1);
+}
+
 /** Typical pot (BB) and per-player investment when the flop is dealt. */
 function potSize(potType, ways, members, seats) {
   const inPot = new Set(members);
@@ -180,11 +186,12 @@ function buildSpot(id, hero, villain, players) {
     if (node.pre === 'open' || node.pre === 'limp' || (node.pre === 'bvb' && hero === 'SB')) { toCall = sbHero ? 0.5 : 1; }
     else if (node.pre === 'bvb') { pot = 4; toCall = 2; spotType = 'blind-defense'; }
     else if (node.pre === 'vs-open') { pot = 4; toCall = hero === 'BB' ? 1.5 : hero === 'SB' ? 2 : 2.5; if (hero === 'BB') spotType = 'blind-defense'; }
-    else if (node.pre === 'vs-open-caller') { pot = 6.5; toCall = hero === 'BB' ? 1.5 : hero === 'SB' ? 2 : 2.5; }
+    else if (node.pre === 'vs-open-caller') { pot = coldCaller(seats, villain, hero) === 'SB' ? 6 : 6.5; toCall = hero === 'BB' ? 1.5 : hero === 'SB' ? 2 : 2.5; }
     else if (node.pre === 'vs-limp') { pot = 2.5; toCall = hero === 'BB' ? 0 : hero === 'SB' ? 0.5 : 1; }
     else if (node.pre === 'vs-3bet') { const s = ['SB', 'BB'].includes(villain) ? 10 : 7.5; pot = 2.5 + s + (['SB', 'BB'].includes(villain) ? (villain === 'SB' ? 1 : 0.5) : 1.5); toCall = s - 2.5; eff = 100; }
     else if (node.pre === 'vs-4bet') { const s = ['SB', 'BB'].includes(hero) ? 10 : 7.5; pot = s + 23 + (['SB', 'BB'].includes(hero) ? (hero === 'SB' ? 1 : 0.5) : 1.5); toCall = 23 - s; }
-    const activePositions = [hero, villain, ...others(hero, villain, seats, node.pre === 'vs-open-caller' ? 3 : 2)];
+    // The caller of an open sits between the opener and the hero: they called before the hero acts.
+    const activePositions = [hero, villain, ...(node.pre === 'vs-open-caller' ? [coldCaller(seats, villain, hero)] : [])];
     return { ...base, mode: 'preflop', street: 'preflop', spotType, title: `${node.title} · ${hero} vs ${villain}`, board: [], pot: round(pot), toCall: round(toCall), effectiveStack: eff, activePositions, playersInPot: activePositions.length };
   }
   const street = node.col === 'pot' ? 'flop' : node.col;

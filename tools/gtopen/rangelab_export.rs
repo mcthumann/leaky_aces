@@ -3,7 +3,9 @@
 //!     cargo run --release --example rangelab_export -- GAME.json ITERATIONS TARGET_GAP OUT.json
 //!
 //! Exports each action node reached by a line with no calls and at most two
-//! raisers (first in, facing an open, facing a 3-bet, facing a 4-bet, ...).
+//! raisers (first in, facing an open, facing a 3-bet, facing a 4-bet, ...),
+//! plus each decision after an open and one or two cold calls, before anyone
+//! re-raises (squeeze, overcall or fold; the blinds closing a multiway pot).
 //! For every hand class: the average-strategy frequency of each action and
 //! its EV in bb (counterfactual value over the opponents' reach mass).
 use std::{sync::Arc, time::Instant};
@@ -55,9 +57,9 @@ fn export(s: &PreflopSolver, cfg: &PreflopConfig, gaps: &[f64], seconds: f64, ou
 
     let names: Vec<String> = (0..NUM_CLASSES).map(class_label).collect();
     let mut nodes: Vec<Value> = Vec::new();
-    // (path, raisers so far)
-    let mut stack: Vec<(Vec<usize>, Vec<(String, f64)>)> = vec![(vec![], vec![])];
-    while let Some((path, raisers)) = stack.pop() {
+    // (path, raisers so far, players who called the open)
+    let mut stack: Vec<(Vec<usize>, Vec<(String, f64)>, Vec<String>)> = vec![(vec![], vec![], vec![])];
+    while let Some((path, raisers, callers)) = stack.pop() {
         let view = s.node_view(&path)?;
         if view.kind != "action" || view.strategy.is_none() {
             continue;
@@ -82,6 +84,7 @@ fn export(s: &PreflopSolver, cfg: &PreflopConfig, gaps: &[f64], seconds: f64, ou
             nodes.push(json!({
                 "actor": actor,
                 "raisers": raisers.iter().map(|(p, to)| json!({ "position": p, "to": to })).collect::<Vec<_>>(),
+                "callers": callers,
                 "pot": round(view.pot, 2),
                 "invested": round(view.invested[me], 2),
                 "toCall": round(faced - view.invested[me], 2),
@@ -93,16 +96,22 @@ fn export(s: &PreflopSolver, cfg: &PreflopConfig, gaps: &[f64], seconds: f64, ou
             let mut next = path.clone();
             next.push(i);
             match act.kind.as_str() {
-                "fold" | "check" => stack.push((next, raisers.clone())),
-                "raise" | "jam" => {
+                "fold" | "check" => stack.push((next, raisers.clone(), callers.clone())),
+                // A cold call of the open makes the pot multiway: follow it while nobody has re-raised.
+                "call" if raisers.len() == 1 && callers.len() < 2 && raisers[0].0 != actor => {
+                    let mut c = callers.clone();
+                    c.push(actor.clone());
+                    stack.push((next, raisers.clone(), c));
+                }
+                "raise" | "jam" if callers.is_empty() => {
                     let distinct: std::collections::BTreeSet<&String> = raiser_names.iter().cloned().chain([&actor]).collect();
                     if distinct.len() <= 2 {
                         let mut r = raisers.clone();
                         r.push((actor.clone(), act.to));
-                        stack.push((next, r));
+                        stack.push((next, r, vec![]));
                     }
                 }
-                _ => {} // calls make the pot multiway or end preflop
+                _ => {} // other calls end preflop; raises over callers leave the exported lines
             }
         }
     }

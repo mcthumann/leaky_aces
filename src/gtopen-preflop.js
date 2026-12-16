@@ -1,6 +1,7 @@
 // GTOpen preflop reference (Apache-2.0, https://github.com/MatthewPDingle/GTOpen).
-// Precomputed packs of heads-up raising lines from 6-max preflop solves, built by
-// tools/gtopen/ and served from data/solver-packs/. The shipped packs do not allow limping. Each node lists the actor's actions and,
+// Precomputed packs of 6-max preflop solves, built by tools/gtopen/ and served from
+// data/solver-packs/: every heads-up raising line, and (where a pack has them) the decisions
+// after an open and one or two cold calls, before anyone re-raises. The shipped packs do not allow limping. Each node lists the actor's actions and,
 // for every one of the 169 hand classes, the solved frequency and EV (bb) of each action.
 // GTOpen solves the preflop tree with CFR; pots that reach the flop are valued by its
 // equity-realization model, so a match is a strong reference but not a full solve.
@@ -49,8 +50,9 @@ function roundedFrequencies(values) {
 
 /**
  * A solver provider for RangeLab's router: `(state) => record | null`. It answers preflop
- * decisions at the pack's table size, stack and rake when only the hero and the last raiser
- * have put chips in voluntarily, and the legal actions match the solved node one for one.
+ * decisions at the pack's table size, stack and rake when the hero, the last raiser and the
+ * spot's named callers (if any) match a solved line, and the legal actions match the solved
+ * node one for one.
  */
 export function createGtopenPreflopProvider(packs) {
   const providers = (Array.isArray(packs) ? packs : [packs]).map(packProvider);
@@ -78,13 +80,27 @@ function openingRate(node, index) {
   return combos === 1326 ? Math.round(weighted / combos * 1000) / 10 : null;
 }
 
+const sameSeats = (a, b) => a.length === b.length && a.every((seat) => b.includes(seat));
+
+/**
+ * The players besides the hero and the opener who called the open, or null when the spot's
+ * players don't add up. A heads-up spot has none. A multiway spot names its callers in
+ * `activePositions`; the pack only holds lines where nobody has re-raised them.
+ */
+function coldCallers(state) {
+  const inPot = state.playersInPot ?? state.activePositions?.length ?? 2;
+  if (inPot <= 2) return [];
+  const callers = (state.activePositions ?? []).filter((seat) => seat !== state.heroPosition && seat !== state.opponentPosition);
+  return callers.length === inPot - 2 && new Set(callers).size === callers.length ? callers : null;
+}
+
 function packProvider(pack) {
   validatePack(pack);
   const { game } = pack;
   const byActor = new Map();
   const opens = new Map();
   for (const node of pack.nodes) {
-    if (!node.raisers.length) opens.set(node.actor, {
+    if (!node.raisers.length && !node.callers?.length) opens.set(node.actor, {
       node,
       rates: node.actions.map((a, i) => a.kind === 'raise' ? openingRate(node, i) : null),
     });
@@ -95,12 +111,14 @@ function packProvider(pack) {
     if (!state || state.street !== 'preflop' || state.complete || !state.heroCards?.length) return null;
     if ((state.players ?? 6) !== game.players || !close(state.stackDepth ?? 100, game.stack)) return null;
     if ((state.rakeRate ?? 0) !== game.rakeRate) return null;
-    if ((state.playersInPot ?? state.activePositions?.length ?? 2) > 2) return null;
+    const callers = coldCallers(state);
+    if (!callers) return null;
     const invested = preflopCommitted(state);
     const toCall = state.toCall ?? 0;
     const node = (byActor.get(state.heroPosition) ?? []).find((candidate) => {
       const last = candidate.raisers.at(-1);
       if (last && last.position !== state.opponentPosition) return false;
+      if (!sameSeats(candidate.callers ?? [], callers)) return false;
       return close(candidate.pot, state.pot) && close(candidate.toCall, toCall) && close(candidate.invested, invested);
     });
     if (!node) return null;
@@ -144,6 +162,7 @@ function packProvider(pack) {
         gradeWarning,
         priorOpen,
         openerRate: node.raisers.length === 1 ? opening?.rates[openIndex] ?? null : null,
+        callers: node.callers ?? [],
         engine: pack.engine,
         revision: pack.revision,
         iterations: pack.iterations,
