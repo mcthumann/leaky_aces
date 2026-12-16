@@ -211,7 +211,7 @@ export function updateSpot(state, patch) {
     : state.betSizes;
   const replaceHeroRange = Object.hasOwn(patch, 'heroRange') && isRange(patch.heroRange);
   const replaceOpponentRange = Object.hasOwn(patch, 'opponentRange') && isRange(patch.opponentRange);
-  return {
+  const next = {
     ...state,
     players, street, stackDepth, effectiveStack, pot, toCall, heroPosition, opponentPosition, heroCards, board,
     heroRange: isRange(patch.heroRange) ? patch.heroRange : state.heroRange,
@@ -229,6 +229,11 @@ export function updateSpot(state, patch) {
     texture: getBoardTexture(board),
     spr: bb(effectiveStack / pot),
   };
+  // Per-combo ranges (a solved line, daily-puzzles.js) go with the charts they refine.
+  if (isRangeMap(patch.heroRangeWeights) || replaceHeroRange) delete next.heroRangeCombos;
+  if (isRangeMap(patch.opponentRangeWeights) || replaceOpponentRange) delete next.opponentRangeCombos;
+  if (replaceOpponentRange) delete next.streetStartOpponentRangeCombos;
+  return next;
 }
 
 /**
@@ -249,6 +254,14 @@ export function editSpot(state, patch) {
     // The hand's own line no longer leads to this decision; the pot size stands in for how it got here.
     delete next.liveStreetLine;
     delete next.preflopRaises;
+    delete next.handLog;
+  }
+  if (next.board.join() !== state.board.join() || next.heroCards.join() !== state.heroCards.join()) {
+    // A solved line's combos were played on the old cards. The 13x13 charts stay as an estimate.
+    delete next.heroRangeCombos;
+    delete next.opponentRangeCombos;
+    delete next.streetStartOpponentRangeCombos;
+    delete next.handLog;
   }
   if (seatsChanged || next.street !== state.street || next.toCall !== state.toCall) {
     // What the hero already put in, and the wager faced, belonged to the old price.

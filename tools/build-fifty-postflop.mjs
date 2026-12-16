@@ -2,8 +2,9 @@
 // Run from the repo root with node tools/build-fifty-postflop.mjs.
 import { readFile, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
-import { createSpot, updateSpot } from '../src/game.js';
-import { buildSolveRequest, solveWith, wasmRunner, rangeString } from '../src/real-solver.js';
+import { updateSpot } from '../src/game.js';
+import { buildSolveRequest, comboRangeString, solveWith, wasmRunner, rangeString } from '../src/real-solver.js';
+import { fiftyBase } from '../src/fifty-postflop.js';
 
 const wasm = await readFile('solver/rangelab_solver.wasm');
 const run = wasmRunner((await WebAssembly.instantiate(wasm, {})).instance);
@@ -13,18 +14,22 @@ const library = {
   stackDepth: 100, players: 6, rakeRate: 0, spots: [],
 };
 for (const id of ['river-bluff-catch', 'river-thin-value', 'turn-overcard-barrel', 'turn-draw-probe']) {
-  const base = updateSpot(createSpot(id), { players: 6 });
-  const range = rangeString(base.heroRange, base.heroPosition, base.heroRangeWeights, base.players);
+  // The spot as the 50/50 tab deals it: reached by its line, with that line's solved ranges.
+  const base = fiftyBase(id);
+  const range = base.heroRangeCombos
+    ? comboRangeString(base.heroRangeCombos)
+    : rangeString(base.heroRange, base.heroPosition, base.heroRangeWeights, base.players);
   const hands = {};
   const cards = base.street === 'turn'
     ? ['As','Kh','Qs','Jh','Ts','9s','8h','7c','6s','5h','4d','3s','2h']
-    : ['As','Ah','Ks','Kh','Qs','Qh','Js','Jh','Ts','Th','9h','8s','8h','7c','6s','5s','4s','3s','2h'];
+    // A river solve is quick, so try every hand. Only those in the line's range are kept.
+    : [...'AKQJT98765432'].flatMap((rank) => [...'shdc'].map((suit) => rank + suit));
   let request;
   for (const [i, a] of cards.entries()) for (const b of cards.slice(i + 1)) {
     if (base.board.includes(a) || base.board.includes(b)) continue;
     const state = updateSpot(base, { heroCards: [a, b] });
     const built = buildSolveRequest(state);
-    // Never inject an off-range class for just one member of a pair.
+    // Only hands the line's range holds (the solver adds a hand it lacks at a small weight).
     if (built.request.ranges[built.request.hero_player] !== range) continue;
     request = built.request;
     const result = solveWith(run, state);

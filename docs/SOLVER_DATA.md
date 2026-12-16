@@ -10,6 +10,22 @@ The bundled `data/solver-drills/river-100bb.json` reference solves a river subga
 
 The 100 BB button-open, big-blind defense and flop c-bet decks use the app's estimates unless an imported dataset covers both halves of their mix. A rake-matched cash pack needs a licensed or reproducible solver export that documents the table, rake rate and cap, sizes, both starting ranges and exact action line. See [GTO Wizard's cash-game custom-solve inputs](https://help.gtowizard.com/how-to-build-custom-solutions/).
 
+## Daily and 50/50 hand lines
+
+Every postflop Daily puzzle has a `line` (`'CO r3, BB c | BB x, CO b2.15, BB c | BB x'`) that
+`simulation.js` plays as a real hand. That hand is the puzzle's History, and it sets the stacks.
+The line must reach the puzzle's own pot and price, or the puzzle refuses to build. The 50/50
+postflop drills have lines too (`FIFTY_LINES` in `src/fifty-postflop.js`).
+
+On the turn and river, both players' ranges come from the line. `tools/daily-ranges/build.mjs`
+solves each hand from the flop with `solver/examples/line_ranges.rs`, starting from the preflop
+charts and the flop pack's tree with each line's own bets added. It stores every combo's
+preflop weight times its solved chance of playing the line in `src/daily-ranges.js`. Live
+solves get these ranges combo by combo (`comboRangeString`). When the hero faces a bet, the
+opponent starts the street with the range that made that bet and can only make that bet or
+check, so the solve answers the bet that was made. Rebuild after changing a line, and then
+rebuild `data/solver-packs/fifty-postflop.json` with `tools/build-fifty-postflop.mjs`.
+
 ## 1. Solver datasets (exact frequencies and EV)
 
 ### Dataset format

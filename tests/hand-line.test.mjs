@@ -23,7 +23,7 @@ test('card-only pairs share a single history with the runout, opening pots, and 
   const spot = createSpot('river-bluff-catch');
   const html = pairHistory({ tables: [{ spot }, { spot: { ...spot, heroCards: ['Ac', 'Qh'] } }] });
   assert.equal(html.match(/class="hl-street"/g).length, 4);
-  assert.match(html, /reconstructed/);
+  assert.match(html, /estimated from the pot/);
   assert.match(html, /Preflop.*Flop.*Q♦.*Turn.*9♠.*River.*3♣.*Pot 22 BB.*bets 17 BB.*Pot 39 BB.*17 BB to call/s);
 });
 

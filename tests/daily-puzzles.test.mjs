@@ -125,13 +125,13 @@ test('scoreDailyDecision rewards exact action + bet sizing and penalizes wrong b
   assert.equal(wrongAction.emoji, '🟥');
 });
 
-test('WASM-verified river bet-sizing puzzle awards Bullseye for optimal size and penalizes over-sizing', async () => {
+test('WASM-verified river bet-sizing puzzle awards Bullseye for optimal size and penalizes a size far from it', async () => {
   const wasm = await readFile(new URL('../solver/rangelab_solver.wasm', import.meta.url));
   const { instance } = await WebAssembly.instantiate(wasm, {});
   const run = wasmRunner(instance);
   const solver = createRealSolver({ runAsync: async (req) => run(req) });
 
-  const puzzle = DAILY_PUZZLE_BANK.find((p) => p.id === 'daily-rs-thin-aq');
+  const puzzle = DAILY_PUZZLE_BANK.find((p) => p.id === 'daily-rs-nut-flush-sizing');
   const spot = buildDailySpot(puzzle);
   await solver.solve(spot);
   const guide = sizingGuide(spot, solver.provider);
@@ -154,7 +154,8 @@ test('WASM-verified river bet-sizing puzzle awards Bullseye for optimal size and
   assert.equal(optScore.points, MAX_PUZZLE_POINTS);
   assert.equal(optScore.grade, 'perfect');
 
-  const hugeSize = Math.min(spot.effectiveStack, spot.pot * 2.5);
+  // With the nut flush and the line's capped calling range, a quarter-pot bet leaves value behind.
+  const hugeSize = spot.pot * 0.25;
   const overEval = evaluateCustomSizing(spot, hugeSize, solver.provider);
   const overAct = actionTone(overEval.actionLevel.actions.at(-1), overEval.actionLevel.actions);
   const overSize = sizeGrade(overEval.sizingMeta, guide);
@@ -169,7 +170,7 @@ test('WASM-verified river bet-sizing puzzle awards Bullseye for optimal size and
     chosenSize: hugeSize,
     bestSize: guide.bestSize,
   });
-  assert.ok(overScore.points < optScore.points - 30, `expected strong penalty for over-sizing: ${overScore.points} vs ${optScore.points}`);
+  assert.ok(overScore.points < optScore.points - 30, `expected strong penalty for a size far from the best: ${overScore.points} vs ${optScore.points}`);
 });
 
 test('summaries, spoiler-free share text, and UI renderers work cleanly', () => {
@@ -236,4 +237,43 @@ test('every Daily puzzle has a history that ends at the hero with the right pot 
     assert.equal(last.type, spot.toCall > 0 ? 'bet' : 'check', puzzle.id);
     assert.ok(Math.abs(last.pot - spot.pot) < 0.011, `${puzzle.id}: history pot ${last.pot} vs spot ${spot.pot}`);
   }
+});
+
+test('postflop Daily puzzles show the hand that was played, and the solver plays the ranges it leaves', async () => {
+  const { puzzleLine } = await import('../src/hand-line.js');
+  const { buildSolveRequest } = await import('../src/real-solver.js');
+  const { editSpot } = await import('../src/game.js');
+  for (const puzzle of DAILY_PUZZLE_BANK.filter((p) => p.slot !== 'preflop')) {
+    const spot = buildDailySpot(puzzle);
+    assert.ok(spot.handLog?.length, `${puzzle.id} has no played line`);
+    assert.doesNotMatch(puzzleLine(spot), /estimated|Example/, puzzle.id);
+    if (spot.street === 'flop') {
+      assert.equal(spot.heroRangeCombos, undefined, `${puzzle.id} keeps the flop pack's chart ranges`);
+      continue;
+    }
+    // Stacks are what the line leaves: 100 BB less each player's chips in the pot.
+    const invested = spot.handLog.filter((e) => e.position === spot.heroPosition).reduce((sum, e) => sum + e.amount, 0);
+    assert.ok(Math.abs(spot.effectiveStack - (100 - invested - ({ SB: 0.5, BB: 1 }[spot.heroPosition] ?? 0))) < 0.011, puzzle.id);
+    for (const key of ['heroRangeCombos', 'opponentRangeCombos', 'streetStartOpponentRangeCombos']) {
+      const combos = Object.keys(spot[key] ?? {});
+      assert.ok(combos.length > 20, `${puzzle.id} ${key}`);
+      assert.ok(combos.every((c) => !spot.board.includes(c.slice(0, 2)) && !spot.board.includes(c.slice(2))), `${puzzle.id} ${key} holds a board card`);
+    }
+    const { request } = buildSolveRequest(spot);
+    assert.match(request.ranges[0], /^[2-9TJQKA][cdhs][2-9TJQKA][cdhs]/, puzzle.id);
+    assert.match(request.ranges[1], /^[2-9TJQKA][cdhs][2-9TJQKA][cdhs]/, puzzle.id);
+    // Calling the flop leaves fewer combos than the start of the hand, so the line narrows the range.
+    assert.ok(Object.keys(spot.opponentRangeCombos).length < 1000, puzzle.id);
+  }
+  const river = buildDailySpot(DAILY_PUZZLE_BANK.find((p) => p.id === 'daily-rs-thin-aq'));
+  const edited = editSpot(river, { board: ['Qd', '7s', '2c', '9s', '4h'] });
+  assert.equal(edited.heroRangeCombos, undefined);
+  assert.equal(edited.handLog, undefined);
+});
+
+test('a line that does not reach the puzzle price is refused', async () => {
+  const { withLine } = await import('../src/daily-puzzles.js');
+  const spot = buildDailySpot(DAILY_PUZZLE_BANK.find((p) => p.id === 'daily-fl-dry-22-big'));
+  assert.throws(() => withLine(spot, 'CO r2.5, BB c | BB x'), /line reaches 5\.5 BB/);
+  assert.throws(() => withLine(spot, 'CO r3, BB c | BB x, CO b2'), /does not end at the hero/);
 });

@@ -5,6 +5,7 @@ import { createFlopPackProvider } from './flop-packs.js';
 import { buildSolveRequest } from './real-solver.js';
 import { matchesSolverActions, REVIEW_EXPLOITABILITY_TARGET } from './solver-routing.js';
 import { clearRead, orderPlays, pairKey, playLabel } from './fifty-fifty.js';
+import { withLine } from './daily-puzzles.js';
 
 export const LATE_PACK_URL = './data/solver-packs/fifty-postflop.json';
 const TOPICS = {
@@ -14,6 +15,27 @@ const TOPICS = {
   'river-bluff-catch': 'rv-bluff-catch', 'river-thin-value': 'rv-thin-value',
 };
 export const postflopTopic = (id) => Boolean(id) && Object.values(TOPICS).includes(id);
+
+// The hand that leads to each drill spot. Turn and river spots use the ranges solved for their
+// line (tools/daily-ranges/build.mjs), most of them shared with a Daily puzzle on the same line.
+export const FIFTY_LINES = {
+  'flop-dry-cbet': { line: 'CO r3, BB c | BB x' },
+  'flop-paired-cbet': { line: 'BTN r2.5, BB c | BB x' },
+  'flop-wet-cbet': { line: 'BTN r2.5, BB c | BB x' },
+  'flop-monotone-cbet': { line: 'BTN r2.5, BB c | BB x' },
+  'turn-overcard-barrel': { line: 'CO r3, BB c | BB x, CO b2.15, BB c | BB x', ranges: 'daily-tn-overcard-aqs' },
+  // Against a river lead after two called barrels the cutoff's range is mostly sets or air, and
+  // nearly every hand has an obvious answer. Checking the turn back leaves the bluff-catchers.
+  'river-bluff-catch': { line: 'CO r3, BB c | BB x, CO b2.15, BB c | BB x, CO x | BB b7.5', patch: { pot: 18.3, toCall: 7.5 }, ranges: 'fifty-river-bluff-catch' },
+  'river-thin-value': { line: 'CO r3, BB c | BB x, CO b2.15, BB c | BB x, CO b5.6, BB c | BB x', ranges: 'daily-rs-thin-aq' },
+};
+
+/** A 50/50 drill spot with the hand that led to it. */
+export function fiftyBase(id) {
+  const drill = FIFTY_LINES[id];
+  const base = updateSpot(createSpot(id), { players: 6, ...drill?.patch });
+  return drill ? withLine(base, drill.line, drill.ranges) : base;
+}
 const pick = (items, random) => items[Math.floor(random() * items.length)];
 
 function lateResult(record, cards, spot) {
@@ -33,7 +55,7 @@ export function buildFiftyLibrary(pack) {
   const groups = [];
   for (const record of pack.spots) {
     if (!Object.hasOwn(TOPICS, record.id)) continue;
-    const base = updateSpot(createSpot(record.id), { players: 6 });
+    const base = fiftyBase(record.id);
     const node = flop && record.nodes.find((n) => n.actor === base.heroPosition);
     const hands = flop ? node?.hands : record.hands;
     const byCard = new Map();

@@ -65,3 +65,14 @@ test('a changed solve tree or an excessive exploitability gap invalidates a post
   for (const spot of loose.spots) for (const hand of Object.values(spot.hands)) hand.exploitabilityPct = 1;
   assert.deepEqual(buildFiftyLibrary(loose), []);
 });
+
+test('50/50 postflop tables show the hand that led to them, with the ranges that line leaves', async () => {
+  const { fiftyBase } = await import('../src/fifty-postflop.js');
+  const { pairHistory } = await import('../src/hand-line.js');
+  for (const id of ['flop-dry-cbet', 'flop-wet-cbet', 'turn-overcard-barrel', 'river-bluff-catch', 'river-thin-value']) {
+    const spot = fiftyBase(id);
+    assert.ok(spot.handLog?.length, id);
+    assert.doesNotMatch(pairHistory({ tables: [{ spot }, { spot }] }), /estimated/, id);
+    if (spot.street !== 'flop') assert.ok(Object.keys(spot.opponentRangeCombos ?? {}).length > 20, id);
+  }
+});

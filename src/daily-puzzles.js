@@ -12,6 +12,10 @@
  *   5. Boss River Decision (Precomputed river drills + live WASM postflop-solver)
  */
 import { createSpot, preflopCommitted, updateSpot } from './game.js';
+import { DECK, RANGE_HANDS } from './game.js';
+import { canonicalHand } from './preflop-gto.js';
+import { heroDecisionPrice, heroSeat, playLine, seatAt } from './simulation.js';
+import { DAILY_RANGES, DAILY_RANGE_TABLE } from './daily-ranges.js';
 
 export const DAILY_EPOCH = '2026-12-01';
 export const DAILY_COUNT = 5;
@@ -150,6 +154,7 @@ export const DAILY_PUZZLE_BANK = [
     difficulty: 'Standard',
     sizingFocus: true,
     brief: '6-max 100 BB SRP. You opened Cutoff, Big Blind called, and Big Blind checks this dry flop to you.',
+    line: 'CO r3, BB c | BB x',
     patch: {
       players: 6, stackDepth: 100, effectiveStack: 97.5, pot: 6.5, toCall: 0, heroCommitted: 0,
       heroPosition: 'CO', opponentPosition: 'BB', heroCards: ['2d', '2s'], board: ['Qd', '7s', '2c'],
@@ -165,6 +170,7 @@ export const DAILY_PUZZLE_BANK = [
     difficulty: 'Standard',
     sizingFocus: false,
     brief: '6-max 100 BB SRP. Cutoff vs. Big Blind. Big Blind checks to you on a rainbow queen-high texture.',
+    line: 'CO r3, BB c | BB x',
     patch: {
       players: 6, stackDepth: 100, effectiveStack: 97.5, pot: 6.5, toCall: 0, heroCommitted: 0,
       heroPosition: 'CO', opponentPosition: 'BB', heroCards: ['Qh', '4h'], board: ['Qd', '7s', '2c'],
@@ -180,6 +186,7 @@ export const DAILY_PUZZLE_BANK = [
     difficulty: 'Hard',
     sizingFocus: false,
     brief: '6-max 100 BB SRP. Button vs. Big Blind. Big Blind checks a highly connected board to you.',
+    line: 'BTN r2.5, BB c | BB x',
     patch: {
       players: 6, stackDepth: 100, effectiveStack: 97.5, pot: 5.5, toCall: 0, heroCommitted: 0,
       heroPosition: 'BTN', opponentPosition: 'BB', heroCards: ['7h', '7s'], board: ['Jd', 'Td', '9c'],
@@ -195,6 +202,7 @@ export const DAILY_PUZZLE_BANK = [
     difficulty: 'Hard',
     sizingFocus: true,
     brief: '6-max 100 BB SRP. Button vs. Big Blind. Big Blind checks this draw-heavy flop to you.',
+    line: 'BTN r2.5, BB c | BB x',
     patch: {
       players: 6, stackDepth: 100, effectiveStack: 97.5, pot: 5.5, toCall: 0, heroCommitted: 0,
       heroPosition: 'BTN', opponentPosition: 'BB', heroCards: ['Ad', '3c'], board: ['Jd', 'Td', '9c'],
@@ -210,6 +218,7 @@ export const DAILY_PUZZLE_BANK = [
     difficulty: 'Standard',
     sizingFocus: true,
     brief: '6-max 100 BB SRP. Button vs. Big Blind. Big Blind checks a low paired flop to you.',
+    line: 'BTN r2.5, BB c | BB x',
     patch: {
       players: 6, stackDepth: 100, effectiveStack: 97.5, pot: 5.5, toCall: 0, heroCommitted: 0,
       heroPosition: 'BTN', opponentPosition: 'BB', heroCards: ['Th', '3h'], board: ['8s', '8d', '3c'],
@@ -225,6 +234,7 @@ export const DAILY_PUZZLE_BANK = [
     difficulty: 'Hard',
     sizingFocus: true,
     brief: '6-max 100 BB SRP. Button vs. Big Blind. Big Blind checks a single-suit flop to you.',
+    line: 'BTN r2.5, BB c | BB x',
     patch: {
       players: 6, stackDepth: 100, effectiveStack: 97.5, pot: 5.5, toCall: 0, heroCommitted: 0,
       heroPosition: 'BTN', opponentPosition: 'BB', heroCards: ['As', '3c'], board: ['Js', '8s', '3s'],
@@ -240,6 +250,7 @@ export const DAILY_PUZZLE_BANK = [
     difficulty: 'Standard',
     sizingFocus: false,
     brief: '6-max 100 BB SRP. Button vs. Big Blind. Big Blind checks this all-spade flop to you.',
+    line: 'BTN r2.5, BB c | BB x',
     patch: {
       players: 6, stackDepth: 100, effectiveStack: 97.5, pot: 5.5, toCall: 0, heroCommitted: 0,
       heroPosition: 'BTN', opponentPosition: 'BB', heroCards: ['Ac', 'Kd'], board: ['Js', '8s', '3s'],
@@ -258,6 +269,7 @@ export const DAILY_PUZZLE_BANK = [
     difficulty: 'Hard',
     sizingFocus: true,
     brief: '6-max 100 BB SRP. Big Blind called your flop c-bet and checks when an Ace arrives on the turn.',
+    line: 'CO r3, BB c | BB x, CO b2.15, BB c | BB x',
     patch: {
       players: 6, stackDepth: 100, effectiveStack: 95.35, pot: 10.8, toCall: 0, heroCommitted: 0,
       heroPosition: 'CO', opponentPosition: 'BB', heroCards: ['As', 'Qs'], board: ['Qd', '7s', '2c', 'Ah'],
@@ -273,6 +285,7 @@ export const DAILY_PUZZLE_BANK = [
     difficulty: 'Hard',
     sizingFocus: false,
     brief: '6-max 100 BB SRP. Flop checked through. Big Blind leads 5 BB into 6.5 BB on a coordinated turn.',
+    line: 'CO r3, BB c | BB x, CO x | BB b5',
     patch: {
       players: 6, stackDepth: 100, effectiveStack: 97.5, pot: 11.5, toCall: 5, heroCommitted: 0,
       heroPosition: 'CO', opponentPosition: 'BB', heroCards: ['Kh', 'Qh'], board: ['Qc', '9h', '4s', 'Th'],
@@ -288,6 +301,7 @@ export const DAILY_PUZZLE_BANK = [
     difficulty: 'Hard',
     sizingFocus: true,
     brief: '6-max 100 BB SRP. Big Blind called your flop c-bet and checks the Ace turn to you.',
+    line: 'CO r3, BB c | BB x, CO b2.15, BB c | BB x',
     patch: {
       players: 6, stackDepth: 100, effectiveStack: 95.35, pot: 10.8, toCall: 0, heroCommitted: 0,
       heroPosition: 'CO', opponentPosition: 'BB', heroCards: ['Ks', 'Js'], board: ['Qd', '7s', '2c', 'Ah'],
@@ -303,6 +317,7 @@ export const DAILY_PUZZLE_BANK = [
     difficulty: 'Hard',
     sizingFocus: true,
     brief: '6-max 100 BB SRP. Button vs. Big Blind. Big Blind called your flop bet and checks the low brick turn.',
+    line: 'BTN r2.5, BB c | BB x, BTN b4.25, BB c | BB x',
     patch: {
       players: 6, stackDepth: 100, effectiveStack: 92, pot: 14, toCall: 0, heroCommitted: 0,
       heroPosition: 'BTN', opponentPosition: 'BB', heroCards: ['9h', '9d'], board: ['Ks', '9c', '4d', '2h'],
@@ -314,10 +329,11 @@ export const DAILY_PUZZLE_BANK = [
     slot: 'turn',
     baseId: 'turn-overcard-barrel',
     title: 'Board Pairs on the Turn',
-    concept: 'Turn Sizing vs. Cap',
+    concept: 'Turn Bet or Check',
     difficulty: 'Hard',
     sizingFocus: true,
     brief: '6-max 100 BB SRP. Button vs. Big Blind. The middle card pairs on the turn and Big Blind checks.',
+    line: 'BTN r2.5, BB c | BB x, BTN b3.25, BB c | BB x',
     patch: {
       players: 6, stackDepth: 100, effectiveStack: 93, pot: 12, toCall: 0, heroCommitted: 0,
       heroPosition: 'BTN', opponentPosition: 'BB', heroCards: ['As', 'Kc'], board: ['Kh', '8d', '3c', '8s'],
@@ -333,6 +349,7 @@ export const DAILY_PUZZLE_BANK = [
     difficulty: 'Hard',
     sizingFocus: true,
     brief: '6-max 100 BB SRP. After a checked flop, Big Blind probes 6 BB into 7.5 BB on a connecting turn.',
+    line: 'BTN r3.5, BB c | BB x, BTN x | BB b6',
     patch: {
       players: 6, stackDepth: 100, effectiveStack: 96, pot: 13.5, toCall: 6, heroCommitted: 0,
       heroPosition: 'BTN', opponentPosition: 'BB', heroCards: ['Ad', 'Jd'], board: ['Jh', '8d', '3c', 'Td'],
@@ -348,6 +365,7 @@ export const DAILY_PUZZLE_BANK = [
     difficulty: 'Hard',
     sizingFocus: false,
     brief: '6-max 100 BB SRP. Cutoff vs. Big Blind. Big Blind called your flop bet and checks when the third spade lands.',
+    line: 'CO r3, BB c | BB x, CO b2.75, BB c | BB x',
     patch: {
       players: 6, stackDepth: 100, effectiveStack: 94, pot: 12, toCall: 0, heroCommitted: 0,
       heroPosition: 'CO', opponentPosition: 'BB', heroCards: ['Kc', 'Qd'], board: ['Kd', '9s', '4s', '2s'],
@@ -361,11 +379,12 @@ export const DAILY_PUZZLE_BANK = [
     id: 'daily-rs-thin-aq',
     slot: 'river-sizing',
     baseId: 'river-thin-value',
-    title: 'River Thin Value Block Bet',
-    concept: 'River Block Sizing (33%)',
+    title: 'River Thin Value or Check',
+    concept: 'River Value Threshold',
     difficulty: 'Hard',
     sizingFocus: true,
-    brief: '6-max 100 BB. Cutoff vs. Big Blind. Big Blind checks the King river to you in a 22 BB pot. Dial in the exact size.',
+    brief: '6-max 100 BB. Cutoff vs. Big Blind. Big Blind checks the King river to you in a 22 BB pot. Check or pick your exact size.',
+    line: 'CO r3, BB c | BB x, CO b2.15, BB c | BB x, CO b5.6, BB c | BB x',
     patch: {
       players: 6, stackDepth: 100, effectiveStack: 87, pot: 22, toCall: 0, heroCommitted: 0,
       heroPosition: 'CO', opponentPosition: 'BB', heroCards: ['As', 'Qh'], board: ['Qd', '7s', '2c', '9s', 'Kh'],
@@ -381,6 +400,7 @@ export const DAILY_PUZZLE_BANK = [
     difficulty: 'Hard',
     sizingFocus: true,
     brief: '6-max 100 BB. Cutoff vs. Big Blind. Big Blind checks a brick river to you in a 24 BB pot. Maximize EV with your sizing.',
+    line: 'CO r3, BB c | BB x, CO b2.15, BB c | BB x, CO b6.6, BB c | BB x',
     patch: {
       players: 6, stackDepth: 100, effectiveStack: 76, pot: 24, toCall: 0, heroCommitted: 0,
       heroPosition: 'CO', opponentPosition: 'BB', heroCards: ['7h', '7d'], board: ['Qd', '7s', '2c', '9s', '4h'],
@@ -396,6 +416,7 @@ export const DAILY_PUZZLE_BANK = [
     difficulty: 'Hard',
     sizingFocus: true,
     brief: '6-max 100 BB. Button vs. Big Blind. The third spade arrives on the river and Big Blind checks an 18 BB pot.',
+    line: 'BTN r2.5, BB c | BB x, BTN b1.85, BB c | BB x, BTN b4.4, BB c | BB x',
     patch: {
       players: 6, stackDepth: 100, effectiveStack: 84, pot: 18, toCall: 0, heroCommitted: 0,
       heroPosition: 'BTN', opponentPosition: 'BB', heroCards: ['As', 'Qs'], board: ['Ks', '8s', '3d', '2c', '5s'],
@@ -411,6 +432,7 @@ export const DAILY_PUZZLE_BANK = [
     difficulty: 'Hard',
     sizingFocus: false,
     brief: '6-max 100 BB. Cutoff vs. Big Blind. Big Blind checks a dry brick river to you in a 20 BB pot.',
+    line: 'CO r3, BB c | BB x, CO b2.15, BB c | BB x, CO b4.6, BB c | BB x',
     patch: {
       players: 6, stackDepth: 100, effectiveStack: 80, pot: 20, toCall: 0, heroCommitted: 0,
       heroPosition: 'CO', opponentPosition: 'BB', heroCards: ['Ah', '4h'], board: ['Kd', '9s', '3c', '2d', '7c'],
@@ -421,11 +443,12 @@ export const DAILY_PUZZLE_BANK = [
     id: 'daily-rs-thin-j9-btn',
     slot: 'river-sizing',
     baseId: 'river-thin-value',
-    title: 'Medium Pair River Sizing',
-    concept: 'Thin Value Sizing',
+    title: 'Medium Pair on the River',
+    concept: 'Thin Value or Check',
     difficulty: 'Hard',
     sizingFocus: true,
     brief: '6-max 100 BB. Button vs. Big Blind. Big Blind checks the low brick river to you in a 16 BB pot.',
+    line: 'BTN r2.5, BB c | BB x, BTN b1.85, BB c | BB x, BTN b3.4, BB c | BB x',
     patch: {
       players: 6, stackDepth: 100, effectiveStack: 85, pot: 16, toCall: 0, heroCommitted: 0,
       heroPosition: 'BTN', opponentPosition: 'BB', heroCards: ['Jd', '9d'], board: ['Kd', 'Jh', '4c', '2s', '6h'],
@@ -441,6 +464,7 @@ export const DAILY_PUZZLE_BANK = [
     difficulty: 'Hard',
     sizingFocus: true,
     brief: '6-max 100 BB. Button vs. Big Blind. The third spade lands on the river and Big Blind checks an 18 BB pot.',
+    line: 'BTN r2.5, BB c | BB x, BTN b1.85, BB c | BB x, BTN b4.4, BB c | BB x',
     patch: {
       players: 6, stackDepth: 100, effectiveStack: 84, pot: 18, toCall: 0, heroCommitted: 0,
       heroPosition: 'BTN', opponentPosition: 'BB', heroCards: ['As', '5d'], board: ['Ks', '8s', '3d', '2c', '5s'],
@@ -456,6 +480,7 @@ export const DAILY_PUZZLE_BANK = [
     difficulty: 'Hard',
     sizingFocus: true,
     brief: '6-max 100 BB. Button vs. Big Blind. Big Blind checks a clean river to you in a 20 BB pot. Pick your exact size.',
+    line: 'BTN r2.5, BB c | BB x, BTN b1.85, BB c | BB x, BTN b5.4, BB c | BB x',
     patch: {
       players: 6, stackDepth: 100, effectiveStack: 82, pot: 20, toCall: 0, heroCommitted: 0,
       heroPosition: 'BTN', opponentPosition: 'BB', heroCards: ['Kc', 'Jh'], board: ['Kd', 'Jc', '5s', '2h', '4d'],
@@ -474,6 +499,7 @@ export const DAILY_PUZZLE_BANK = [
     difficulty: 'Boss',
     sizingFocus: false,
     brief: '6-max 100 BB. Cutoff vs. Big Blind. Big Blind fires 17 BB into 22 BB on a third-spade river.',
+    line: 'CO r3, BB c | BB x, CO b2.15, BB c | BB x, CO b5.6, BB c | BB b17',
     patch: {
       players: 6, stackDepth: 100, effectiveStack: 87, pot: 39, toCall: 17, heroCommitted: 0,
       heroPosition: 'CO', opponentPosition: 'BB', heroCards: ['Jh', 'Tc'], board: ['Qd', '7s', '2c', '9s', '3s'],
@@ -489,6 +515,7 @@ export const DAILY_PUZZLE_BANK = [
     difficulty: 'Boss',
     sizingFocus: true,
     brief: '6-max 100 BB. Cutoff vs. Big Blind. Big Blind leads 17 BB into 22 BB on a brick river. Find max EV.',
+    line: 'CO r3, BB c | BB x, CO b2.15, BB c | BB x, CO b5.6, BB c | BB b17',
     patch: {
       players: 6, stackDepth: 100, effectiveStack: 87, pot: 39, toCall: 17, heroCommitted: 0,
       heroPosition: 'CO', opponentPosition: 'BB', heroCards: ['7h', '7d'], board: ['Qd', '7s', '2c', '9s', '3c'],
@@ -499,11 +526,12 @@ export const DAILY_PUZZLE_BANK = [
     id: 'daily-boss-aq-vs-block',
     slot: 'river-boss',
     baseId: 'river-bluff-catch',
-    title: 'Punishing a River Block Bet',
-    concept: 'Raise vs. Block Bet',
+    title: 'Facing a River Block Bet',
+    concept: 'Call, Raise or Fold vs. a Block Bet',
     difficulty: 'Boss',
     sizingFocus: true,
     brief: '6-max 100 BB. Cutoff vs. Big Blind. Big Blind leads small (8.5 BB into 22 BB) on a brick river.',
+    line: 'CO r3, BB c | BB x, CO b2.15, BB c | BB x, CO b5.6, BB c | BB b8.5',
     patch: {
       players: 6, stackDepth: 100, effectiveStack: 87, pot: 30.5, toCall: 8.5, heroCommitted: 0,
       heroPosition: 'CO', opponentPosition: 'BB', heroCards: ['Ah', 'Qh'], board: ['Qd', '7s', '2c', '9s', '3c'],
@@ -519,6 +547,7 @@ export const DAILY_PUZZLE_BANK = [
     difficulty: 'Boss',
     sizingFocus: true,
     brief: '6-max 100 BB. Cutoff vs. Big Blind. Big Blind fires 17 BB into 22 BB on a clean river.',
+    line: 'CO r3, BB c | BB x, CO b2.15, BB c | BB x, CO b5.6, BB c | BB b17',
     patch: {
       players: 6, stackDepth: 100, effectiveStack: 87, pot: 39, toCall: 17, heroCommitted: 0,
       heroPosition: 'CO', opponentPosition: 'BB', heroCards: ['9h', 'Qh'], board: ['Qd', '7s', '2c', '9s', '3c'],
@@ -534,6 +563,7 @@ export const DAILY_PUZZLE_BANK = [
     difficulty: 'Boss',
     sizingFocus: false,
     brief: '6-max 100 BB. Cutoff vs. Big Blind. Big Blind overbets 25.5 BB into 22 BB on a brick river.',
+    line: 'CO r3, BB c | BB x, CO b2.15, BB c | BB x, CO b5.6, BB c | BB b25.5',
     patch: {
       players: 6, stackDepth: 100, effectiveStack: 87, pot: 47.5, toCall: 25.5, heroCommitted: 0,
       heroPosition: 'CO', opponentPosition: 'BB', heroCards: ['Ah', 'Qh'], board: ['Qd', '7s', '2c', '9s', '3c'],
@@ -549,6 +579,7 @@ export const DAILY_PUZZLE_BANK = [
     difficulty: 'Boss',
     sizingFocus: false,
     brief: '6-max 100 BB. Cutoff vs. Big Blind. Big Blind bets 17 BB into 22 BB on a brick river.',
+    line: 'CO r3, BB c | BB x, CO b2.15, BB c | BB x, CO b5.6, BB c | BB b17',
     patch: {
       players: 6, stackDepth: 100, effectiveStack: 87, pot: 39, toCall: 17, heroCommitted: 0,
       heroPosition: 'CO', opponentPosition: 'BB', heroCards: ['Kh', 'Qh'], board: ['Qd', '7s', '2c', '9s', '3c'],
@@ -559,11 +590,12 @@ export const DAILY_PUZZLE_BANK = [
     id: 'daily-boss-aq-flush-card',
     slot: 'river-boss',
     baseId: 'river-bluff-catch',
-    title: 'River Call on Flush-Completing Card',
+    title: 'Lead on the Flush-Completing River',
     concept: 'Blocker & Runout Eval',
     difficulty: 'Boss',
     sizingFocus: false,
     brief: '6-max 100 BB. Cutoff vs. Big Blind. Big Blind leads 17 BB into 22 BB when the backdoor spade hits.',
+    line: 'CO r3, BB c | BB x, CO b2.15, BB c | BB x, CO b5.6, BB c | BB b17',
     patch: {
       players: 6, stackDepth: 100, effectiveStack: 87, pot: 39, toCall: 17, heroCommitted: 0,
       heroPosition: 'CO', opponentPosition: 'BB', heroCards: ['Ah', 'Qh'], board: ['Qd', '7s', '2c', '9s', '3s'],
@@ -581,14 +613,124 @@ const STREETS_AFTER_FLOP = ['flop', 'turn', 'river'];
 const STREET_LABEL = { flop: 'Flop', turn: 'Turn', river: 'River' };
 const BOARD_SIZE = { flop: 3, turn: 4, river: 5 };
 
+const ACTION_CODES = { f: 'fold', x: 'check', c: 'call', b: 'bet', r: 'raise' };
+
+/**
+ * A puzzle's betting line, `'CO r3, BB c | BB x, CO b2.15, BB c | BB x'`: one street per `|`,
+ * each action a seat and f (fold), x (check), c (call), b<total> (bet) or r<total> (raise to).
+ * Seats left out fold when the action reaches them.
+ */
+export function parseLine(text) {
+  return String(text).split('|').flatMap((street) => street.split(',').map((step) => step.trim()).filter(Boolean)
+    .map((step) => {
+      const [, position, code, amount] = step.match(/^([A-Z+0-9]+)\s+([fxcbr])([0-9.]*)$/) ?? [];
+      if (!position) throw new Error(`Bad step "${step}"`);
+      return amount ? [position, ACTION_CODES[code], Number(amount)] : [position, ACTION_CODES[code]];
+    }));
+}
+
+/** Replays a betting line as a real hand (simulation.js), so the spot's history is that hand's log. */
+export function lineHand(spot, line) {
+  return playLine({
+    players: spot.players ?? 6, stackDepth: spot.stackDepth ?? 100,
+    heroPosition: spot.heroPosition, heroCards: spot.heroCards, board: spot.board ?? [],
+    actions: parseLine(line),
+  });
+}
+
+export const puzzleHand = (puzzle, spot) => (puzzle.line ? lineHand(spot, puzzle.line) : null);
+
+/**
+ * A spot reached by `line`: its history is the played hand's log, its stack is what the line
+ * leaves, and on the turn and river both ranges are the ones solved for that line (stored under
+ * `rangesId`, a Daily puzzle with the same flop, seats and line). The line must lead to the
+ * spot's own pot and price. Flop spots keep their stack: the flop pack is keyed by it.
+ */
+export function withLine(spot, line, rangesId = null) {
+  const hand = lineHand(spot, line);
+  const { pot, toCall } = heroDecisionPrice(hand);
+  if (Math.abs(pot - spot.pot) > 0.011 || Math.abs(toCall - spot.toCall) > 0.011) {
+    throw new Error(`${spot.dailyPuzzleId ?? spot.id}: the line reaches ${pot} BB with ${toCall} to call, not ${spot.pot} and ${spot.toCall}`);
+  }
+  const hero = heroSeat(hand);
+  const villain = seatAt(hand, spot.opponentPosition);
+  const effectiveStack = round2(Math.min(hero.stack, villain.stack + villain.committed - hero.committed));
+  const handLog = hand.log.filter((e) => e.type !== 'blind');
+  const played = { ...spot, handLog, ...(spot.street === 'flop' ? {} : { effectiveStack, spr: round2(effectiveStack / spot.pot) }) };
+  return rangesId ? lineRanges(played, rangesId) : played;
+}
+
+// Every two-card combo in DECK order, the order the baked ranges are stored in.
+const COMBOS = DECK.flatMap((a, i) => DECK.slice(i + 1).map((b) => [a, b]));
+
+/** A stored range (two base-36 digits per combo, 0 to 1295) as `{ AsKs: weight }`, zeros left out. */
+export function decodeComboRange(code) {
+  const out = {};
+  COMBOS.forEach(([a, b], i) => {
+    const w = parseInt(code.slice(i * 2, i * 2 + 2), 36) / 1295;
+    if (w > 0) out[a + b] = Math.round(w * 1e4) / 1e4;
+  });
+  return out;
+}
+
+/** The 13x13 chart of a combo range: each class's average weight over its combos that are live. */
+function classChart(combos, dead) {
+  const sum = new Map();
+  const live = new Map();
+  for (const [a, b] of COMBOS) {
+    if (dead.includes(a) || dead.includes(b)) continue;
+    const key = canonicalHand([a, b]);
+    live.set(key, (live.get(key) ?? 0) + 1);
+    sum.set(key, (sum.get(key) ?? 0) + (combos[a + b] ?? 0));
+  }
+  return Object.fromEntries(RANGE_HANDS.map((hand) => [hand, live.get(hand) ? Math.round((sum.get(hand) / live.get(hand)) * 1e4) / 1e4 : 0]));
+}
+
+/**
+ * Both players' ranges for the line actually played, from a full solve of the hand from the flop
+ * along that line (tools/daily-ranges/build.mjs): the preflop charts, times each combo's solved
+ * chance of every earlier action. The solver gets them combo by combo, so a flush draw that
+ * called is not spread over the other suits of its class. The opponent's range is kept at the
+ * start of this street too, for live solves that replay this street's action themselves. Flop
+ * puzzles keep the charts: an open and a call is the line the flop pack was solved for.
+ */
+function lineRanges(spot, puzzleId) {
+  const stored = DAILY_RANGES[puzzleId];
+  if (!stored) return spot;
+  // A range read before a card was dealt still holds the combos that card blocks.
+  const live = (key) => !spot.board.includes(key.slice(0, 2)) && !spot.board.includes(key.slice(2));
+  const range = (index) => Object.fromEntries(Object.entries(decodeComboRange(DAILY_RANGE_TABLE[index])).filter(([key]) => live(key)));
+  const hero = range(stored.hero);
+  const villain = range(stored.villain);
+  // Facing a bet, the opponent's range is the one that made it. A live solve replays the bet from
+  // the street's start, where the solved line can be one the opponent almost never takes (a
+  // river lead after calling twice), and an unreached line has no meaningful EVs. Starting the
+  // street from the betting range keeps the bet's range and lets the solver answer it.
+  const villainStart = spot.toCall > 0 ? villain : range(stored.villainStart);
+  return {
+    ...spot,
+    narrowedRanges: true,
+    heroRangeLabel: 'Your line so far',
+    opponentRangeLabel: 'Their line so far',
+    opponentRangeBasis: 'modeled',
+    heroRangeCombos: hero,
+    heroRangeWeights: classChart(hero, spot.board),
+    opponentRangeCombos: villain,
+    opponentRangeWeights: classChart(villain, spot.board),
+    streetStartOpponentRangeCombos: villainStart,
+    streetStartOpponentRangeWeights: classChart(villainStart, spot.board),
+    opponentRangeConditioned: true,
+  };
+}
+
 /**
  * The hand so far for a Daily spot, as hand-log entries (the shape simulation.js writes), so the
- * normal History trail can draw it. Preflop follows the positions and the price. Later streets are
- * filled in from the pot: a checked flop when the turn is a probe; otherwise the preflop raiser bets
- * about a third of the pot on the flop and the rest of the pot's growth on the turn, and gets called.
- * The last entry is the opponent's action right before the hero's turn (a check or a bet).
+ * normal History trail can draw it. A puzzle with a recorded line returns that hand's own log.
+ * Spots without one (preflop drills, 50/50 tables) are built from the positions and the price;
+ * past the flop that is a model of the earlier streets, which `reconstructedLog` says.
  */
 export function dailyActionLog(spot) {
+  if (spot?.handLog) return spot.handLog;
   if (!spot) return [];
   const hero = spot.heroPosition;
   const opp = spot.opponentPosition;
@@ -733,7 +875,7 @@ export function buildDailySpot(puzzle) {
     title: puzzle.title,
     description: puzzle.brief,
   });
-  return {
+  const built = {
     ...spot,
     ...(Number.isFinite(puzzle.patch.heroCommitted) ? { heroCommitted: puzzle.patch.heroCommitted } : {}),
     dailyPuzzleId: puzzle.id,
@@ -742,6 +884,7 @@ export function buildDailySpot(puzzle) {
     dailyDifficulty: puzzle.difficulty,
     dailySizingFocus: Boolean(puzzle.sizingFocus),
   };
+  return puzzle.line ? withLine(built, puzzle.line, puzzle.id) : built;
 }
 
 /**

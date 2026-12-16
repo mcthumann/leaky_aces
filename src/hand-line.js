@@ -1,5 +1,6 @@
 // One read-only history view. Actual hands are passed only the visible log.
-// Daily and 50/50 start at a decision, so identify reconstructed streets.
+// Daily and 50/50 spots carry the hand that led to them (spot.handLog). A spot
+// without one has its earlier streets estimated from the pot, and says so.
 import { dailyActionLog } from './daily-puzzles.js';
 import { icon, number, safe, titleCase } from './ui.js';
 
@@ -83,14 +84,16 @@ export function renderHandLine(log, { spot, title, modeled = false, heading } = 
   }
   return `<div class="hl-line">
     ${heading ?? (spot ? handHeading(spot, title) : '')}
-    ${modeled ? '<div class="hl-note">Example history · Earlier bets reconstructed</div>' : ''}
+    ${modeled ? '<div class="hl-note">Earlier bets estimated from the pot</div>' : ''}
     ${streets.map(streetHtml).join('')}
     ${priceLine(spot)}
   </div>`;
 }
 
+const estimated = (spot) => spot.street !== 'preflop' && !spot.handLog;
+
 export function puzzleLine(spot) {
-  return renderHandLine(dailyActionLog(spot), { spot, modeled: spot.street !== 'preflop' });
+  return renderHandLine(dailyActionLog(spot), { spot, modeled: estimated(spot) });
 }
 
 export function pairHistory(deal) {
@@ -102,7 +105,7 @@ export function pairHistory(deal) {
   // compare two identical timelines to find out whether a bet changed.
   const heading = `<div class="hl-pair">${[a,b].map((s, i) => `<span>Table ${i + 1} ${cards(s.heroCards)}</span>`).join('')}</div>
     <div class="hl-shared">Both tables · You in ${safe(a.heroPosition)} · ${number(a.effectiveStack)} BB effective</div>`;
-  return renderHandLine(dailyActionLog(a), { spot: a, heading, modeled: a.street !== 'preflop' });
+  return renderHandLine(dailyActionLog(a), { spot: a, heading, modeled: estimated(a) });
 }
 
 // Imported records retain selected decision points, not an entire betting log.

@@ -69,6 +69,24 @@ export function rangeString(profile, position, overrides, players, mustInclude =
   return parts.join(',');
 }
 
+/**
+ * A range string from per-combo weights (`{ AsKs: 0.5 }`), for a line whose ranges were solved
+ * combo by combo. `mustInclude` (two cards) keeps the hero's own hand in with a small weight.
+ */
+export function comboRangeString(combos, mustInclude = null) {
+  const parts = [];
+  const own = mustInclude ? mustInclude.map(card) : null;
+  let found = false;
+  for (const [key, weight] of Object.entries(combos)) {
+    const pair = [key.slice(0, 2), key.slice(2, 4)].map(card);
+    let w = Math.round(weight * 1000) / 1000;
+    if (own && own.every((c) => pair.includes(c))) { found = true; w = Math.max(w, 0.01); }
+    if (w > 0) parts.push(`${pair.join('')}${w >= 1 ? '' : `:${w}`}`);
+  }
+  if (own && !found) parts.push(`${own.join('')}:0.01`);
+  return parts.join(',');
+}
+
 function isMultiway(state) {
   return Boolean(state.streetStartedMultiway) || (state.playersInPot ?? 2) > 2
     || (Array.isArray(state.activePositions) && state.activePositions.length > 2);
@@ -157,12 +175,17 @@ export function buildSolveRequest(state, { curve = false, settings = STREET_SETT
   const hero = classOf(state.heroCards);
   const villainProfile = state.opponentRange ?? 'balanced';
   const conf = settings[state.street];
+  // Facing a bet from a solved line, the opponent's range is the range that made that bet. The
+  // opponent then chooses only between that bet and a check, so the solve answers the bet that
+  // was made instead of a size their range prefers (which would leave this line unreached).
+  const bettingRange = toCall > 0 && heroStreet === 0 && (state.streetStartOpponentRangeCombos ?? state.opponentRangeCombos);
+  const sizes = bettingRange ? { ...conf.sizes, [state.street]: ['', conf.sizes[state.street][1]] } : conf.sizes;
   const request = {
     board: state.board.map(card).join(''),
     ranges: ['', ''],
     pot: startPot,
     stack: startStack,
-    sizes: conf.sizes,
+    sizes,
     line,
     hero_player: heroPlayer,
     hero_hand: state.heroCards.map(card).join(''),
@@ -172,9 +195,14 @@ export function buildSolveRequest(state, { curve = false, settings = STREET_SETT
     compress: false,
     max_memory_mb: 900,
   };
-  const heroRange = rangeString(state.heroRange, state.heroPosition, state.heroRangeWeights, state.players, hero);
-  const villainRange = rangeString(villainProfile, state.opponentPosition,
-    state.streetStartOpponentRangeWeights ?? state.opponentRangeWeights, state.players);
+  const heroRange = state.heroRangeCombos
+    ? comboRangeString(state.heroRangeCombos, state.heroCards)
+    : rangeString(state.heroRange, state.heroPosition, state.heroRangeWeights, state.players, hero);
+  const villainCombos = state.streetStartOpponentRangeCombos ?? state.opponentRangeCombos;
+  const villainRange = villainCombos
+    ? comboRangeString(villainCombos)
+    : rangeString(villainProfile, state.opponentPosition,
+      state.streetStartOpponentRangeWeights ?? state.opponentRangeWeights, state.players);
   request.ranges[heroPlayer] = heroRange;
   request.ranges[1 - heroPlayer] = villainRange;
   return { request, legal };

@@ -899,3 +899,56 @@ export function snapshot(hand) {
     })),
   };
 }
+
+/**
+ * Plays a fixed line instead of dealing one: a puzzle's actual hand history, recorded exactly as
+ * a dealt hand records it (hand.log, hand.decisions for the opponents, hand.heroLine for the
+ * hero), so the history view and the line-based ranges (range-recap.js) read it like any hand.
+ * `actions` is [[position, type, to]] in table order; type is fold | check | call | bet | raise,
+ * and `to` is the street total for a bet or raise. Seats the line skips fold when it reaches them.
+ * The board comes out in the order given. Throws if the line is not legal.
+ */
+export function playLine({ players = 6, stackDepth = 100, heroPosition, heroCards, board = [], actions = [], seed = 1 }) {
+  const hand = newHand({ players, stackDepth, heroPosition, seed });
+  const hero = heroSeat(hand);
+  if (hero.position !== heroPosition) throw new Error(`No ${heroPosition} seat at ${players}-max`);
+  const known = new Set([...heroCards, ...board]);
+  const rest = DECK.filter((card) => !known.has(card));
+  const deck = shuffled(rest, hand.rng);
+  for (const seat of hand.seats) seat.cards = seat.isHero ? [...heroCards] : [deck.pop(), deck.pop()];
+  // settle() takes the flop as the last three cards, then one card per street.
+  hand.deck = [...deck, ...[...board.slice(3)].reverse(), ...board.slice(0, 3)];
+  const fold = (position) => {
+    const seat = seatAt(hand, position);
+    if (seat.isHero) throw new Error(`The line skips the hero's turn at ${hand.street}`);
+    const context = decisionContext(hand, seat);
+    act(hand, position, 'fold');
+    noteDecision(hand, context);
+  };
+  for (const [position, type, to = 0] of actions) {
+    let guard = 0;
+    while (hand.queue[0] !== position) {
+      if (hand.complete || !hand.queue.length || (guard += 1) > 20) throw new Error(`${position} is not to act at ${hand.street}`);
+      fold(hand.queue[0]);
+    }
+    const seat = seatAt(hand, position);
+    const kind = type === 'bet' ? 'raise' : type;
+    if (seat.isHero) {
+      applyHeroAction(hand, kind === 'raise' ? { id: 'raise', size: round2(to - seat.committed) } : { id: kind });
+    } else {
+      const context = decisionContext(hand, seat);
+      act(hand, position, kind, to);
+      noteDecision(hand, context);
+    }
+    const entry = hand.log.findLast((e) => e.position === position);
+    if (entry?.type !== type && !(type === 'raise' && entry?.type === 'bet')) {
+      throw new Error(`${position} ${type} was played as ${entry?.type}`);
+    }
+  }
+  let guard = 0;
+  while (!heroToAct(hand)) {
+    if (hand.complete || (guard += 1) > 20) throw new Error('The line does not end at the hero');
+    fold(hand.queue[0]);
+  }
+  return hand;
+}
