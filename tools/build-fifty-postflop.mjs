@@ -1,7 +1,8 @@
 // Rebuild the small turn/river drill library with the bundled b-inary DCFR solver.
 // Run from the repo root with node tools/build-fifty-postflop.mjs [ids...] (all drills by default).
 // With ids, only those spots are solved and the others are kept from the current pack. OUT= sets
-// the output file, so several ids can be solved in parallel and merged.
+// the output file, so several ids can be solved in parallel and merged. PICTURES=1 only adds each
+// spot's picture (both ranges at the hero's node, for the written reasons) to the current pack.
 import { readFile, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { updateSpot } from '../src/game.js';
@@ -18,6 +19,21 @@ const library = {
 const PACK = 'data/solver-packs/fifty-postflop.json';
 const LATE = ['river-bluff-catch', 'river-thin-value', 'turn-overcard-barrel', 'turn-draw-probe',
   ...Object.keys(FIFTY_LINES).filter((id) => FIFTY_LINES[id].daily)];
+/** Both ranges at the hero's node, once per spot (the same for every hero hand). */
+function pictureOf(tree, hand) {
+  const response = run({ ...tree, hero_hand: hand, picture: true });
+  return response.ok ? { actions: response.actions, ...response.picture } : null;
+}
+if (process.env.PICTURES) {
+  const pack = JSON.parse(await readFile(PACK, 'utf8'));
+  for (const spot of pack.spots) {
+    spot.picture = pictureOf(spot.tree, Object.keys(spot.hands)[0]);
+    console.log(spot.id, spot.picture?.hero.hands.length, spot.picture?.villain.hands.length);
+  }
+  pack.wasmSha256 = library.wasmSha256;
+  await writeFile(process.env.OUT || PACK, JSON.stringify(pack) + '\n');
+  process.exit(0);
+}
 const only = process.argv.slice(2);
 const kept = only.length ? JSON.parse(await readFile(PACK, 'utf8')).spots.filter((s) => !only.includes(s.id)) : [];
 library.spots.push(...kept);
@@ -45,8 +61,8 @@ for (const id of only.length ? only : LATE) {
     const { iterations, exploitabilityPct } = result.solverMeta;
     hands[a + b] = { iterations, exploitabilityPct, actions: result.actions };
   }
-  const { hero_hand, ...tree } = request;
-  library.spots.push({ id, tree, hands });
+  const { hero_hand, picture, ...tree } = request;
+  library.spots.push({ id, tree, hands, picture: pictureOf(tree, Object.keys(hands)[0]) });
   console.log(id, Object.keys(hands).length);
 }
 library.spots.sort((a, b) => LATE.indexOf(a.id) - LATE.indexOf(b.id));

@@ -194,6 +194,8 @@ export function buildSolveRequest(state, { curve = false, settings = STREET_SETT
     target_pct: conf.targetPct,
     compress: false,
     max_memory_mb: 900,
+    // Both ranges at the hero's node, for the written reasons (spot-facts.js).
+    picture: true,
   };
   const heroRange = state.heroRangeCombos
     ? comboRangeString(state.heroRangeCombos, state.heroCards)
@@ -266,9 +268,11 @@ export function readSolveResponse(state, request, legal, response) {
     .map((s) => ({ size: toBB(Math.min(s.to, startStack) - heroStreet), ev: Math.round(s.ev * 100) / 100, frequency: Math.round(s.frequency * 10) / 10 }))
     .sort((a, b) => a.size - b.size);
 
+  const picture = readPicture(state, request, legal, response);
   return {
     actions,
     sizeCurve,
+    ...(picture ? { picture } : {}),
     source: SOLVER_SOURCE,
     solverOrigin: 'verified',
     solverMeta: {
@@ -283,6 +287,31 @@ export function readSolveResponse(state, request, legal, response) {
       narrowedRanges: Boolean(state.narrowedRanges || Object.keys(state.heroRangeWeights || {}).length || Object.keys(state.opponentRangeWeights || {}).length),
       street: state.street,
     },
+  };
+}
+
+/**
+ * Both ranges at the hero's node from a response that asked for them (`picture: true`), with the
+ * solver's actions named the app's way: { actions: [{ id, size }], hero, villain } or null.
+ */
+export function readPicture(state, request, legal, response) {
+  if (!response?.picture?.hero || !Array.isArray(response.actions)) return null;
+  const startStack = request.stack;
+  const heroStreet = chips(Math.max(0, state.heroCommitted ?? 0));
+  const keyOf = (action) => {
+    if (['fold', 'check', 'call'].includes(action.id)) return action.id;
+    if (action.id === 'all-in') return 'allin';
+    const to = heroStreet + chips(action.size);
+    return to >= startStack ? 'allin' : `${(state.toCall ?? 0) > 0 ? 'raise' : 'bet'}:${to}`;
+  };
+  return {
+    actions: response.actions.map(([kind, to]) => {
+      const size = ['fold', 'check', 'call'].includes(kind) ? 0 : toBB(Math.min(to, startStack) - heroStreet);
+      const id = kind === 'allin' ? 'all-in' : (legal.find((a) => keyOf(a) === solverKey([kind, to], startStack))?.id ?? kind);
+      return { id, size };
+    }),
+    hero: response.picture.hero,
+    villain: response.picture.villain,
   };
 }
 

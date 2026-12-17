@@ -891,6 +891,8 @@ export function calculateStrategy(state, solverProvider, { group, exploit = fals
     solverOrigin: exact?.solverOrigin,
     solverMeta: exact ? (exact.solverMeta ?? { algorithm: 'Imported-Solver' }) : evidence,
     exact: Boolean(exact),
+    // Both ranges at this node from the solve (spot-facts.js), when the solver gave them.
+    ...(exact?.picture ? { picture: exact.picture } : {}),
     grouped: group ?? null,
     // Grade the decision family once, but keep the actual tree for the play breakdown.
     ...(group ? { sizeActions: studyActions(solved.actions, context) } : {}),
@@ -1300,6 +1302,7 @@ export function evaluateCustomSizing(state, customSizeBB, solverProvider) {
     source,
     solverMeta,
     exact: isExact,
+    ...(exact?.picture ? { picture: exact.picture } : {}),
     equity: context.equity * 100,
     potOdds: context.potOdds === null ? null : context.potOdds * 100,
     mdf: context.mdf === null ? null : context.mdf * 100,

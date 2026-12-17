@@ -43,6 +43,28 @@ pub struct Request {
     pub compress: bool,
     #[serde(default)]
     pub max_memory_mb: u64,
+    /// Also return both ranges at the hero's node: every combo's reach weight and equity, and
+    /// the hero range's strategy, so the app can say which hands take each action and why.
+    #[serde(default)]
+    pub picture: bool,
+}
+
+/// Both ranges at the hero's node. `hands` are 4-char combos; `w` are reach weights normalized
+/// to sum to 1 per side; `eq` is each combo's showdown equity there; `f` is the hero range's
+/// strategy, action-major like `strategy` (f[k * n + h]).
+#[derive(Serialize, Default)]
+pub struct Side {
+    pub hands: Vec<String>,
+    pub w: Vec<f32>,
+    pub eq: Vec<f32>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub f: Vec<f32>,
+}
+
+#[derive(Serialize, Default)]
+pub struct Picture {
+    pub hero: Side,
+    pub villain: Side,
 }
 fn default_iter() -> u32 { 300 }
 fn default_target() -> f32 { 0.5 }
@@ -60,6 +82,32 @@ pub struct Response {
     pub exploitability_pct: f32,
     pub iterations: u32,
     pub memory_mb: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub picture: Option<Picture>,
+}
+
+fn round3(x: f32) -> f32 { (x * 1000.0).round() / 1000.0 }
+
+fn side(game: &PostFlopGame, player: usize, strat: Option<&[f32]>, k: usize) -> Side {
+    let cards = game.private_cards(player);
+    let w = game.normalized_weights(player);
+    let eq = game.equity(player);
+    let total: f32 = w.iter().sum();
+    let n = cards.len();
+    let mut out = Side::default();
+    let keep: Vec<usize> = (0..n).filter(|&h| w[h] > 0.0).collect();
+    for &h in &keep {
+        let (a, b) = cards[h];
+        out.hands.push(format!("{}{}", card_to_string(a).unwrap_or_default(), card_to_string(b).unwrap_or_default()));
+        out.w.push(if total > 0.0 { (w[h] / total * 1e5).round() / 1e5 } else { 0.0 });
+        out.eq.push(round3(eq[h]));
+    }
+    if let Some(st) = strat {
+        for a in 0..k {
+            for &h in &keep { out.f.push(round3(st[a * n + h])); }
+        }
+    }
+    out
 }
 
 fn to_action(a: &Act, stack: i32) -> Result<Action, String> {
@@ -211,7 +259,15 @@ pub fn run(req: &Request) -> Result<Response, String> {
     let range_strategy = (0..actions.len()).map(|k| {
         if wsum <= 0.0 { 0.0 } else { (0..n).map(|h| strat[k * n + h] * w[h]).sum::<f32>() / wsum }
     }).collect();
+    let picture = if req.picture {
+        let villain = 1 - req.hero_player;
+        Some(Picture {
+            hero: side(&game, req.hero_player, Some(&strat), actions.len()),
+            villain: side(&game, villain, None, 0),
+        })
+    } else { None };
     Ok(Response {
+        picture,
         ok: true,
         error: None,
         actions: actions.iter().map(name).collect(),

@@ -5,6 +5,7 @@
 // (out of position) and after a check (in position).
 import { isInPosition, legalActions } from './game.js';
 import { rangeString } from './real-solver.js';
+import { flopPackPicture } from './spot-facts.js';
 
 export const FLOP_PACK_URL = './data/solver-packs/flop-srp-6max-100bb.json';
 
@@ -45,6 +46,12 @@ function rounded(values) {
 /** A solver provider for the router: `(state) => record | null`. */
 export function createFlopPackProvider(pack) {
   if (!Array.isArray(pack?.spots)) throw new TypeError('A flop pack needs spots.');
+  const pictures = new Map();
+  const pictureFor = (spot, node, heroIP, map) => {
+    const key = `${spot.id}|${node.actor}|${Object.values(map).join('')}`;
+    if (!pictures.has(key)) pictures.set(key, flopPackPicture(spot, node, heroIP, map));
+    return pictures.get(key);
+  };
   return (state) => {
     if (!state || state.street !== 'flop' || state.complete || state.board?.length !== 3 || state.heroCards?.length !== 2) return null;
     if ((state.rakeRate ?? 0) !== 0 || (state.players ?? 6) !== pack.game.players) return null;
@@ -73,6 +80,7 @@ export function createFlopPackProvider(pack) {
       if (!frequencies) return null;
       return {
         actions: legal.map((action, i) => ({ id: action.id, size: action.size, frequency: frequencies[i], ev: hand.ev[picks[i]] })),
+        picture: pictureFor(spot, node, heroIP, map),
         source: `Flop solve · ${pack.engine.split(' ')[0]}`,
         solverOrigin: 'verified',
         solverMeta: {

@@ -2,7 +2,7 @@
 // that stays fixed so both tables have identical public information and ranges.
 import { createSpot, updateSpot, legalActions } from './game.js';
 import { createFlopPackProvider } from './flop-packs.js';
-import { buildSolveRequest } from './real-solver.js';
+import { buildSolveRequest, readPicture } from './real-solver.js';
 import { matchesSolverActions, REVIEW_EXPLOITABILITY_TARGET } from './solver-routing.js';
 import { clearRead, orderPlays, pairKey, playLabel } from './fifty-fifty.js';
 import { buildDailySpot, DAILY_PUZZLE_BANK, withLine } from './daily-puzzles.js';
@@ -61,11 +61,12 @@ const pick = (items, random) => items[Math.floor(random() * items.length)];
 function lateResult(record, cards, spot) {
   const hand = record.hands[cards];
   if (!hand || !matchesSolverActions(hand, legalActions(spot))) return null;
-  const { request } = buildSolveRequest(spot);
+  const { request, legal } = buildSolveRequest(spot);
   if (!request || request.hero_hand !== cards) return null;
-  const { hero_hand, ...tree } = request;
+  const { hero_hand, picture: _picture, ...tree } = request;
   if (JSON.stringify(tree) !== JSON.stringify(record.tree)) return null;
-  return { actions: hand.actions, solverMeta: { exploitabilityPct: hand.exploitabilityPct, street: spot.street } };
+  const picture = record.picture ? readPicture(spot, request, legal, { actions: record.picture.actions, picture: record.picture }) : null;
+  return { actions: hand.actions, ...(picture ? { picture } : {}), solverMeta: { exploitabilityPct: hand.exploitabilityPct, street: spot.street } };
 }
 
 // Only index clear decisions. The flop provider checks the board, ranges, price
