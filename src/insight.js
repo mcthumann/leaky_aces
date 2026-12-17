@@ -6,7 +6,7 @@ import { safe } from './ui.js';
 import { decidingFactor, handKind, relativeKinds } from './hand-read.js';
 import { getBoardTexture } from './game.js';
 import { boardChangeLine, openRangeLine } from './reasoning.js';
-import { lessonFor } from './lesson.js';
+import { lessonFor, mixNotes } from './lesson.js';
 import { cardTiles } from './card-tiles.js';
 
 const SUIT = { s: '♠', h: '♥', d: '♦', c: '♣' };
@@ -140,6 +140,12 @@ function reasonPool(best, ctx, { reasoning = null, other = null, accepted = fals
     if (nums.solved && nums.rangeEquity != null && (spot.toCall ?? 0) > 0 && nums.rangeEquity - nums.equity >= 15) {
       add(`That is their whole range; this bet comes mostly from the hands that beat you, so you win only about ${nums.equity}% against it.`, 58, 'narrow');
     }
+    // The other way round: the modeled line has squeezed their range to a few strong hands, while the
+    // solve that grades the call plays against a wider betting range. Say which number the grade uses
+    // instead of leaving "you have 76%" next to "behind 92%".
+    if (nums.solved && nums.rangeEquity != null && (spot.toCall ?? 0) > 0 && nums.equity - nums.rangeEquity >= 15) {
+      add(`That split comes from the range modeled for ${opp ? `${opp}'s` : 'their'} line so far, which has narrowed to mostly strong hands. The solver that grades this decision gives the bet more bluffs and worse hands, and you win about ${nums.equity}% against it. The grade and EVs follow the solver; read the split as the worst case.`, 58, 'wide');
+    }
   }
 
   // The price, for calls and folds.
@@ -182,13 +188,14 @@ function reasonPool(best, ctx, { reasoning = null, other = null, accepted = fals
 
   // The chart carries the percentages. Here we explain why a rare action can
   // have the same displayed EV, even in a very uneven mix.
-  if (spot.street !== 'preflop' && !result.exploitActive) {
+  if (!result.exploitActive) {
     const tolerance = Math.max(0.025, (spot.pot ?? 0) * 0.005);
     const near = (result.actions ?? []).find((action) => action.id !== best.id && action.frequency > 0
       && !action.offTree && Math.abs(action.ev - best.ev) <= tolerance);
     if (near) {
-      add(`${cap(gerund(best, spot))} and ${gerund(near, spot)} have nearly equal EV here. The mix accounts for the rest of the range, and either action is defensible with this hand.`, 45, 'mix');
+      add(`${cap(gerund(best, spot))} and ${gerund(near, spot)} are worth about the same here, so either is a good play with this hand. The strategy splits between them so your hands stay hard to read.`, 45, 'mix');
     }
+    add(mixNotes(result).unused, 47, 'unused');
   }
 
   // A board card that decides it (a tested comparison from the strategy engine).
@@ -209,7 +216,7 @@ function reasonPool(best, ctx, { reasoning = null, other = null, accepted = fals
   }
 
   // Preflop first in: where the hand sits against the position's opening range.
-  if (spot.street === 'preflop' && spot.spotType === 'rfi') add(openRangeLine(spot), other && !accepted ? 60 : 25, 'open');
+  if (spot.street === 'preflop' && spot.spotType === 'rfi') add(openRangeLine(spot, kind), other && !accepted ? 60 : 25, 'open');
 
   // What the last card changed, and how nearby hands in your range play (reasoning.js).
   const change = boardChangeLine(spot);

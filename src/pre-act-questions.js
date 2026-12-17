@@ -129,13 +129,17 @@ export function headsUpOpponent(hand) {
  * Two distinct alternatives. The model can be the widest, middle or narrowest choice.
  * Skip the question when either alternative is too similar to an existing choice.
  */
+/** Below this many weighted combos a range question teaches nothing and is not asked. */
+export const MIN_RANGE_COMBOS = 15;
+
 export function rangeOptions(hand, position, { rng = Math.random, correct } = {}) {
   const hero = hand.seats.find((s) => s.isHero);
   const board = hand.board ?? [];
   const deadList = [...hero.cards, ...board];
   correct ??= cachedLine(hand, position, null, deadList);
   const W = total(correct);
-  if (!correct.length || W < 1) return null;
+  // A range of a handful of combos is a guess about a few exact hands, not a range read: skip it.
+  if (!correct.length || W < MIN_RANGE_COMBOS) return null;
   const strength = strengthFn(board);
   const all = universe(new Set(deadList), strength);
   const villainProfile = hand.decisions.find((d) => d.position === position)?.profile ?? 'gto';

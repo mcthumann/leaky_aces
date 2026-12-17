@@ -430,10 +430,14 @@ export function boardChangeLine(spot) {
 }
 
 /**
- * Preflop, first in: is the hand inside this position's opening range, and how wide is that range?
- * Uses the same first-in chart as the strategy and balanced training opponents.
+ * Preflop, first in: how the hand sits in this seat's opening chart, as a line that adds to the
+ * reason above it rather than repeating it. `bestKind` is the graded play ('raise' | 'fold' | …):
+ * when the simple chart and the strategy disagree, the line says so once and names which one the
+ * grade follows, instead of stating the opposite of the reason. When they agree it names the
+ * nearest hand on the other side of the line (the weakest same-type hand that still opens, or the
+ * suited version), which the reason above does not.
  */
-export function openRangeLine(spot) {
+export function openRangeLine(spot, bestKind = null) {
   const hero = spot.heroCards ?? [];
   if (hero.length !== 2) return '';
   const mine = classOf(hero);
@@ -442,7 +446,34 @@ export function openRangeLine(spot) {
   const width = Math.round(percent);
   const name = comboText(hero);
   const pos = spot.heroPosition ? `the ${spot.heroPosition}` : 'this seat';
-  if (weight >= 0.9) return `${name} is a standard open. The training chart raises about ${width}% of starting combos from ${pos}, and this hand is well inside that range.`;
-  if (weight > 0) return `${name} is at the edge of ${pos}'s opening range. The training chart raises about ${width}% of starting combos from this seat and mixes with this hand.`;
-  return `${name} is outside ${pos}'s opening range. The training chart raises about ${width}% of starting combos from this seat.`;
+  const chartOpens = weight >= 0.5;
+  const strategyOpens = bestKind == null ? null : ['raise', 'shove', 'bet'].includes(bestKind);
+  const chart = `The simple training chart opens about ${width}% of starting combos from ${pos}`;
+  if (strategyOpens != null && chartOpens !== strategyOpens) {
+    return chartOpens
+      ? `${chart} and includes ${name}, but at this stack and table size the strategy folds it: opening it here loses a little on average. The grade follows the strategy; the chart is a simpler guide.`
+      : `${chart} and leaves ${name} out, but at this stack and table size the strategy opens it: it wins a little on average. The grade follows the strategy; the chart is a simpler guide.`;
+  }
+  const edge = nearestOpen(mine, weights, chartOpens);
+  if (weight > 0 && weight < 0.9) return `${name} is at the edge of ${pos}'s opening range: the training chart raises about ${width}% of starting combos from this seat and mixes with this hand.${edge}`;
+  return `${chart}.${edge}`;
+}
+
+const RANK_ORDER = 'AKQJT98765432';
+const rankWord = (r) => (r === 'T' ? '10' : r);
+/** " The weakest K-x offsuit it opens is K9o." / " K5s, the suited version, does open." or ''. */
+function nearestOpen(mine, weights, opens) {
+  if (mine.length !== 3) return '';
+  const [hi, lo, suit] = mine;
+  const type = suit === 's' ? 'suited' : 'offsuit';
+  const kickers = RANK_ORDER.slice(RANK_ORDER.indexOf(hi) + 1).split('');
+  const opened = kickers.filter((k) => (weights[`${hi}${k}${suit}`] ?? 0) >= 0.5);
+  if (opens) {
+    const weakest = opened[opened.length - 1];
+    if (weakest && weakest !== lo) return ` The weakest ${rankWord(hi)}-x ${type} hand it opens is ${hi}${weakest}${suit}.`;
+    return '';
+  }
+  if (opened.length) return ` It opens ${rankWord(hi)}-x ${type} down to ${hi}${opened[opened.length - 1]}${suit}.`;
+  if (suit === 'o' && (weights[`${hi}${lo}s`] ?? 0) >= 0.5) return ` The suited version, ${hi}${lo}s, does open: it makes flushes.`;
+  return kickers[0] && kickers[0] !== lo ? ` Even ${hi}${kickers[0]}${suit}, the best ${rankWord(hi)}-high ${type} hand, folds from this seat.` : '';
 }

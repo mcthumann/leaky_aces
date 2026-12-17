@@ -9,7 +9,7 @@
  * only dealt when both spots are solver-backed (`result.exact`) and both plays are clear, so the
  * right answer is never a coin flip.
  */
-import { handWords } from './lesson.js';
+import { handWords, lessonFor } from './lesson.js';
 import { preflopCommitted, updateSpot } from './game.js';
 import { positionsFor } from './ranges.js';
 import { buildSpotFromGraphNode } from './knowledge-graph.js';
@@ -318,8 +318,8 @@ function changeWords(deal) {
       : `Both hands have ${left}. Swapping ${changed(a)} for ${changed(b)} ${deal.same ? 'keeps the same play' : 'changes the play'}.`;
     return {
       what: `${changed(a)} vs ${changed(b)}`, tag: (spot) => `with ${changed(spot)}`, takeaway,
-      why: a.toCall ? `The price stays at ${a.toCall} BB into ${a.pot} BB. Compare which hands you beat and which bluffs your cards block.`
-        : 'After the check, compare which worse hands can call a bet and which better hands might fold.',
+      why: a.toCall ? `The price stays at ${a.toCall} BB into ${a.pot} BB, so only your hand changes: how many of the hands that bet it beats, and which of their value hands your cards remove.`
+        : 'After the check, only your hand changes: a bet needs worse hands that call or better hands that fold, and a hand with showdown value often prefers to check.',
     };
   }
   if (kind === 'hero-seat') {
@@ -446,7 +446,23 @@ export function explainFiftyFifty(deal) {
   const shift = Math.abs(delta) < 0.005 ? 'The EV gap is unchanged to 0.01 BB.'
     : `${deal.labels[key]} gains ${Math.abs(delta).toFixed(2)} BB relative to ${deal.labels[other].toLowerCase()} ${tag((delta > 0 ? ta : tb).spot)}.`;
   const headline = deal.same ? `Same play at both. ${shift}` : `${capital(what)} flips it. ${shift}`;
-  return { headline, tables, why, takeaway };
+  return { headline, tables, why: postflopWhy(deal) ?? why, takeaway };
+}
+
+/**
+ * After the flop the general line ("only your hand changes") is the question; the answer is each
+ * table's own reason, from the same lesson text the trainer's analysis uses, so 50/50 never
+ * explains less than the other rooms.
+ */
+function postflopWhy(deal) {
+  if (!deal.tables.every((t) => t.spot.board?.length >= 3 && t.result?.actions?.length)) return null;
+  const parts = deal.tables.map((t) => {
+    const best = [...t.result.actions].sort((x, y) => (y.frequency ?? 0) - (x.frequency ?? 0))[0];
+    let text = null;
+    try { text = lessonFor({ spot: t.spot, result: t.result, best })?.text ?? null; } catch { text = null; }
+    return text ? `With ${sortedCards(t.spot.heroCards).map(cardText).join(' ')}: ${text}` : null;
+  });
+  return parts.every(Boolean) ? parts.join(' ') : null;
 }
 
 const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);

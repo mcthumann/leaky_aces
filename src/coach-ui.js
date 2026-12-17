@@ -44,11 +44,20 @@ function sourceLine(card) {
   return `<div class="coach-source">${safe(card.exact ? `Solver: ${card.source}` : card.source)}${bars}</div>`;
 }
 
+// Two plays at the same EV need a sentence, or "Raise 55% EV 0.00, Fold 45% EV 0.00" reads as
+// "raising earns nothing, so why raise?".
+function mixTie(shown) {
+  const evs = shown.map((a) => a.ev).filter(Number.isFinite);
+  if (shown.length < 2 || evs.length < 2 || Math.max(...evs) - Math.min(...evs) >= 0.05) return '';
+  return `<p class="coach-mix-note">These plays are worth about the same (within 0.05 BB), so either is fine. An EV of 0.00 means about break-even against folding, which is always worth exactly 0.</p>`;
+}
+
 function mixCard(card) {
   const shown = card.mix.filter((a) => a.frequency >= 1);
   return `<div class="coach-card coach-mix" role="img" aria-label="${safe(shown.map((a) => `${a.label} ${a.frequency}%`).join(', '))}">
     <div class="coach-mix-bar">${shown.map((a) => `<span class="tone-${toneOf(a.id)}" style="flex:${a.frequency}"></span>`).join('')}</div>
-    <ul class="coach-mix-legend">${shown.map((a) => `<li><i class="tone-${toneOf(a.id)}"></i>${safe(a.label)} <b>${a.frequency}%</b>${Number.isFinite(a.ev) ? ` <small>EV ${a.ev > 0 ? '+' : ''}${a.ev}</small>` : ''}</li>`).join('')}</ul>
+    <ul class="coach-mix-legend">${shown.map((a) => `<li><i class="tone-${toneOf(a.id)}"></i>${safe(a.label)} <b>${a.frequency}%</b>${Number.isFinite(a.ev) ? ` <small>EV ${a.ev > 0 ? '+' : a.ev < 0 ? '−' : ''}${Math.abs(a.ev).toFixed(2)}</small>` : ''}</li>`).join('')}</ul>
+    ${mixTie(shown)}
     ${sourceLine(card)}
   </div>`;
 }

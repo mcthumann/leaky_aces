@@ -1,7 +1,7 @@
 // Verdict visuals shown after each graded decision: the burst over the felt and the compact
 // result card under the action buttons. Pure functions from a grade() result to HTML.
 import { actionMixTable, actionTones, safe } from './ui.js';
-import { handWords, holeWords, priceOf } from './lesson.js';
+import { handWords, holeWords, lessonFor, mixNote, priceOf } from './lesson.js';
 import { positionsFor, preflopCommitted } from './game.js';
 
 export const VERDICT_WORD = { good: 'Correct', mixed: 'Defensible', miss: 'Poor choice' };
@@ -112,7 +112,16 @@ export function verdictCard(f, { history = [], review = '' } = {}) {
 
 // One concrete cue, shared by the end-of-decision review and the Coach.
 // Keep pot odds conditional. Future bets and rake change the break-even point.
-export function quickCue(spot, best) {
+export function quickCue(spot, best, result = null) {
+  // With the strategy result in hand, the short line is the same reason the full analysis gives
+  // (lesson.js), so every room answers the question instead of only asking it.
+  if (result?.actions?.length && best) {
+    let lesson = null;
+    try { lesson = lessonFor({ spot, result, best }); } catch { lesson = null; }
+    const note = mixNote(result);
+    if (lesson?.text) return note ? `${lesson.text} ${note}` : lesson.text;
+    if (note) return note;
+  }
   const pre = spot.street === 'preflop';
   const cards = spot.heroCards ?? [];
   const hand = pre ? holeWords(cards) : handWords(cards, spot.board ?? []);
@@ -129,14 +138,14 @@ export function quickCue(spot, best) {
   if (['call', 'fold'].includes(best.id)) {
     if (!price || price.toCall > spot.effectiveStack) return 'Use only the pot you can win when working out your calling price.';
     const need = Math.round(price.need);
-    if (spot.street === 'river') return `You need ${need}% equity to call before rake. Which bluffs can ${spot.opponentPosition} still have?`;
-    const reminder = price.toCall === spot.effectiveStack ? '' : ' Consider the cost of getting to showdown.';
+    if (spot.street === 'river') return `You need ${need}% equity to call before rake: call when at least that share of ${spot.opponentPosition}'s betting hands are bluffs or worse hands you beat.`;
+    const reminder = price.toCall === spot.effectiveStack ? '' : ' More bets can still come, so a hand needs a little more than that to call.';
     return `Calling ${r2(price.toCall)} BB needs ${need}% equity before rake if betting ends here.${reminder}`;
   }
-  if (pre) return `Reraising ${hand} puts pressure on ${spot.opponentPosition}. Which hands can call you?`;
-  if (best.id === 'check') return `You have ${hand}. Consider what would call if you bet.`;
-  if (hand.includes('no pair') || hand.includes('-high')) return `You have ${hand}. Which better hands can you get to fold?`;
-  return `You have ${hand}. Think about which worse hands can call and which better hands can fold.`;
+  if (pre) return `Reraising ${hand} folds out many of ${spot.opponentPosition}'s weaker hands, and when called by better ones it still plays well after the flop.`;
+  if (best.id === 'check') return `You have ${hand}. A bet would be called mostly by better hands, so check.`;
+  if (hand.includes('no pair') || hand.includes('-high')) return `You have ${hand}. It rarely wins at showdown, so a bet works by folding out better hands.`;
+  return `You have ${hand}. Bet because enough worse hands call or better hands fold to make it pay.`;
 }
 
 export function quickAction(spot, action) {
@@ -153,7 +162,7 @@ export function quickVerdict({ spot, result, action, best, tone, sizeWord }) {
   return `<section class="quick-verdict" role="status">
     <div class="quick-grade">${action ? `${emblem(tone, 34)}<strong>${VERDICT_WORD[tone]}</strong>${picked}${sizeWord ? ' · ' + safe(sizeWord) : ''}` : 'Suggested play'}</div>
     <h2>${describe(best)}${other ? `<small>or ${describe(other)}</small>` : ''}</h2>
-    <p>${safe(quickCue(spot, best))}</p>
+    <p>${safe(quickCue(spot, best, result))}</p>
   </section>`;
 }
 
@@ -183,7 +192,7 @@ export function analysisVerdict(f, sizing = '') {
   const differs = action.id !== best.id;
   const cue = differs && tone === 'good' && action.frequency < 40 && !action.evModel
     ? `Your ${action.label.toLowerCase()} ${loss < 0.005 ? 'ties the best EV' : `is only ${r2(loss)} BB below the best EV`}, even though ${best.label.toLowerCase()} is more common.`
-    : quickCue(spot, best);
+    : quickCue(spot, best, result);
   return `<section class="quick-verdict analysis-verdict">
     <div class="quick-grade" role="status">${emblem(tone, 32)}
       <strong>${differs ? `<small>You chose ${safe(action.label)}</small>` : ''}${VERDICT_WORD[tone]}</strong>

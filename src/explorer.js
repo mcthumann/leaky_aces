@@ -172,7 +172,11 @@ function renderRange(state, side, label) {
   const matrix = rangeMatrix(chart?.weights ?? profile, position, weights, state.players);
   const isCustom = !lineLabel && (typeof profile === 'object' || Boolean(weights && Object.keys(weights).length));
   const basis = state[`${side}RangeBasis`] ?? (lineLabel ? 'modeled' : chart && !isCustom ? 'chart' : 'preset');
-  const profileName = lineLabel ?? (isCustom ? 'Custom mix' : chart?.label ?? RANGE_PROFILES[profile] ?? profile);
+  // The style names (Balanced, Nit…) describe simulated opponents. On your own range a preset is
+  // just where the hand starts, so it is not named as if you were the simulator.
+  const styleName = RANGE_PROFILES[profile] ?? profile;
+  const profileName = lineLabel ?? (isCustom ? 'Custom mix' : chart?.label
+    ?? (side === 'hero' ? 'Your starting hands' : `${styleName} player`));
   const definition = basis === 'modeled'
     ? 'Estimated share of each available hand class retained after the actions shown. Can change with actions and blockers.'
     : basis === 'chart'
@@ -183,7 +187,7 @@ function renderRange(state, side, label) {
     <div class="explorer-range-heading">
       <div>
         <h3>${label} range</h3>
-        <p title="${escapeHtml(definition)}">${escapeHtml(position)} <span aria-hidden="true">·</span> ${escapeHtml(profileName)} <span aria-hidden="true">·</span> ${basis === 'modeled' ? 'Estimated weights' : basis === 'chart' ? 'Training chart' : 'Range weights'}</p>
+        <p title="${escapeHtml(definition)}">${escapeHtml(position)} <span aria-hidden="true">·</span> ${escapeHtml(profileName)} <span aria-hidden="true">·</span> ${basis === 'modeled' ? 'Estimated from the betting so far' : basis === 'chart' ? 'Training chart' : 'Before any action'}</p>
       </div>
       ${isCustom ? `<button class="explorer-reset" type="button" data-range-reset="${side}">Reset</button>` : ''}
     </div>

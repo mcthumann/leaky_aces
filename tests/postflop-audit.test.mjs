@@ -71,7 +71,7 @@ test('an uneven but equal-EV river mix gets an indifference explanation without 
   ] }));
   assert.match(result.takeaway, /nearly the same EV/);
   const insight = plain(decisionInsight({ spot, result }));
-  assert.match(insight, /nearly equal EV/);
+  assert.match(insight, /worth about the same/);
   assert.doesNotMatch(insight, /2\.1%|96\.7%/);
 });
 

@@ -396,6 +396,8 @@ function describeForces(action, context, state, evidence, foldEv = 0) {
           ? `${hand} can reach showdown without putting more chips in. ${inPosition ? 'Checking back also closes the action.' : 'Checking leaves the opponent free to set the price.'}`
           : evidence?.rangeCheckOnly
             ? 'Check to the preflop raiser on this high monotone board. Keeping strong hands in the checking range leaves room to call or check-raise.'
+          : preflop
+            ? `Checking ${hand} in the big blind sees the flop for free. There is no board yet, so the question is only whether this hand gains from building a bigger pot out of position, and here it does not.`
           : `Checking keeps ${hand.toLowerCase()} in a smaller pot. ${texture === 'dry' ? 'The dry board gives fewer draws a free chance to catch up.' : position}`,
         con: lastStreet
           ? 'A bet can collect from worse hands or make better hands fold. Checking gives up both opportunities.'

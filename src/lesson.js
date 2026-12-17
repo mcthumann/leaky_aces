@@ -245,8 +245,19 @@ function lessonCore({ spot, result, best, mine = null, tone = null, nums = {} })
     } else {
       const blocker = hero.find((c) => board.some((x) => x[0] === c[0]) || c[0] === 'A' || c[0] === 'K');
       const blockerText = blocker ? ` Your ${cardText(blocker)} also makes some of their strongest hands less likely.` : '';
-      text = `${cap(hand)} on ${boardText} has little showdown value, but ${oppRange} is capped after checking${foldNeed ? `: a bet this size needs ${opp === 'they' ? 'them' : opp} to fold about ${foldNeed}% of the time to break even, and it folds out better weak hands more often than that` : ' and folds often'}.${blockerText}`;
-      rule = 'Bluff with hands that have little showdown value when their range is capped.';
+      // What the opponent did this street decides the reason: a check caps their range, a bet does not.
+      const them = opp === 'they' ? 'them' : opp;
+      const need = foldNeed ? `: a ${facing ? 'raise' : 'bet'} this size needs ${them} to fold about ${foldNeed}% of the time to break even` : '';
+      if (facing) {
+        text = `${cap(hand)} on ${boardText} has little showdown value, so a raise wins only when ${opp === 'they' ? 'they fold' : `${opp} folds`}${need}. The strategy expects enough folds from the weaker part of ${oppRange}, but this is a bluff into a betting range: when called, it almost always loses.${blockerText}`;
+        rule = 'Raise as a bluff only with hands that cannot win at showdown, and only when the betting range folds often enough.';
+      } else if (isInPosition(spot) && (spot.playersInPot ?? 2) <= 2) {
+        text = `${cap(hand)} on ${boardText} has little showdown value, but ${oppRange} is capped after checking${need ? `${need}, and it folds out better weak hands more often than that` : ' and folds often'}.${blockerText}`;
+        rule = 'Bluff with hands that have little showdown value when their range is capped.';
+      } else {
+        text = `${cap(hand)} on ${boardText} has little showdown value, so the bet works by making ${them} fold${need ? `${need}, and ${oppRange} has enough weak hands on this board to fold that often` : ''}.${blockerText}`;
+        rule = 'Bluff with hands that have little showdown value when their range has many weak hands.';
+      }
     }
     if (missed) {
       const passive = m === 'check' ? 'Checking gives up' : m === 'fold' ? 'Folding gives up' : 'Your play gives up';
@@ -322,4 +333,40 @@ function preflopLesson({ spot, result, b, m, missed, price, tail, opp }) {
     return { text: tail(text), rule: value ? 'Reraise strong hands for value.' : 'Reraise good blockers as bluffs.' };
   }
   return null;
+}
+
+const MIX_WORD = (a) => (a.id === 'fold' ? 'folding' : a.id === 'check' ? 'checking' : a.id === 'call' ? 'calling'
+  : a.id === 'all-in' ? 'going all-in' : a.id === 'raise' ? 'raising' : 'betting');
+
+/**
+ * Plain words for the two things a frequency table cannot say on its own:
+ *  - a real mix at equal EV ("54% fold, 46% raise: so what do I do?"): either play is fine;
+ *  - a row the strategy never uses that shows a higher EV than the play it uses (an estimate
+ *    outside the solved tree, or noise at low confidence): the frequencies are the advice.
+ * Returns '' when neither applies.
+ */
+export function mixNote(result) {
+  const { tie, unused } = mixNotes(result);
+  return [tie, unused].filter(Boolean).join(' ');
+}
+
+/** The two notes separately: { tie, unused }, each a sentence or ''. */
+export function mixNotes(result) {
+  const out = { tie: '', unused: '' };
+  const actions = (result?.actions ?? []).filter((a) => Number.isFinite(a.frequency));
+  if (actions.length < 2) return out;
+  const sorted = [...actions].sort((a, b) => b.frequency - a.frequency);
+  const [top, second] = sorted;
+  const fine = (x) => Number.isFinite(x?.ev);
+  if (second && second.frequency >= 20 && fine(top) && fine(second) && Math.abs(top.ev - second.ev) < 0.05 && MIX_WORD(top) !== MIX_WORD(second)) {
+    out.tie = (`${cap(MIX_WORD(top))} and ${MIX_WORD(second)} are worth about the same here, so either is a good play. The strategy splits between them so your hands stay hard to read; at the table, pick one and you lose almost nothing.`);
+  }
+  const unused = actions.filter((a) => a.frequency < 1 && fine(a) && fine(top) && a.ev - top.ev >= 0.1)
+    .sort((a, b) => b.ev - a.ev)[0];
+  if (unused) {
+    out.unused = (unused.evModel || unused.offTree
+      ? `${cap(MIX_WORD(unused))} shows a higher EV, but that figure (marked ≈) is a rough estimate from outside the solved strategy. The strategy never chooses it, so follow the frequencies, not that number.`
+      : `${cap(MIX_WORD(unused))} shows a higher EV than the play the strategy uses, which happens when the numbers are approximate. Follow the frequencies; the EVs are a guide to how close the options are.`);
+  }
+  return out;
 }
