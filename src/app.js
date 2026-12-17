@@ -689,18 +689,18 @@ function activeRaiseBounds() {
   if (S.mode === 'daily') {
     if (!isDailyUnanswered()) return null;
     if (!S.result?.actions.some(({ id }) => ['raise', 'bet-small', 'bet-large'].includes(id))) return null;
-    return sliderBounds(S.spot);
+    return sliderBounds(S.spot, S.result);
   }
   const practice = S.practice && !S.practice.feedback;
   if (S.playing || (!practice && (S.reviewReplay || S.whatIf || !S.hand || S.hand.complete || !heroToAct(S.hand)))) return null;
   const spot = practice ? S.spot : S.realSpot;
   const result = practice ? S.result : S.realResult;
   if (!result?.actions.some(({ id }) => ['raise', 'bet-small', 'bet-large'].includes(id))) return null;
-  return sliderBounds(spot);
+  return sliderBounds(spot, result);
 }
 
 /** Bet/raise bounds plus the slider's snap stops, for the form, the Hint and the verdict ruler. */
-function sliderBounds(spot) {
+function sliderBounds(spot, result = null) {
   const bounds = spot && betSizeBounds(spot);
   if (!bounds || bounds.minSize >= bounds.maxSize) return null;
   const committed = preflopCommitted(spot);
@@ -709,7 +709,7 @@ function sliderBounds(spot) {
   const track = sizingTrack(stops, marks);
   const rulerMarks = potRulerMarks(bounds, spot, stops, track);
   return { ...bounds, committed, pot: spot.pot, toCall: spot.toCall ?? 0,
-    showPotShare: spot.pot > 0, stops, marks, rulerMarks, track, spot };
+    showPotShare: spot.pot > 0, stops, marks, rulerMarks, track, spot, result };
 }
 
 /** The action buttons: with a bet slider available, the fixed bet sizes become one "Bet" button that opens it. */
@@ -2355,7 +2355,7 @@ function raiseSizingForm(bounds) {
       <label class="sizing-amount"><span class="sizing-verb">${sizingAction(bounds)}</span><input type="number" data-raise-amount inputmode="decimal" min="${minimum}" max="${maximum}" step="0.01" required value="${total ?? ''}" placeholder="—" aria-label="${sizingAction(bounds)} amount in big blinds" aria-describedby="raise-entry-help raise-size-limits"><span class="sizing-unit">BB</span></label>
       ${bounds.showPotShare ? `<output class="sizing-pct ${potShare ? '' : 'is-empty'}" data-raise-pct>${potShare || '—'}</output>` : ''}
     </div>
-    ${bounds.spot ? `<p class="sizing-hint">${safe(sizeConvention(bounds.spot))}</p>` : ''}
+    ${bounds.spot ? `<p class="sizing-hint">${safe(sizeConvention(bounds.spot, bounds.result))}</p>` : ''}
     <div class="sizing-scale">
       <div class="sizing-ruler${marks.length ? ' has-pot-marks' : ''}" style="--sizing-progress:${position / Math.max(1, last) * 100}%">
         <div class="sizing-rail" aria-hidden="true">
@@ -2507,7 +2507,7 @@ function raiseSizingReview({ spot, result, sizeGraded, tone: actionTone }) {
     // The size is not graded when betting itself was the wrong play, but the player still learns
     // what the size would be and why.
     const best = guide?.bestSize ?? meta.optimalSize;
-    const why = best > 0 ? sizeReason(spot, best, committed) : '';
+    const why = best > 0 ? sizeReason(spot, best, committed, result) : '';
     return `<div class="sz-ungraded">You ${verb === 'Bet' ? 'bet' : 'raised to'} ${round2(committed + meta.size)} BB. The size isn't graded because ${verb === 'Bet' ? 'betting' : 'raising'} wasn't the better play here.${best > 0 ? ` When the strategy does ${verb === 'Bet' ? 'bet' : 'raise'} here, it uses about ${round2(committed + best)} BB.` : ''}${why ? `<p class="sz-why">${safe(why)}</p>` : ''}</div>`;
   }
   const bestSize = guide?.bestSize ?? meta.optimalSize;
@@ -2524,7 +2524,7 @@ function raiseSizingReview({ spot, result, sizeGraded, tone: actionTone }) {
   return `<div class="sz-review sz-review-${tone}" aria-label="${verb} · yours ${mine} BB, best ${top} BB" title="${safe([benchmark, meta.methodNote].filter(Boolean).join(' · '))}">
     <div class="sz-review-head"><strong>${word}</strong><span class="sz-legend"><span class="sz-key-you sz-you-${tone}">You ${mine} BB</span><span class="sz-key-best">★ Best ${guide?.exact === false ? '≈' : ''}${top} BB</span></span>${evGap ? `<span class="v-ev">${evGap}</span>` : ''}</div>
     ${ruler}
-    <p class="sz-why">${safe(sizeReason(spot, bestSize, committed))}</p>
+    <p class="sz-why">${safe(sizeReason(spot, bestSize, committed, result))}</p>
   </div>`;
 }
 

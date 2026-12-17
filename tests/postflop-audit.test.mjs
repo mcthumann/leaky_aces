@@ -40,7 +40,8 @@ test('river thin value names worse hands that can call and river calling resolve
   assert.ok(check.ev <= thin.pot, 'an IP river check can win at most the current pot');
   assert.match(small.pro, /weaker hands such as QJ[so]/);
   assert.doesNotMatch(small.pro, /better hands fold/);
-  assert.match(plain(decisionInsight({ spot: thin, result })), /weaker hands such as QJ[so]/);
+  // The write-up measures the worse made hands that call from the solve's ranges and names them.
+  assert.match(plain(decisionInsight({ spot: thin, result })), /worse made hands such as \S+ and \S+ that can call/);
 
   const catchSpot = createSpot('river-bluff-catch');
   const catchResult = calculateStrategy(catchSpot, solve);

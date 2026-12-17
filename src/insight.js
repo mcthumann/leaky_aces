@@ -8,6 +8,8 @@ import { getBoardTexture } from './game.js';
 import { boardChangeLine, openRangeLine } from './reasoning.js';
 import { lessonFor, mixNotes } from './lesson.js';
 import { cardTiles } from './card-tiles.js';
+import { factsFor } from './spot-facts.js';
+import { sizeFactsLine } from './fact-lines.js';
 
 const SUIT = { s: '♠', h: '♥', d: '♦', c: '♣' };
 const cardText = (c) => `${c[0] === 'T' ? '10' : c[0]}${SUIT[c[1]] ?? ''}`;
@@ -170,9 +172,16 @@ function reasonPool(best, ctx, { reasoning = null, other = null, accepted = fals
   if (AGGRESSIVE.has(kind)) {
     const draw = ['flop', 'turn'].includes(spot.street) && handKind(spot.heroCards ?? [], spot.board) === 'draws';
     if (draw) add('A bet with this draw wins the pot when they fold and can still improve when called (a semi-bluff).', 30, 'semi');
-    if (spot.street === 'river') {
+    // With both ranges from the solve, which hands use this size and why replaces the model's
+    // pros and cons (estimated from a simpler model, they can disagree with the solve).
+    const facts = factsFor(spot, result);
+    const sizeLine = facts && best.size > 0 ? sizeFactsLine(spot, facts, best, { opp: opp || 'their' }) : '';
+    if (sizeLine) add(sizeLine, spot.street === 'river' ? 82 : 50, 'size');
+    if (spot.street === 'river' && !sizeLine) {
       add(best.pro, 82, 'river');
       add(best.con, 49, 'river-risk');
+    }
+    if (spot.street === 'river') {
       if (!(spot.toCall > 0) && exact && result.solverMeta?.equity <= 10 && best.size > 0) {
         const need = Math.round(100 * best.size / (spot.pot + best.size));
         add(`A pure bluff of this size needs ${need}% folds to break even if the hand always loses when called and has no showdown value.`, 46, 'bluff-price');
@@ -236,10 +245,11 @@ function reasonPool(best, ctx, { reasoning = null, other = null, accepted = fals
   // The right play at the wrong size: what the size cost, and the usual reason for the better one.
   if (sized && exact && Number.isFinite(sized.ev) && best.ev - sized.ev >= 0.05) {
     const better = (result.actions ?? []).filter((a) => kindKey(a.id) === kindKey(best.id)).reduce((m, a) => (a.ev > m.ev ? a : m), best);
-    const smaller = better.size < sized.size;
-    const why = smaller
-      ? (read && read.ahead.share >= 0.5 ? ' The smaller size keeps in the weaker hands that would fold to a big bet.' : ' The smaller size risks less for the same fold equity here.')
-      : ' The bigger size gets more from the hands that call and charges draws more.';
+    // Why the better size: from the hands that use it and the two ranges when the solve gave them,
+    // otherwise only the EVs (a stock reason about sizes can be wrong for this spot).
+    const facts = factsFor(spot, result);
+    const measured = facts ? sizeFactsLine(spot, facts, better, { opp: opp ?? 'their' }) : '';
+    const why = measured ? ` ${measured}` : '';
     add(`Right play, wrong size: ${sizeName(sized, spot)} is worth ${BB(sized.ev)} against ${BB(better.ev)} for ${sizeName(better, spot)}.${why}`, 88, 'size');
   }
 

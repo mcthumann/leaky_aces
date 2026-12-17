@@ -7,6 +7,9 @@
 import { getBoardTexture, isInPosition, positionsFor } from './game.js';
 import { handKind } from './hand-read.js';
 import { heroDraws } from './simulation.js';
+import { advantages, factsFor } from './spot-facts.js';
+import { rangeCombos } from './reasoning.js';
+import { bucketPlayWords, standingWords } from './fact-lines.js';
 
 const RANKS = '23456789TJQKA';
 const rv = (card) => RANKS.indexOf(card[0]) + 2;
@@ -16,11 +19,14 @@ const cardText = (c) => `${c[0] === 'T' ? '10' : c[0]}${SUIT[c[1]] ?? ''}`;
 const rankText = (c) => (c[0] === 'T' ? '10' : c[0]);
 const cap = (s) => (s ? s[0].toUpperCase() + s.slice(1) : s);
 const pctOf = (x) => `${Math.round(x)}%`;
+const pc = (x) => `${Math.round(x * 100)}%`;
 const round1 = (x) => Math.round(x * 10) / 10;
 
 export const kindOf = (id = '') => (id === 'fold' ? 'fold' : id === 'check' ? 'check' : id === 'call' ? 'call'
   : id === 'all-in' ? 'shove' : id === 'raise' ? 'raise' : 'bet');
 const AGGRESSIVE = new Set(['bet', 'raise', 'shove']);
+const AGGRESSIVE_IDS = ['bet', 'raise', 'shove'];
+const round2 = (x) => Math.round(x * 100) / 100;
 
 const MADE = {
   'quads or better': 'quads or better', 'full houses': 'a full house', flushes: 'a made flush', straights: 'a made straight',
@@ -79,6 +85,29 @@ function playersBehindPreflop(spot) {
 
 const EARLY = new Set(['UTG', 'UTG+1', 'UTG+2', 'MP', 'LJ']);
 
+/**
+ * The share of the opponent's range that dominates an unpaired hand: holds one of its ranks with a
+ * better other card (A-Q against A-J, K-9 against Q-9). Null for a pair or without a range.
+ */
+export function dominatedShare(spot) {
+  const hero = spot.heroCards ?? [];
+  if (hero.length !== 2 || hero[0][0] === hero[1][0] || !spot.opponentPosition) return null;
+  const combos = rangeCombos(spot.opponentRange ?? 'balanced', spot.opponentPosition, spot.opponentRangeWeights, spot.players, hero);
+  let total = 0; let dom = 0;
+  const [h, l] = hero.map(rv).sort((a, b) => b - a);
+  for (const { cards, weight } of combos) {
+    total += weight;
+    const [a, b] = cards.map(rv).sort((x, y) => y - x);
+    if (a === b) continue;
+    const shares = [a, b].filter((r) => r === h || r === l);
+    if (shares.length !== 1) continue;
+    const other = a === shares[0] ? b : a;
+    const mineOther = shares[0] === h ? l : h;
+    if (other > mineOther) dom += weight;
+  }
+  return total > 0 ? dom / total : null;
+}
+
 /** Required equity for a call: what you put in over the final pot. */
 export function priceOf(spot) {
   const toCall = spot?.toCall ?? 0;
@@ -97,7 +126,10 @@ function preflopBridges(spot, { kind, pair, small }) {
   const oop = spot.heroPosition === 'SB' || spot.heroPosition === 'BB' || !isInPosition(spot);
   if (oop) out.push('you play the rest of the hand out of position, so you realize well under your raw equity');
   if (behind.length && spot.heroPosition !== 'BB') out.push(`${behind.length === 1 ? `the ${behind[0]} is` : `${behind.join(' and ')} are`} still to act behind you and can raise`);
-  if (EARLY.has(spot.opponentPosition) && !pair) out.push(`an early-position range like ${spot.opponentPosition}'s holds many hands that dominate yours`);
+  // Measured, not assumed from the seat: how much of their range shares a card with yours and kicks it.
+  const dom = !pair ? dominatedShare(spot) : null;
+  if (dom != null && dom >= 0.2) out.push(`${Math.round(dom * 100)}% of ${spot.opponentPosition}'s range shares a card with yours and has a better kicker`);
+  else if (dom == null && EARLY.has(spot.opponentPosition) && !pair) out.push(`an early-position range like ${spot.opponentPosition}'s holds many hands that dominate yours`);
   if (pair && small) out.push('a small pair mostly wins by flopping a set (about 1 flop in 8), and the rest of the time it faces overcards and more bets');
   if (kind === 'fold' && !out.length) out.push('the equity figure is against their whole range, and the hands that continue against you are stronger');
   return out;
@@ -144,6 +176,14 @@ function lessonCore({ spot, result, best, mine = null, tone = null, nums = {} })
   const kind = handKind(hero, board);
   const draws = drawsOf(hero, board);
   const hand = handWords(hero, board);
+  // Measured facts about both ranges at this decision, when the solve gave them (spot-facts.js).
+  // A reason below is only stated when these numbers support it.
+  const F = factsFor(spot, result);
+  const vs = F?.vsHand ?? null;
+  const oppWord = spot.opponentPosition ?? 'their';
+  const standing = F ? standingWords(F, oppWord) : '';
+  const topOfRange = F?.heroRank == null || F.heroRank >= 0.75;
+  const evOf = (id) => actions.find((a) => kindOf(a.id) === id && Number.isFinite(a.ev))?.ev;
   const boardText = boardWords(board, street);
   const strong = STRONG.has(kind);
   const medium = MEDIUM.has(kind);
@@ -173,7 +213,13 @@ function lessonCore({ spot, result, best, mine = null, tone = null, nums = {} })
   // Facing a bet.
   if (facing) {
     if ((b === 'raise' || b === 'shove') && strong) {
-      const text = `${cap(hand)} on ${boardText} is near the top of your range: ${b === 'shove' ? 'get the stacks in' : 'raise'} to build the pot while worse made hands and draws will pay you, and to charge the cards that could beat you.`;
+      let text = `${cap(hand)} on ${boardText} is near the top of your range: ${b === 'shove' ? 'get the stacks in' : 'raise'} to build the pot while worse made hands and draws will pay you, and to charge the cards that could beat you.`;
+      if (vs) {
+        const pays = [];
+        if (vs.worsePairs >= 0.08) pays.push(`${pc(vs.worsePairs)} of the hands that bet are worse made hands that can pay you`);
+        if (street !== 'river' && vs.worseDraws >= 0.08) pays.push(`${pc(vs.worseDraws)} are draws that a raise charges to see the next card`);
+        text = `${cap(hand)} on ${boardText} beats ${pc(vs.worse)} of the hands that bet here: ${b === 'shove' ? 'get the stacks in' : 'raise'} to build the pot${pays.length ? `. ${cap(list(pays))}` : ''}.`;
+      }
       if (missed && m === 'fold') return { text: `You folded ${hand} on ${boardText} to a ${betShare ? `${betShare}% pot ` : ''}bet. ${text} Never fold a hand this strong to a bet this size.`, rule: `Raise strong made hands for value; never fold them to a small bet.` };
       if (missed && m === 'call') return { text: `Calling with ${hand} lets ${opp} see the next card cheaply. ${text}`, rule: 'Raise strong made hands on draw-heavy boards: calling gives free cards and leaves value behind.' };
       return { text: tail(text), rule: 'Raise strong made hands for value.' };
@@ -181,17 +227,24 @@ function lessonCore({ spot, result, best, mine = null, tone = null, nums = {} })
     if (b === 'fold') {
       const why = priceLine
         ? (margin >= 0 ? `${priceLine}.` : `${priceLine}${rest}, so the price does not cover it.`)
-        : `too much of ${oppRange} beats ${hand} at this price${rest}.`;
+        : vs ? `${pc(vs.better)} of the hands that bet here beat ${hand}${rest}.` : `too much of ${oppRange} beats ${hand} at this price${rest}.`;
       const text = `${cap(hand)} on ${boardText} facing a ${betShare ? `${betShare}% pot ` : ''}bet: ${why}`;
       if (missed && m === 'call') return { text: `Your call paid for a hand that is behind. ${text}`, rule: 'Compare the price with your equity: when equity is short and more bets are coming, fold.' };
       if (missed) return { text: `${text} Raising turns ${hand} into a bluff against a range that has already shown strength.`, rule: 'Do not raise weak hands into a betting range; fold them when the price is short.' };
       return { text: tail(text), rule: 'Fold when your equity is short of the price and more bets are coming.' };
     }
     if (b === 'call') {
-      const why = priceLine ? `${priceLine}.` : drawing ? 'your draw has enough outs to continue at this price.' : `${oppRange} bets with plenty of worse hands here.`;
+      const why = priceLine ? `${priceLine}.` : vs && (strong || medium) ? `you beat ${pc(vs.worse)} of the hands that bet here.`
+        : drawing ? 'your draw has enough outs to continue at this price.'
+          : vs ? `you beat ${pc(vs.worse)} of the hands that bet here.` : `${oppRange} bets with plenty of worse hands here.`;
       const weak = !strong && !medium;
       const close = priceLine && margin < 0 && closes;
-      const text = close ? `${cap(hand)} on ${boardText}: ${why}` : `${cap(hand)} on ${boardText} is good enough to call: ${why}${weak ? ` ${cap(oppRange)} is wider and weaker than it looks after this bet, so ${hand} has enough equity to continue.` : ''}`;
+      // A weak hand calls because the betting range holds enough bluffs: say how many, or nothing.
+      const bluffs = vs ? vs.worseAir + vs.worseDraws : null;
+      const weakWhy = !weak ? '' : vs
+        ? (bluffs >= 0.2 ? ` ${pc(bluffs)} of ${oppRange} after this bet is draws and hands with no pair that ${hand} beats.` : '')
+        : ` ${cap(oppRange)} is wider and weaker than it looks after this bet, so ${hand} has enough equity to continue.`;
+      const text = close ? `${cap(hand)} on ${boardText}: ${why}` : `${cap(hand)} on ${boardText} is good enough to call: ${why}${weakWhy}`;
       if (missed && m === 'fold') return { text: `Folding gives up a profitable call. ${text}`, rule: 'Call when the price is lower than your equity against their betting range.' };
       if (missed && (m === 'raise' || m === 'shove')) return { text: `${m === 'shove' ? 'Going all-in' : 'Raising'} with ${hand} folds out the worse hands you beat and gets called by the better ones. ${text}`, rule: 'Medium hands call; raising them only isolates you against better hands.' };
       return { text: tail(text), rule: 'Call when your equity beats the price; raise only hands that want a bigger pot.' };
@@ -208,15 +261,39 @@ function lessonCore({ spot, result, best, mine = null, tone = null, nums = {} })
     const behind = (spot.playersInPot ?? 2) > 2 ? ', with another player still to act behind you' : '';
     let text;
     let rule;
+    const them = opp === 'they' ? 'them' : opp;
+    const lastToAct = street === 'river' && isInPosition(spot) && (spot.playersInPot ?? 2) <= 2;
+    const betEv = AGGRESSIVE_IDS.map(evOf).filter(Number.isFinite).sort((x, y) => y - x)[0];
+    const checkEv = evOf('check');
+    const evLine = Number.isFinite(betEv) && Number.isFinite(checkEv) && checkEv - betEv >= 0.05
+      ? ` For this hand, checking is worth ${round2(checkEv)} BB and the best bet ${round2(betEv)} BB.` : '';
     if (medium) {
-      const them = opp === 'they' ? 'them' : opp;
       text = `${cap(hand)} on ${boardText} has showdown value${behind}: a bet folds out the worse hands and gets called or raised by better ones, so check and let ${them} ${street === 'river' ? 'bluff into you or check it down' : 'bluff or take a free card'}.`;
+      if (vs) {
+        // The claim holds when the worse hands are mostly ones that fold and a real share beats you.
+        const folders = vs.worseAir + vs.worseDraws;
+        text = vs.better >= 0.2 && folders >= vs.worsePairs
+          ? `${cap(hand)} on ${boardText} has showdown value${behind}: ${standing}. A bet mostly folds out the worse hands with no pair and gets called by the better ones, so check${lastToAct ? ' and take the showdown' : ` and let ${them} ${street === 'river' ? 'bluff into you or check it down' : 'bluff or take a free card'}`}.`
+          : `${cap(hand)} on ${boardText}: ${standing}. The strategy ${bucketPlayWords(F, false) || 'checks this hand'}.${evLine}`;
+      }
       rule = 'With showdown value and no value target, check and keep the pot small.';
     } else if (strong) {
       text = `${cap(hand)} on ${boardText} is strong, but checking here keeps ${oppRange}'s bluffs and weaker hands in and protects your checking range.`;
+      if (vs) {
+        const nothing = vs.worseAir + vs.worseDraws;
+        const plays = bucketPlayWords(F, false);
+        if (vs.worsePairs < 0.15 && lastToAct) {
+          text = `${cap(hand)} on ${boardText} is strong, but only ${pc(vs.worsePairs)} of ${oppRange} is a worse made hand that could call a bet, so checking behind takes the showdown.${evLine}`;
+        } else if (vs.worsePairs < 0.15 && nothing >= 0.25 && !lastToAct) {
+          text = `${cap(hand)} on ${boardText} is strong, but only ${pc(vs.worsePairs)} of ${oppRange} is a worse made hand that could call a bet. Checking lets the ${pc(nothing)} with no pair or a draw bet into you.${evLine}`;
+        } else {
+          text = `${cap(hand)} on ${boardText} is strong (${standing}), and the strategy still ${plays || 'checks it'}.${/checks/.test(plays) ? '' : ' Checking some strong hands means your checks are not all weak, so a bet into you is not free.'}${evLine}`;
+        }
+      }
       rule = 'Strong hands sometimes check to keep weaker hands and bluffs in.';
     } else {
       text = `${cap(hand)} on ${boardText} has little equity, and a bet here does not fold out enough better hands to pay for itself, so check.`;
+      if (vs) text = `${cap(hand)} on ${boardText}: ${pc(vs.better)} of ${oppRange} beats you, and a bet does not fold out enough of it to pay for itself, so check.${evLine}`;
       rule = 'Without equity or enough fold equity, check rather than bluff.';
     }
     if (missed) {
@@ -233,24 +310,56 @@ function lessonCore({ spot, result, best, mine = null, tone = null, nums = {} })
     const valueHand = strong || kind === 'overpairs' || (kind === 'top pair' && street !== 'river');
     if (valueHand) {
       text = `${cap(hand)} on ${boardText} is near the top of your range, and ${oppRange} has many worse hands that call${size ? ` a ${size}% pot bet` : ''}, so bet for value${street === 'river' ? '' : ' and to deny equity to overcards and draws'}.`;
+      if (vs) {
+        const nothing = vs.worseAir + vs.worseDraws;
+        const where = topOfRange ? 'is near the top of your range and ' : '';
+        const such = vs.worseMadeExamples?.length ? ` such as ${list(vs.worseMadeExamples)}` : '';
+        const callers = vs.worsePairs >= 0.12 ? `, including ${pc(vs.worsePairs)} worse made hands${such} that can call${size ? ` a ${size}% pot bet` : ''}` : '';
+        const deny = street !== 'river' && nothing >= 0.25 ? ` ${cap(pc(nothing))} of it has no pair yet, and a bet makes those hands pay to see more cards or fold.` : '';
+        text = `${cap(hand)} on ${boardText} ${where}beats ${pc(vs.worse)} of ${oppRange}${callers}, so bet${callers ? ' for value' : ''}.${deny}`;
+      }
       rule = 'Bet strong hands for value when worse hands call.';
     } else if (medium && street !== 'river') {
       text = `${cap(hand)} on ${boardText} is ahead of much of ${oppRange} but vulnerable: a ${size ? `${size}% pot ` : ''}bet gets called by worse pairs and draws and denies a free card to the overcards that beat you.`;
+      if (vs) {
+        const nothing = vs.worseAir + vs.worseDraws;
+        const parts = [];
+        if (vs.worsePairs >= 0.1) parts.push(`${pc(vs.worsePairs)} of it is worse made hands that can call`);
+        if (nothing >= 0.2) parts.push(`${pc(nothing)} has no pair yet and would otherwise see a free card`);
+        text = `${cap(hand)} on ${boardText} beats ${pc(vs.worse)} of ${oppRange} and loses to ${pc(vs.better)}${parts.length ? `: ${list(parts)}` : ''}.`;
+      }
       rule = 'Bet vulnerable medium hands for thin value and protection when worse hands call.';
     } else if (drawing) {
       text = `${cap(hand)} on ${boardText} is a semi-bluff: the bet wins now when ${opp === 'they' ? 'they fold' : `${opp} folds`}, and your draw can still improve when called.`;
       rule = 'Bet draws as semi-bluffs: they win by folds or by improving.';
+    } else if (street === 'river' && medium && vs && vs.worsePairs >= 0.1) {
+      // River thin value: a pair that still beats enough made hands that call.
+      const such = vs.worseMadeExamples?.length ? ` such as ${list(vs.worseMadeExamples)}` : '';
+      text = `${cap(hand)} on ${boardText} beats ${pc(vs.worse)} of ${oppRange}, including ${pc(vs.worsePairs)} worse made hands${such} that can call${size ? ` a ${size}% pot bet` : ''}, so bet thin for value. ${pc(vs.better)} beats you${vs.betterExamples?.length ? ` (mostly ${list(vs.betterExamples)})` : ''}.`;
+      rule = 'On the river, bet a medium hand for thin value when enough worse made hands call.';
     } else if (street === 'river') {
       return null;
     } else {
       const blocker = hero.find((c) => board.some((x) => x[0] === c[0]) || c[0] === 'A' || c[0] === 'K');
-      const blockerText = blocker ? ` Your ${cardText(blocker)} also makes some of their strongest hands less likely.` : '';
+      // Measured when the solve gave the ranges: only claim the blocker when it removes clearly more
+      // of their strong hands than of their weak ones.
+      const blockerText = F?.blocks
+        ? (F.blocks.value >= 0.1 && F.blocks.value >= 1.4 * F.blocks.bluff ? ` Your cards also remove ${pc(F.blocks.value)} of their strong hands, against ${pc(F.blocks.bluff)} of their weak ones.` : '')
+        : blocker ? ` Your ${cardText(blocker)} also makes some of their strongest hands less likely.` : '';
+      const adv = F ? advantages(F) : null;
+      const weakShare = F ? F.villain.weak + F.villain.draw + F.villain.air : null;
       // What the opponent did this street decides the reason: a check caps their range, a bet does not.
       const them = opp === 'they' ? 'them' : opp;
       const need = foldNeed ? `: a ${facing ? 'raise' : 'bet'} this size needs ${them} to fold about ${foldNeed}% of the time to break even` : '';
       if (facing) {
         text = `${cap(hand)} on ${boardText} has little showdown value, so a raise wins only when ${opp === 'they' ? 'they fold' : `${opp} folds`}${need}. The strategy expects enough folds from the weaker part of ${oppRange}, but this is a bluff into a betting range: when called, it almost always loses.${blockerText}`;
         rule = 'Raise as a bluff only with hands that cannot win at showdown, and only when the betting range folds often enough.';
+      } else if (F) {
+        const capped = adv.nuts === 'hero' || F.villain.strong <= 0.05;
+        const top = capped ? ` ${cap(oppRange)} has few of the strongest hands (${pc(F.villain.strong)} two pair or better, against ${pc(F.hero.strong)} of yours).` : '';
+        const weak = foldNeed && weakShare * 100 >= foldNeed ? ` ${cap(pc(weakShare))} of ${oppRange} is weak pairs, draws or nothing, hands that struggle to call.` : '';
+        text = `${cap(hand)} on ${boardText} has little showdown value, so the bet works by making ${them} fold${need}.${top}${weak}${blockerText}`;
+        rule = capped ? 'Bluff with hands that have little showdown value when their range is capped.' : 'Bluff with hands that have little showdown value when their range has many weak hands.';
       } else if (isInPosition(spot) && (spot.playersInPot ?? 2) <= 2) {
         text = `${cap(hand)} on ${boardText} has little showdown value, but ${oppRange} is capped after checking${need ? `${need}, and it folds out better weak hands more often than that` : ' and folds often'}.${blockerText}`;
         rule = 'Bluff with hands that have little showdown value when their range is capped.';
@@ -271,7 +380,7 @@ function lessonCore({ spot, result, best, mine = null, tone = null, nums = {} })
   return null;
 }
 
-function preflopLesson({ spot, result, b, m, missed, price, tail, opp }) {
+function preflopLesson({ spot, result, b, m, missed, price, tail, opp, actions = [] }) {
   const hero = spot.heroCards ?? [];
   if (hero.length !== 2) return null;
   const name = holeWords(hero);
@@ -281,18 +390,27 @@ function preflopLesson({ spot, result, b, m, missed, price, tail, opp }) {
   const pos = spot.heroPosition ? `the ${spot.heroPosition}` : 'this seat';
   if (spot.spotType === 'rfi') {
     const behind = playersBehindPreflop(spot).length;
+    const evRaise = actions.find((a) => a.id === 'raise')?.ev;
+    const evFold = actions.find((a) => a.id === 'fold')?.ev ?? 0;
+    // Chart EVs are a formula's estimate (preflop-gto.js), so an EV is only quoted from a real solve.
+    const solvedEv = Boolean(result?.exact) && !/Chart/i.test(result?.solverMeta?.algorithm ?? '');
+    const edge = solvedEv && Number.isFinite(evRaise) ? Math.round((evRaise - evFold) * 100) / 100 : null;
     if (b === 'raise' || b === 'shove') {
       const why = pair ? 'Pairs win unimproved against overcards, flop sets, and play well against the hands that call'
         : hi[1] === lo[1] ? 'Suited hands make flushes and play well postflop'
           : rv(lo) >= 10 ? 'High cards make top pair with good kickers'
-            : 'This hand has enough high-card and board coverage';
-      const text = `${name} from ${pos} is a profitable open: ${why.toLowerCase()}, and raising first in wins the blinds outright when the ${behind} player${behind === 1 ? '' : 's'} behind fold${behind === 1 ? 's' : ''}.`;
+            : '';
+      const worth = edge != null && edge > 0 ? ` Opening is worth about ${edge} BB more than folding.` : '';
+      const text = `${name} from ${pos} is a profitable open: ${why ? `${why.toLowerCase()}, and ` : ''}raising first in wins the blinds outright when the ${behind} player${behind === 1 ? '' : 's'} behind fold${behind === 1 ? 's' : ''}.${worth}`;
       if (missed && m === 'fold') return { text: `Folding gives up a profitable open. ${text}`, rule: `Open ${pair ? 'pairs' : 'hands like this'} from ${pos}: first-in raises profit from the blinds and from position.` };
       if (missed && m === 'call') return { text: `Limping lets the blinds see a cheap flop and gives up the initiative. ${text}`, rule: 'Raise first in rather than limp.' };
       return { text: tail(text), rule: `Open ${pair ? 'pairs' : 'hands like this'} from ${pos}.` };
     }
     if (b === 'fold') {
-      const text = `${name} from ${pos} is outside the opening range: with ${behind} player${behind === 1 ? '' : 's'} still to act, it gets called or raised by better hands too often to profit.`;
+      const raiseFreq = actions.find((a) => a.id === 'raise')?.frequency ?? 0;
+      const text = raiseFreq >= 10
+        ? `${name} from ${pos} is at the edge of the opening range: the strategy folds it ${Math.round(100 - raiseFreq)}% of the time and opens it ${Math.round(raiseFreq)}%. At the edge of a range both plays are worth about the same, so neither is a real mistake.`
+        : `${name} from ${pos} is outside the opening range${edge != null && edge < 0 ? `: opening it loses about ${Math.abs(edge)} BB on average with ${behind} player${behind === 1 ? '' : 's'} still to act` : `, with ${behind} player${behind === 1 ? '' : 's'} still to act`}.`;
       if (missed) return { text: `${text} Opening it costs chips on average.`, rule: `Fold hands outside ${pos}'s opening range: the players behind you have better.` };
       return { text: tail(text), rule: `Fold hands outside ${pos}'s opening range.` };
     }
@@ -328,11 +446,25 @@ function preflopLesson({ spot, result, b, m, missed, price, tail, opp }) {
     const value = eq != null && eq >= 58;
     const text = value
       ? `${eqText}: strong enough to reraise for value, because worse hands in ${opp}'s range keep calling.`
-      : `${eqText ? `${eqText}. ` : ''}${name} reraises as a bluff: it folds out better hands often, blocks some of ${opp}'s strongest holdings, and plays well when called.`;
+      : `${eqText ? `${eqText}. ` : ''}${name} reraises as a bluff: ${bluffReasons(hi, lo, opp)}.`;
     if (missed) return { text: `${m === 'fold' ? 'Folding' : 'Just calling'} misses a profitable reraise. ${text}`, rule: value ? 'Reraise strong hands for value.' : 'Reraise hands that play well and block the strongest hands as bluffs.' };
     return { text: tail(text), rule: value ? 'Reraise strong hands for value.' : 'Reraise good blockers as bluffs.' };
   }
   return null;
+}
+
+/** Why a hand works as a preflop reraise bluff: only the reasons its cards actually have. */
+function bluffReasons(hi, lo, opp) {
+  const out = [];
+  const blocks = [hi, lo].filter((c) => c[0] === 'A' || c[0] === 'K').map((c) => c[0]);
+  if (blocks.length) {
+    const names = blocks.includes('A') ? 'AA and AK' : 'KK and AK';
+    out.push(`your ${blocks.includes('A') ? 'ace' : 'king'} makes ${opp}'s ${names} less likely`);
+  }
+  if (hi[1] === lo[1]) out.push('it is suited, so it can make flushes when called');
+  if (rv(hi) - rv(lo) <= 2 && rv(hi) !== rv(lo)) out.push('it is connected, so it can make straights');
+  if (!out.length) out.push('the strategy expects enough folds from the hands that open');
+  return list(out);
 }
 
 const MIX_WORD = (a) => (a.id === 'fold' ? 'folding' : a.id === 'check' ? 'checking' : a.id === 'call' ? 'calling'

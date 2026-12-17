@@ -177,7 +177,7 @@ export const CONCEPTS = [
     explain(q) {
       const who = q.answer === 'hero' ? 'Your range hits this board harder' : q.answer === 'villain' ? `${q.vp}’s range hits this board harder` : 'Neither range clearly leads on this board';
       const gap = Math.abs(q.mine - q.theirs);
-      return `${who}. Scoring every hand from 0 (nothing) to 100 (the best possible hand) on this board, your range averages ${q.mine} and ${q.vp}’s ${q.theirs}, given how each of you played so far. ${gap > 3 ? `A ${gap}-point gap is a clear lead: more of that range has pairs and draws here.` : `A gap of ${gap} is too small to matter (a lead takes more than 3).`} The range that leads can bet often and small; the one behind checks more and defends selectively.`;
+      return `${who}. Scoring every hand from 0 (nothing) to 100 (the best possible hand) on this board, your range averages ${q.mine} and ${q.vp}’s ${q.theirs}, given how each of you played so far. ${gap > 3 ? `A ${gap}-point gap is a clear lead: more of that range has pairs and draws here.` : `A gap of ${gap} is too small to matter (a lead takes more than 3).`} As a rule of thumb, the range that leads can bet more often and smaller, and the one behind checks more; the solve's own betting for this spot is in the review.`;
     },
   },
   {
@@ -207,7 +207,7 @@ export const CONCEPTS = [
     },
     explain(q) {
       const lead = q.answer === 'hero' ? 'You have the nut advantage' : q.answer === 'villain' ? `${q.vp} has the nut advantage` : 'Neither side has a clear nut advantage';
-      return `${lead}: two pair or better is ${q.mine}% of your range and ${q.theirs}% of ${q.vp}’s. The side with more of the top hands can use big bets and raises, because the other side can’t have enough strong hands to push back.`;
+      return `${lead}: two pair or better is ${q.mine}% of your range and ${q.theirs}% of ${q.vp}’s. As a rule of thumb, the side with more of the top hands can use big bets and raises, because the other side can’t have enough strong hands to push back; how the solve actually sizes here is in the review.`;
     },
   },
   {
