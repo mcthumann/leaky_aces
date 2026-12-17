@@ -76,3 +76,9 @@ test('50/50 postflop tables show the hand that led to them, with the ranges that
     if (spot.street !== 'flop') assert.ok(Object.keys(spot.opponentRangeCombos ?? {}).length > 20, id);
   }
 });
+
+test('50/50 turn and river deals come from many boards, not just one or two', () => {
+  const boards = (street) => new Set(groups.filter((g) => g.street === street).map((g) => g.tables[0].spot.board.join('')));
+  assert.ok(boards('turn').size >= 5, `turn boards: ${boards('turn').size}`);
+  assert.ok(boards('river').size >= 5, `river boards: ${boards('river').size}`);
+});

@@ -5,7 +5,7 @@ import { createFlopPackProvider } from './flop-packs.js';
 import { buildSolveRequest } from './real-solver.js';
 import { matchesSolverActions, REVIEW_EXPLOITABILITY_TARGET } from './solver-routing.js';
 import { clearRead, orderPlays, pairKey, playLabel } from './fifty-fifty.js';
-import { withLine } from './daily-puzzles.js';
+import { buildDailySpot, DAILY_PUZZLE_BANK, withLine } from './daily-puzzles.js';
 
 export const LATE_PACK_URL = './data/solver-packs/fifty-postflop.json';
 const TOPICS = {
@@ -13,6 +13,11 @@ const TOPICS = {
   'flop-wet-cbet': 'fl-srp-hu-wet', 'flop-monotone-cbet': 'fl-srp-hu-wet',
   'turn-overcard-barrel': 'tn-double-barrel', 'turn-draw-probe': null,
   'river-bluff-catch': 'rv-bluff-catch', 'river-thin-value': 'rv-thin-value',
+  // More boards for the same lessons, on Daily lines whose ranges are already solved.
+  'turn-brick-barrel-btn': 'tn-double-barrel', 'turn-paired-barrel-btn': 'tn-double-barrel',
+  'turn-flush-card-co': 'tn-double-barrel', 'turn-probe-btn': null,
+  'river-thin-value-btn': 'rv-thin-value', 'river-two-pair-btn': 'rv-thin-value',
+  'river-showdown-co': 'rv-thin-value', 'river-flush-board-btn': 'rv-thin-value',
 };
 export const postflopTopic = (id) => Boolean(id) && Object.values(TOPICS).includes(id);
 
@@ -28,11 +33,26 @@ export const FIFTY_LINES = {
   // nearly every hand has an obvious answer. Checking the turn back leaves the bluff-catchers.
   'river-bluff-catch': { line: 'CO r3, BB c | BB x, CO b2.15, BB c | BB x, CO x | BB b7.5', patch: { pot: 18.3, toCall: 7.5 }, ranges: 'fifty-river-bluff-catch' },
   'river-thin-value': { line: 'CO r3, BB c | BB x, CO b2.15, BB c | BB x, CO b5.6, BB c | BB x', ranges: 'daily-rs-thin-aq' },
+  // Built from a Daily puzzle's spot and line (buildDailySpot), so they share its solved ranges.
+  'turn-brick-barrel-btn': { daily: 'daily-tn-brick-set-btn' },
+  'turn-paired-barrel-btn': { daily: 'daily-tn-paired-turn-btn' },
+  'turn-flush-card-co': { daily: 'daily-tn-scare-card-co' },
+  'turn-probe-btn': { daily: 'daily-tn-probe-flush-ip' },
+  'river-thin-value-btn': { daily: 'daily-rs-thin-j9-btn' },
+  'river-two-pair-btn': { daily: 'daily-rs-twopair-btn' },
+  'river-showdown-co': { daily: 'daily-rs-sdv-check-a4' },
+  'river-flush-board-btn': { daily: 'daily-rs-nut-flush-sizing' },
 };
 
 /** A 50/50 drill spot with the hand that led to it. */
 export function fiftyBase(id) {
   const drill = FIFTY_LINES[id];
+  if (drill?.daily) {
+    const puzzle = DAILY_PUZZLE_BANK.find((p) => p.id === drill.daily);
+    if (!puzzle) throw new Error(`${id}: no Daily puzzle ${drill.daily}`);
+    const { dailyPuzzleId, dailySlot, dailyConcept, dailyDifficulty, dailySizingFocus, title, description, ...spot } = buildDailySpot(puzzle);
+    return { ...spot, id };
+  }
   const base = updateSpot(createSpot(id), { players: 6, ...drill?.patch });
   return drill ? withLine(base, drill.line, drill.ranges) : base;
 }

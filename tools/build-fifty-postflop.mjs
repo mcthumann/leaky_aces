@@ -1,10 +1,12 @@
 // Rebuild the small turn/river drill library with the bundled b-inary DCFR solver.
-// Run from the repo root with node tools/build-fifty-postflop.mjs.
+// Run from the repo root with node tools/build-fifty-postflop.mjs [ids...] (all drills by default).
+// With ids, only those spots are solved and the others are kept from the current pack. OUT= sets
+// the output file, so several ids can be solved in parallel and merged.
 import { readFile, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { updateSpot } from '../src/game.js';
 import { buildSolveRequest, comboRangeString, solveWith, wasmRunner, rangeString } from '../src/real-solver.js';
-import { fiftyBase } from '../src/fifty-postflop.js';
+import { fiftyBase, FIFTY_LINES } from '../src/fifty-postflop.js';
 
 const wasm = await readFile('solver/rangelab_solver.wasm');
 const run = wasmRunner((await WebAssembly.instantiate(wasm, {})).instance);
@@ -13,7 +15,13 @@ const library = {
   wasmSha256: createHash('sha256').update(wasm).digest('hex'),
   stackDepth: 100, players: 6, rakeRate: 0, spots: [],
 };
-for (const id of ['river-bluff-catch', 'river-thin-value', 'turn-overcard-barrel', 'turn-draw-probe']) {
+const PACK = 'data/solver-packs/fifty-postflop.json';
+const LATE = ['river-bluff-catch', 'river-thin-value', 'turn-overcard-barrel', 'turn-draw-probe',
+  ...Object.keys(FIFTY_LINES).filter((id) => FIFTY_LINES[id].daily)];
+const only = process.argv.slice(2);
+const kept = only.length ? JSON.parse(await readFile(PACK, 'utf8')).spots.filter((s) => !only.includes(s.id)) : [];
+library.spots.push(...kept);
+for (const id of only.length ? only : LATE) {
   // The spot as the 50/50 tab deals it: reached by its line, with that line's solved ranges.
   const base = fiftyBase(id);
   const range = base.heroRangeCombos
@@ -41,4 +49,5 @@ for (const id of ['river-bluff-catch', 'river-thin-value', 'turn-overcard-barrel
   library.spots.push({ id, tree, hands });
   console.log(id, Object.keys(hands).length);
 }
-await writeFile('data/solver-packs/fifty-postflop.json', JSON.stringify(library) + '\n');
+library.spots.sort((a, b) => LATE.indexOf(a.id) - LATE.indexOf(b.id));
+await writeFile(process.env.OUT || PACK, JSON.stringify(library) + '\n');
