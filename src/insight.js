@@ -366,11 +366,7 @@ export function decisionInsight({ spot, result, read = null, chosen = null, ques
   const [keyHtml, supportHtml, ...more] = glossify([key.text, support?.text ?? '', ...rest.map((x) => x.text)]);
   const B = gerundFor(best.id, spot);
   const heading = accepted ? `Why ${B} or ${gerundFor(other.id, spot)}` : `Why ${B}`;
-  // One plain caveat on a low-confidence spot, attached to the numbers it qualifies.
-  const caveat = result?.confidence?.bars === 1
-    ? 'Training estimate (1 of 3 confidence bars): read the percentages and EVs as approximate. The reason above is the lesson; in a close mix the exact split could differ.'
-    : '';
-  return { heading, key: keyHtml, support: supportHtml, paragraphs: more, rule: lesson?.rule ?? '', caveat };
+  return { heading, key: keyHtml, support: supportHtml, paragraphs: more, rule: lesson?.rule ?? '' };
 }
 
 const BB = (x) => `${Math.round(x * 100) / 100} BB`;
@@ -527,17 +523,15 @@ export function installGlossary(doc = globalThis.document) {
   doc.addEventListener('scroll', close, true);
 }
 
-/** The write-up as HTML for the explanation column. */
-export function insightHtml(insight, { showSupport = true } = {}) {
+/**
+ * The write-up as HTML for the explanation column: the key line, the support and every other
+ * reason run together as one block of text, with no separate boxes, rules or caveats under it.
+ * <!--more--> is where the panel can add an exploit note (ui.js coachingPanel).
+ */
+export function insightHtml(insight) {
   if (!insight) return '';
-  const paragraphs = !showSupport && insight.support ? [insight.support, ...insight.paragraphs] : insight.paragraphs;
-  // <!--more--> is where the panel adds the range bar and the tested factors (ui.js coachingPanel).
-  // The analysis only reaches this full write-up after "Say more", so every reason shows at once:
-  // no second disclosure to open.
+  const text = [insight.key, insight.support, ...(insight.paragraphs ?? [])].filter(Boolean).join(' ');
   return `<div class="decision-insight">
-    <p class="insight-key">${insight.key}</p>
-    ${showSupport && insight.support ? `<p class="insight-support">${insight.support}</p>` : ''}
-    ${insight.caveat ? `<p class="insight-caveat">${safe(insight.caveat)}</p>` : ''}
-    <div class="insight-more"><div class="insight-more-body">${paragraphs.map((p) => `<p>${p}</p>`).join('')}<!--more--></div></div>
+    <p class="insight-key">${text}</p><!--more-->
   </div>`;
 }

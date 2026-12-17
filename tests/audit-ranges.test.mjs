@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { renderRanges } from '../src/explorer.js';
 import { positionsFor } from '../src/game.js';
 import { preflopOpeningRange, preflopRangeChart, solvePreflopGto } from '../src/preflop-gto.js';
-import { buildPreActQuestions, opponentLine, rangeOptions, renderReview } from '../src/pre-act-questions.js';
+import { buildPreActQuestions, opponentLine, rangeOptions, renderRangeFeedback, renderReview } from '../src/pre-act-questions.js';
 import { openRangeLine } from '../src/reasoning.js';
 import { narrowSpotRanges } from '../src/range-recap.js';
 import { rangeWeightText } from '../src/ranges.js';
@@ -76,7 +76,7 @@ test('HJ and CO widths, live quiz combos, analysis chart and explanation derive 
     const [question] = buildPreActQuestions(hand, { bluffQuestions: false, equityQuestions: false, perceivedQuestions: false });
     question.answerId = question.correctId;
     assert.deepEqual(question.options.find(({ id }) => id === question.correctId).weights, line.weights);
-    assert.match(JSON.stringify(renderReview([question])), new RegExp(`about ${width}%`));
+    assert.match(JSON.stringify(renderRangeFeedback(question)), new RegExp(`about ${width}%`));
   }
 });
 

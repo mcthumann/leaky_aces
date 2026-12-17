@@ -235,9 +235,10 @@ test('range answer review names the action and the hand classes the wider choice
       { id: 'C', kind: 'loose', combos: 40, weights: { T8o: 0.65, J9o: 0.4 }, examples: ['T8o'] },
     ],
   };
+  // After the hand, the review card is the grids alone: no written explanation, no color legend.
   const missed = renderReview([question]);
-  // The hand classes are drawn as suitless rank tiles with an offsuit marker (card-tiles.js).
-  assert.match(missed, /After BTN’s turn call, the simulator discounts hands such as <span[^>]*aria-label="ten-eight offsuit"[\s\S]*?and <span[^>]*aria-label="jack-nine offsuit"/);
+  assert.doesNotMatch(missed, /After BTN’s turn call|Brighter cells/);
+  assert.match(missed, /class="pq-grid /);
   const immediate = renderRangeFeedback(question);
   assert.match(immediate, /Correct range A/);
   assert.match(immediate, /Missed/);
@@ -247,8 +248,9 @@ test('range answer review names the action and the hand classes the wider choice
   assert.match(immediate, /After BTN’s turn call/);
   assert.match(immediate, /own estimate of the opponent’s range/);
   assert.match(immediate, /data-command="continue-preact"/);
-  const right = renderReview([{ ...question, answerId: 'A' }]);
-  assert.match(right, /the modeled range still includes hands such as <span[^>]*aria-label="queen-jack suited"[\s\S]*?and <span[^>]*aria-label="king-queen suited"/);
+  // The hand classes are drawn as suitless rank tiles with an offsuit marker (card-tiles.js).
+  assert.match(immediate, /the simulator discounts hands such as <span[^>]*aria-label="ten-eight offsuit"[\s\S]*?and <span[^>]*aria-label="jack-nine offsuit"/);
+  assert.doesNotMatch(renderReview([{ ...question, answerId: 'A' }]), /modeled range still includes/);
   assert.match(renderRangeFeedback({ ...question, type: 'perceivedQuestions', answerId: 'A' }), /own estimate of your range/);
 });
 

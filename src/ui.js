@@ -333,10 +333,10 @@ export function coachingPanel(result, status, { read = null, compact = false, re
   // the range read bar stays under it as the picture of the same numbers.
   // With a write-up, its key line stays visible. The range bar, what drove it, and an exploit note
   // that did not change the play follow it with the rest of the reasons, all shown at once.
-  const extra = `${result.exploit?.flipped ? '' : exploitHtml}${read ? readBlock(read) : ''}${drivers ? `<div class="coach-factors is-drivers"><div class="factor-heading">What drove it</div>${drivers}</div>` : ''}`;
-  const insightBody = insight
-    ? insight.html.replace('<!--more-->', extra).replace('<div class="insight-more"><div class="insight-more-body"></div></div>', '')
-    : '';
+  // With a write-up, it is the whole explanation: one block of text. The range bar and the
+  // drivers list repeat what it says, so only an exploit note that did not change the play follows.
+  const extra = result.exploit?.flipped ? '' : exploitHtml;
+  const insightBody = insight ? insight.html.replace('<!--more-->', extra) : '';
   const body = insight
     ? `<div class="action-reasons has-insight">${result.exploit?.flipped ? exploitHtml : ''}${insightBody}</div>`
     : status === 'ready' ? actionReasons(recommendation, result.takeaway) + exploitHtml

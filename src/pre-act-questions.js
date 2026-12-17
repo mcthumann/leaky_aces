@@ -298,14 +298,15 @@ const rangeQuestion = {
         ${miniGrid(o.weights, { labels: o.kind === 'correct' })}
         <figcaption><b>${o.id}</b> ${o.kind === 'correct' ? (correct ? 'Correct · yours' : 'Correct') : `Yours · ${KIND_LABEL[o.kind]}`}<span>≈${Math.round(o.combos)} weighted combos</span></figcaption>
       </figure>`).join('')}</div>`;
-    const legend = '<p class="pq-weight-legend">Brighter cells take this line more often. Combos are weighted the same way, so a hand that continues half the time counts as half a combo.</p>';
-    const html = `${pair}${legend}<details class="pq-compare"><summary>Compare ranges</summary><div class="pq-options pq-ranges is-review">${q.options.map((o) => `
+    const html = `${pair}<details class="pq-compare"><summary>Compare ranges</summary><div class="pq-options pq-ranges is-review">${q.options.map((o) => `
       <div class="pq-option is-${o.kind === 'correct' ? 'right' : o.id === q.answerId ? 'wrong' : 'other'} ${o.id === q.answerId ? 'is-picked' : ''}">
         ${miniGrid(o.weights, { labels: false })}
         <span class="pq-caption"><b>${o.id}</b> ${KIND_LABEL[o.kind]}${o.id === q.answerId ? ' · yours' : ''}</span>
         <span class="pq-examples">${esc(o.examples.join(' · '))}</span>
       </div>`).join('')}</div></details>`;
-    return { correct, title: `${q.position}’s range`, text, html };
+    // After acting, the grids are the answer: the written explanation was only for the moment of
+    // the question, and the hand's analysis above is the one block of text.
+    return { correct, title: `${q.position}’s range`, text: '', html };
   },
 };
 
@@ -778,13 +779,13 @@ export function renderReview(questions, { compact = false } = {}) {
     if (compact) {
       return `<details class="panel pq-review-item is-compact ${r.correct ? 'is-correct' : 'is-wrong'}" open>
       <summary class="pq-review-head"><strong>${esc(r.title)}</strong><span class="pq-mark">${r.correct ? '✓ Right' : '✗ Missed'}</span></summary>
-      <p>${cardTiles(esc(r.text))}</p>
+      ${r.text ? `<p>${cardTiles(esc(r.text))}</p>` : ''}
       ${r.html}
     </details>`;
     }
     return `<section class="panel pq-review-item ${r.correct ? 'is-correct' : 'is-wrong'}" aria-label="${esc(r.title)}">
       <header class="pq-review-head"><strong>${esc(r.title)}</strong><span class="pq-mark">${r.correct ? '✓ Right' : '✗ Missed'}</span></header>
-      <p>${cardTiles(esc(r.text))}</p>
+      ${r.text ? `<p>${cardTiles(esc(r.text))}</p>` : ''}
       ${r.html}
     </section>`;
   }).join('');

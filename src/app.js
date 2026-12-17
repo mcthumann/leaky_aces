@@ -2790,7 +2790,7 @@ function explanationHtml(result) {
     && !result.solverMeta.precomputed && !result.exploitActive ? REASON?.get(spot, result) ?? null : null;
   const takeaway = decisionInsight({ spot, result, read: f?.read ?? null, chosen: f?.tone === 'ungraded' ? null : f?.action ?? null, questions: f?.questions ?? null, tone: f?.tone ?? null, reasoning });
   const backup = f?.tone !== 'ungraded' && f?.best?.pro;
-  const insight = takeaway ? { heading: takeaway.heading, html: insightHtml(takeaway, { showSupport: false }) }
+  const insight = takeaway ? { heading: takeaway.heading, html: insightHtml(takeaway) }
     : backup ? { heading: 'Why this strategy', html: insightHtml({ key: safe(backup), paragraphs: [] }) } : null;
   if (!insight && f?.tone && f.tone !== 'miss' && !need.show) return '';
   return coachingPanel(result, S.coachStatus, { read: f?.read ?? null, reason: tagged ? need.reason : '', reasonFactor: tagged ? need.factor : '', insight, compact: !insight && !tagged });
@@ -2849,7 +2849,6 @@ function analysisModal(revealed) {
       ${(() => {
         // The verdict carries the frequencies and EV. Preview and unsupported decisions use the standalone chart.
         if (brief) return `<div class="analysis-brief">
-          ${!feedback.result.exact ? '<div class="brief-estimate">Training estimate</div>' : ''}
           ${analysisVerdict(feedback, raiseSizingReview(feedback))}
           <div class="brief-tools">
             <button class="btn btn-ghost" type="button" data-command="analysis-more">Say more ${icon('down', 15)}</button>

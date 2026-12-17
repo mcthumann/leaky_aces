@@ -108,20 +108,9 @@ test('a limp into an unopened pot is called a limp', () => {
   assert.match(text(out.key), /^Limping lets the blinds see a cheap flop/);
 });
 
-test('insightHtml shows the key line and every other reason at once, with nothing to expand', () => {
-  const html = insightHtml({ key: 'Key.', paragraphs: ['More.'] });
-  assert.match(html, /<p class="insight-key">Key\.<\/p>/);
-  assert.match(html, /<div class="insight-more"><div class="insight-more-body"><p>More\.<\/p><!--more--><\/div><\/div>/);
-  assert.doesNotMatch(html, /<details|<summary|Why\?/);
-});
-
-test('routine reviews list supporting detail under the key line without duplicating it', () => {
-  const insight = { key: 'The main reason.', support: 'A supporting detail.', paragraphs: ['More.'] };
-  const routine = insightHtml(insight, { showSupport: false });
-  assert.match(routine, /insight-key">The main reason\.<\/p>/);
-  assert.match(routine, /insight-more-body"><p>A supporting detail\.<\/p>/);
-  assert.equal(routine.match(/A supporting detail\./g)?.length, 1);
-  const close = insightHtml(insight);
-  assert.match(close, /insight-support">A supporting detail\.<\/p>/);
-  assert.equal(close.match(/A supporting detail\./g)?.length, 1);
+test('insightHtml runs the key line, the support and every other reason together as one block', () => {
+  const html = insightHtml({ key: 'Key.', support: 'Support.', paragraphs: ['More.'], caveat: 'Training estimate.' });
+  assert.match(html, /<p class="insight-key">Key\. Support\. More\.<\/p><!--more-->/);
+  assert.equal(html.match(/<p/g).length, 1);
+  assert.doesNotMatch(html, /<details|<summary|Why\?|insight-more|insight-caveat|Training estimate/);
 });
