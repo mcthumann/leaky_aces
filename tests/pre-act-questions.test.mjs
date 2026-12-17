@@ -290,12 +290,12 @@ test('range question history keeps all seats and shows the streets in play order
     ],
   };
   const html = renderHandLine(hand.log);
-  assert.match(html, /UTG folds/);
-  assert.match(html, /CO<\/b> raises to 2\.5 BB/);
+  assert.match(html, /UTG fold/);
+  assert.match(html, /CO<\/b> raise <em>2\.5<\/em>/);
   assert.match(html, /You<\/b> call/);
   assert.match(html, /You<\/b> check/);
-  assert.match(html, /CO<\/b> bets 1\.8 BB/);
-  assert.ok(html.indexOf('Preflop') < html.indexOf('Flop'));
+  assert.match(html, /CO<\/b> bet <em>1\.8<\/em>/);
+  assert.ok(html.indexOf('>Pre<') < html.indexOf('>Flop<'));
 });
 
 test('the action trail groups adjacent folds and labels the hero’s chips', () => {
@@ -306,9 +306,9 @@ test('the action trail groups adjacent folds and labels the hero’s chips', () 
     { street: 'preflop', position: 'BB', isHero: true, type: 'call', label: 'Call', amount: 1.5 },
     { street: 'flop', type: 'deal', label: 'Flop', cards: ['As', '7d', '2c'] },
   ]);
-  assert.match(html, /UTG, HJ fold/);
-  assert.match(html, /CO<\/b> raises to 2\.5 BB/);
-  assert.match(html, /You<\/b> call 1\.5 BB/);
+  assert.match(html, /UTG HJ fold/);
+  assert.match(html, /CO<\/b> raise <em>2\.5<\/em>/);
+  assert.match(html, /You<\/b> call <em>1\.5<\/em>/);
   assert.match(html, /Flop.*A♠.*7♦.*2♣/s);
 });
 
@@ -344,9 +344,9 @@ test('the history shows the pot at the start of each street and bets as a share 
     { street: 'flop', position: 'CO', type: 'bet', label: 'Bet 4', amount: 4, pot: 10 },
   ];
   const html = renderHandLine(log);
-  assert.match(html, /Pot 6 BB/);
-  assert.match(html, /67% pot/);
-  assert.match(html, /Pot 1\.5 BB/);
+  assert.match(html, /hl-pot\">6</);
+  assert.match(html, /<small>67%<\/small>/);
+  assert.doesNotMatch(html, /hl-pot\">1\.5</);
 });
 
 test('a wrong equity answer is marked wrong on each step, with the formula and the actual equity before acting', () => {

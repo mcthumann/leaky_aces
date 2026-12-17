@@ -11,12 +11,12 @@ test('50/50 shows each opener and counts the posted BB once', () => {
   const a = buildSpotFromGraphNode('pf-bb-defend');
   const b = { ...a, opponentPosition: 'HJ' };
   const html = pairHistory({ tables: [{ spot: a }, { spot: b }] });
-  assert.match(html, /Table 1.*BTN<\/b> raises to 2\.5 BB.*Table 2.*HJ<\/b> raises to 2\.5 BB/s);
+  assert.match(html, /Table 1.*BTN<\/b> raise <em>2\.5<\/em>.*Table 2.*HJ<\/b> raise <em>2\.5<\/em>/s);
   assert.equal(html.match(/1\.5 BB to call/g).length, 2);
   assert.equal(dailyActionLog(a).at(-1).pot, a.pot);
   const fourBet = buildSpotFromGraphNode('pf-4bet-oop');
   const line = renderHandLine(dailyActionLog(fourBet), { spot: fourBet });
-  assert.match(line, /You<\/b> raise to 2\.5 BB.*BTN<\/b> 3-bets to 7\.5 BB.*5 BB to call/s);
+  assert.match(line, /You<\/b> raise <em>2\.5<\/em>.*BTN<\/b> 3-bet <em>7\.5<\/em>.*5 BB to call/s);
 });
 
 test('card-only pairs share a single history with the runout, opening pots, and price', () => {
@@ -24,7 +24,7 @@ test('card-only pairs share a single history with the runout, opening pots, and 
   const html = pairHistory({ tables: [{ spot }, { spot: { ...spot, heroCards: ['Ac', 'Qh'] } }] });
   assert.equal(html.match(/class="hl-street"/g).length, 4);
   assert.match(html, /estimated from the pot/);
-  assert.match(html, /Preflop.*Flop.*Q♦.*Turn.*9♠.*River.*3♣.*Pot 22 BB.*bets 17 BB.*Pot 39 BB.*17 BB to call/s);
+  assert.match(html, /Pre.*Flop.*Q♦.*Turn.*9♠.*River.*3♣.*22<\/span>.*bet <em>17<\/em>.*Pot 39 BB.*17 BB to call/s);
 });
 
 test('all reconstructed Daily histories reconcile contributions and street pots', () => {
@@ -44,7 +44,7 @@ test('logged raises use the total and calls use the added chips, without unseen 
     { street: 'preflop', position: 'BB', isHero: true, type: 'raise', label: '3-bet 10', amount: 9 },
     { street: 'preflop', position: 'BTN', type: 'call', label: 'Call', amount: 7.5 },
   ]);
-  assert.match(html, /You<\/b> 3-bet to 10 BB.*BTN<\/b> calls 7\.5 BB/s);
+  assert.match(html, /You<\/b> 3-bet <em>10<\/em>.*BTN<\/b> call <em>7\.5<\/em>/s);
   assert.doesNotMatch(html, /Flop|Turn|River/);
   const imported = studyLine({ ...createSpot('river-thin-value'), importedDecision: true, description: 'invented action' });
   assert.match(imported, /Partial history/);
