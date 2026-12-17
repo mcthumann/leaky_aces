@@ -370,6 +370,8 @@ export const GLOSSARY = [
   ['pot odds', 'pot odds', 'The share of the final pot you put in to call. When the call ends the betting, this is the showdown equity needed to break even.'],
   ['implied odds', 'implied odds', 'Chips you expect to win on later streets when you hit, on top of what is in the pot now.'],
   ['equity', 'equity', 'Your share of the pot if all the cards were dealt out: how often you win, counting ties as half.'],
+  ['range advantage', 'range advantage', 'The player whose whole range hits this board harder: more good hands on average. That player can bet often, usually small.'],
+  ['nut advantage', 'nut advantage', 'The player with more of the very strongest hands (two pair or better) on this board. That player can use big bets and raises.'],
   ['range', 'range', 'All the hands a player could have here, given how they played so far.'],
   ['semi-bluff', 'semi-bluff', 'A bet with a hand that is behind now but can improve: it wins when they fold, and sometimes when called.'],
   ['bluff', 'bluff', 'A bet with a hand that rarely wins at showdown, made to get better hands to fold.'],
@@ -391,7 +393,56 @@ export const GLOSSARY = [
   ['paired', 'paired', 'A board with two cards of the same rank.'],
   ['blockers', 'blockers', 'Cards in your hand that make some of the opponent’s hands impossible.'],
   ['SPR', 'SPR', 'Stack-to-pot ratio: the effective stack divided by the pot. Low SPR means stacks go in easily.'],
+  ['3-bets?', '3-bet', 'A reraise of the first raise. Preflop, the big blind counts as the first bet and the open as the second raise, so a reraise of the open is the third bet.'],
+  ['4-bets?', '4-bet', 'A raise of a 3-bet.'],
+  ['c-bets?', 'c-bet', 'Continuation bet: the preflop raiser betting again on the flop.'],
+  ['limps?|limping', 'limp', 'Calling the big blind instead of raising when nobody has raised yet. It lets the blinds see a cheap flop and rarely wins the pot at once.'],
+  ['open(?:s|ing)? range|opens?', 'open', 'The first raise into a pot nobody has entered yet.'],
+  ['cold call', 'cold call', 'Calling a raise when you have not put any chips in yet this round.'],
+  ['in position', 'in position', 'Acting after your opponent on each street after the flop, so you see what they do first.'],
+  ['out of position', 'out of position', 'Acting before your opponent on each street after the flop, so you decide with less information.'],
+  ['fold equity', 'fold equity', 'The value a bet gets from the times your opponent folds.'],
+  ['combos?', 'combo', 'One exact pair of cards. A pocket pair has 6 combos, a suited hand 4, an offsuit hand 12. Ranges are counted in combos.'],
+  ['suited', 'suited', 'Two cards of the same suit, written with an s (AKs). They can make flushes.'],
+  ['offsuit', 'offsuit', 'Two cards of different suits, written with an o (AKo).'],
+  ['mixed strategy|mixes', 'mixed strategy', 'Taking more than one play with the same hand at set rates. When plays are worth the same, either is fine; mixing keeps your hands hard to read.'],
+  ['solver', 'solver', 'A program that works out a strategy neither player can beat by changing theirs. RangeLab grades against solver results or, where none exists, a labelled estimate.'],
+  ['GTO', 'GTO', 'Game-theory optimal: a strategy that cannot be exploited. The Balanced (BAL) opponents play close to it.'],
+  ['capped', 'capped', 'A range with few very strong hands, usually because the player checked or just called where strong hands would bet or raise.'],
+  ['realize', 'realize', 'Turning raw equity into winnings. Out of position, or facing more bets, a hand wins less than its raw equity.'],
+  ['MDF|minimum defense', 'MDF', 'Minimum defense frequency: how often you must continue so a pure bluff cannot profit. Pot ÷ (pot + bet).'],
+  ['outs', 'outs', 'Cards still to come that would improve your hand to the likely winner.'],
+  ['effective stack', 'effective stack', 'The smaller of the two stacks: the most either player can win or lose.'],
+  ['kicker', 'kicker', 'The side card that breaks a tie between equal hands, such as the ace in A-K on a king-high board.'],
 ];
+
+/** Labels the trainer shows about where its numbers come from, for the glossary screen. */
+export const SOURCE_TERMS = [
+  ['Solver confidence (bars)', 'How much to trust the numbers. Three bars: a full solve of this spot. Two: a solve with simplifications, such as modeled ranges or grouped sizes. One: a quick training estimate. With one bar, trust the reason more than the exact split.'],
+  ['Training chart', 'A simple preflop chart for each seat. It is a guide; when it and the strategy disagree, the review says so and the grade follows the strategy.'],
+  ['Training estimate', 'A quick calculation used where no solve exists. Read its percentages and EVs as approximate.'],
+  ['GTOpen preflop solve', 'Preflop strategies from solved packs for 6-max at 40, 100 and 200 BB, no rake.'],
+  ['Postflop solver', 'Strategies solved for this flop, turn or river with the ranges that reach it.'],
+  ['Modeled line / Estimated from the betting', 'A range narrowed by what the player did so far in this hand. Thin lines can leave only a few combos, so treat them as a sketch.'],
+  ['Hand strength (0–100)', 'An average score of how strong a range is on this board, from nothing (0) to the nuts (100). A gap of 5 or more is a clear edge.'],
+  ['Your range as [player] sees it', 'Your own range as the opponent would read it from your actions. Bluffs work best when that range still holds strong hands.'],
+  ['BAL, NIT, TAG, LAG, STN, MAN', 'Opponent styles: Balanced (near-GTO), Nit (very tight), TAG (tight-aggressive), LAG (loose-aggressive), Calling Station (calls too much) and Maniac (raises everything). Change them in Settings or by clicking a seat.'],
+  ['Exploitative mode', 'Grades against the best play versus this opponent’s style instead of the balanced strategy.'],
+  ['EV (BB)', 'Expected value in big blinds, measured against folding (always 0). The gap between two rows is what one play gains over the other.'],
+  ['Correct, Defensible, Poor choice', 'Correct is the main play. Defensible is a play the strategy also uses, or one that costs very little. Poor choice gives up chips on average.'],
+];
+
+/** The glossary screen: every term, alphabetically, then the trainer's own labels. */
+export function glossaryHtml() {
+  const terms = [...GLOSSARY].map(([, key, def]) => [key, def]).sort((a, b) => a[0].localeCompare(b[0], 'en', { sensitivity: 'base' }));
+  const row = ([term, def]) => `<div><dt>${safe(term)}</dt><dd>${safe(def)}</dd></div>`;
+  return `<section class="glossary-screen" aria-labelledby="glossary-title">
+    <h2 id="glossary-title">Poker terms</h2>
+    <dl class="glossary-list">${terms.map(row).join('')}</dl>
+    <h2>What the trainer’s labels mean</h2>
+    <dl class="glossary-list">${SOURCE_TERMS.map(row).join('')}</dl>
+  </section>`;
+}
 
 const TERM_RE = new RegExp(`\\b(${GLOSSARY.map(([p]) => p).join('|')})\\b`, 'gi');
 const DEF = new Map();

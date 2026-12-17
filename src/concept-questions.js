@@ -176,7 +176,8 @@ export const CONCEPTS = [
     },
     explain(q) {
       const who = q.answer === 'hero' ? 'Your range hits this board harder' : q.answer === 'villain' ? `${q.vp}’s range hits this board harder` : 'Neither range clearly leads on this board';
-      return `${who} (average hand strength ${q.mine} for you, ${q.theirs} for ${q.vp}, on a 0–100 scale, from both lines so far). The range that leads can bet often and small; the one behind checks more and defends selectively.`;
+      const gap = Math.abs(q.mine - q.theirs);
+      return `${who}. Scoring every hand from 0 (nothing) to 100 (the best possible hand) on this board, your range averages ${q.mine} and ${q.vp}’s ${q.theirs}, given how each of you played so far. ${gap > 3 ? `A ${gap}-point gap is a clear lead: more of that range has pairs and draws here.` : `A gap of ${gap} is too small to matter (a lead takes more than 3).`} The range that leads can bet often and small; the one behind checks more and defends selectively.`;
     },
   },
   {

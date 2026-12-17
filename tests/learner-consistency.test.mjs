@@ -71,3 +71,13 @@ test('short review lines answer instead of ending on a question', () => {
 test('range questions are not asked about a handful of combos', () => {
   assert.ok(MIN_RANGE_COMBOS >= 10);
 });
+
+test('the glossary covers the terms the trainer uses and its own labels', async () => {
+  const { GLOSSARY, glossaryHtml } = await import('../src/insight.js');
+  const keys = GLOSSARY.map(([, key]) => key);
+  for (const term of ['3-bet', 'c-bet', 'limp', 'combo', 'suited', 'in position', 'nut advantage', 'range advantage', 'MDF', 'GTO', 'capped', 'outs']) {
+    assert.ok(keys.includes(term), term);
+  }
+  const html = glossaryHtml();
+  for (const label of ['Training chart', 'Training estimate', 'BAL', 'Hand strength', 'Exploitative mode']) assert.ok(html.includes(label), label);
+});

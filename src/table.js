@@ -118,7 +118,7 @@ function seatHtml(seat, geo, snap, ctx) {
     ? '<span class="seat-tag seat-tag-hero">YOU</span>'
     : preview
       ? `<span class="seat-tag">${esc(profileInfo.short)}</span>`
-      : `<button type="button" class="seat-tag seat-tag-trigger ${isCustomProfile ? 'is-custom' : ''}" data-seat-menu="${esc(seat.position)}" aria-haspopup="menu" aria-expanded="${openSeat === seat.position}" aria-label="${esc(seat.position)} opponent style (${esc(profileInfo.label)})" title="${esc(profileInfo.label)} — click to change ${esc(seat.position)}’s play style"><span>${esc(profileInfo.short)}</span>${chevron}</button>`;
+      : `<button type="button" class="seat-tag seat-tag-trigger ${isCustomProfile ? 'is-custom' : ''}" data-seat-menu="${esc(seat.position)}" aria-haspopup="menu" aria-expanded="${openSeat === seat.position}" aria-label="${esc(seat.position)} opponent style (${esc(profileInfo.label)})" title="${esc(profileInfo.short)} = ${esc(profileInfo.label)}${profileInfo.blurb ? `. ${esc(profileInfo.blurb)}` : ''} Click to change ${esc(seat.position)}’s play style."><span>${esc(profileInfo.short)}</span>${chevron}</button>`;
   const changed = fresh || !sameAction(seat.lastAction, before?.lastAction);
   const justActed = playbackPosition === seat.position;
   const badge = seat.lastAction && seat.lastAction.type !== 'blind'

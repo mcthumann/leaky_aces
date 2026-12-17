@@ -64,7 +64,7 @@ import { historyControl, puzzleLine, renderHandLine, studyLine } from './hand-li
 import { card as cardHtml, renderTable, winSparks } from './table.js';
 import { handRecap, narrowSpotRanges } from './range-recap.js';
 import { rangeRead, rangeSummary, decidingFactor, explanationNeed, handKind } from './hand-read.js';
-import { decisionInsight, insightHtml, installGlossary } from './insight.js';
+import { decisionInsight, glossaryHtml, insightHtml, installGlossary } from './insight.js';
 import { createReasoner } from './reasoning.js';
 import { QUESTION_TYPES, allAnswered, answerQuestion, buildPreActQuestions, headsUpOpponent, opponentLine, perceivedRange, questionType, renderAsk as renderPreActAsk, renderRangeFeedback, renderReview as renderPreActReview } from './pre-act-questions.js';
 import { VERDICT_WORD, verdictCard, analysisVerdict } from './verdict.js';
@@ -260,6 +260,7 @@ const S = {
   coachStatus: 'idle',
   coachRequest: 0,
   settingsOpen: false,
+  glossaryOpen: false,
   settingsNote: '',
   // Player Profile room (hand-history leak finder, built by the Antigravity workstream).
   profileHands: [...localHands],
@@ -3573,6 +3574,17 @@ function accountDialog() {
   </dialog>`;
 }
 
+function glossaryDialog() {
+  return `<dialog class="explorer-dialog glossary-dialog" id="glossary-dialog" aria-labelledby="glossary-title">
+    <header class="explorer-dialog-header">
+      <h2>Glossary</h2>
+      <button class="explorer-close" type="button" data-command="close-glossary" aria-label="Close glossary">×</button>
+    </header>
+    <div class="explorer-dialog-content">${glossaryHtml()}</div>
+    <footer class="explorer-dialog-footer"><button class="explorer-done" type="button" data-command="close-glossary">Done</button></footer>
+  </dialog>`;
+}
+
 function settingsDialog() {
   const build = document.querySelector('meta[name="rangelab-build"]')?.content;
   const seatPositions = positionsFor(S.players);
@@ -3602,6 +3614,14 @@ function settingsDialog() {
         </div>
         <label class="settings-checkbox"><input type="checkbox" data-setting="fourColorDeck" ${S.fourColorDeck ? 'checked' : ''}><span>4-color deck (blue ♦, green ♣)</span></label>
         <label class="settings-checkbox"><input type="checkbox" data-setting="exploitMode" ${S.exploitMode ? 'checked' : ''}><span>Grade against opponent’s style (Exploitative mode)</span></label>
+      </fieldset>
+      <fieldset class="explorer-fields"><legend>Learn</legend>
+        <p class="settings-copy">Every poker term and trainer label in one place, and the two short courses.</p>
+        <div class="settings-row">
+          <button type="button" class="btn btn-ghost" data-command="open-glossary">Glossary</button>
+          <button type="button" class="btn btn-ghost" data-command="open-course" data-course="rules">Hold’em basics</button>
+          <button type="button" class="btn btn-ghost" data-command="open-course" data-course="decisions">Your first decisions</button>
+        </div>
       </fieldset>
       <fieldset class="explorer-fields"><legend>Mid-hand prompts</legend>
         <p class="settings-copy">At most one prompt per decision, only in heads-up pots, and only when the spot fits it. In a typical session expect one every few decisions, mostly on the flop and later.${beginnerWarmup() ? ` Because you are new to Hold’em, they start after your first ${BEGINNER_WARMUP} decisions.` : ''}</p>
@@ -3678,10 +3698,10 @@ function render({ animate = true } = {}) {
       <main id="workspace" class="workspace" tabindex="-1">${workspace()}</main>
     </div>
   </div>
-  ${settingsDialog()}${S.leaksOpen ? leaksDialog() : ''}${S.account.dialogOpen ? accountDialog() : ''}${S.daily.promptOpen ? dailyPromptDialog() : ''}`;
+  ${settingsDialog()}${S.glossaryOpen ? glossaryDialog() : ''}${S.leaksOpen ? leaksDialog() : ''}${S.account.dialogOpen ? accountDialog() : ''}${S.daily.promptOpen ? dailyPromptDialog() : ''}`;
   // The Coach re-renders when solver packs or the AI check arrive. When nothing on screen changed,
   // leave the page alone, so a reply being tapped or typed at that moment is not swapped out.
-  const quiet = !S.settingsOpen && !S.account.dialogOpen && !S.leaksOpen && !S.daily.promptOpen;
+  const quiet = !S.settingsOpen && !S.glossaryOpen && !S.account.dialogOpen && !S.leaksOpen && !S.daily.promptOpen;
   if (S.mode === 'coach' && quiet && html === lastRenderedHtml && el.firstElementChild) return;
   lastRenderedHtml = html;
   const coachField = el.querySelector('[data-coach-form] input');
@@ -3704,6 +3724,11 @@ function render({ animate = true } = {}) {
     dialog?.addEventListener('close', () => { S.account.dialogOpen = false; });
   }
   if (S.leaksOpen) el.querySelector('#leaks-dialog')?.showModal();
+  if (S.glossaryOpen) {
+    const dialog = el.querySelector('#glossary-dialog');
+    dialog?.showModal();
+    dialog?.addEventListener('close', () => { S.glossaryOpen = false; });
+  }
   if (S.daily.promptOpen && !S.settingsOpen && !S.account.dialogOpen && !S.leaksOpen) {
     const prompt = el.querySelector('#daily-prompt');
     prompt?.showModal();
@@ -4281,6 +4306,16 @@ function onClick(event) {
     case 'skip-preact': skipPreAct(); break;
     case 'settings': S.settingsOpen = true; S.settingsNote = ''; render({ animate: false }); break;
     case 'close-settings': S.settingsOpen = false; document.getElementById('settings-dialog')?.close(); break;
+    case 'open-glossary': S.settingsOpen = false; S.glossaryOpen = true; render({ animate: false }); break;
+    case 'close-glossary': S.glossaryOpen = false; document.getElementById('glossary-dialog')?.close(); break;
+    case 'open-course': {
+      const course = el('[data-command]')?.dataset.course || 'rules';
+      S.settingsOpen = false;
+      S.glossaryOpen = false;
+      if (S.mode !== 'profile') setRoom('profile');
+      S.basicsCourse = createBasicsCourse(course);
+      return renderSetup('#basics-course-title');
+    }
     case 'load-sample-hands':
       fetch('./data/sample-hands/sample-6max-session.txt').then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.text(); })
         .then((text) => {

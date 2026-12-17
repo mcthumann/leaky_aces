@@ -282,7 +282,7 @@ function readBlock(read) {
     <div class="hand-read-head">Your hand against ${safe(read.position)}’s range</div>
     <div class="hand-read-bar" aria-hidden="true">${['ahead', 'close', 'behind'].map((k) => `<i class="is-${k}" style="flex-grow:${(read[k].share * 1000).toFixed(0)}"></i>`).join('')}</div>
     <ul class="hand-read-rows">${rows.map(([key, title, part]) => `<li class="is-${key}"><b>${title}</b>${part.share > 0 && part.kinds.length ? `<span>${safe(kindsText(relativeKinds(part.kinds, key, read.heroKind)))}</span>` : ''}</li>`).join('')}</ul>
-    ${read.perceived ? `<p class="hand-read-seen"><b>How ${safe(read.position)} sees you</b> ≈${read.perceived.combos} combos${read.perceived.kinds.length ? `, ${safe(kindsText(read.perceived.kinds))}` : ''}</p>` : ''}
+    ${read.perceived ? `<p class="hand-read-seen" title="Your own range as ${safe(read.position)} would read it from your actions so far. Bluffs work best when that range still holds strong hands."><b>Your range as ${safe(read.position)} sees it:</b> ≈${read.perceived.combos} combos${read.perceived.kinds.length ? `, ${safe(kindsText(read.perceived.kinds))}` : ''}</p>` : ''}
   </div>`;
 }
 
@@ -383,6 +383,7 @@ export function solverConfidenceBadge(result, { includeSizing = false } = {}) {
     <div class="solver-confidence-detail"><strong>${safe(strategySource(result))}</strong>
       <p>${safe(decision.reason)}</p>
       ${sizing ? `<p>${safe(sizing.reason)}</p>` : ''}
+      <p class="solver-confidence-key">${bars >= 3 ? 'Three bars: a full solve of this spot. Trust the numbers.' : bars === 2 ? 'Two bars: solved with simplifications (modeled ranges or grouped sizes). The play is reliable; small percentages can shift.' : 'One bar: a quick training estimate. Trust the reason more than the exact split and EVs.'} Every label is explained under Settings → Glossary.</p>
     </div>
   </details>`;
 }

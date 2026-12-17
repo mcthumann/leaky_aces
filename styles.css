@@ -3651,3 +3651,12 @@ button.street-tab:disabled {
 .setup-quick:hover { background: var(--accent); }
 .setup-quick svg:last-child { margin-left: auto; }
 .setup-quick + .setup-intro { padding-top: 18px; border-top: 1px solid var(--border-subtle); }
+
+/* Glossary screen (Settings → Glossary). */
+.glossary-dialog { width: min(640px, calc(100vw - 24px)); }
+.glossary-screen h2 { margin: 4px 0 10px; font-size: 16px; }
+.glossary-screen h2 + .glossary-list { margin-bottom: 18px; }
+.glossary-list { display: grid; gap: 10px; margin: 0; }
+.glossary-list dt { font-weight: 650; }
+.glossary-list dd { margin: 2px 0 0; color: var(--text-muted); line-height: 1.5; }
+.solver-confidence-key { color: var(--text-muted); font-size: 12px; }
