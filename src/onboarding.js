@@ -113,19 +113,20 @@ export function renderOnboarding({ stage, preferences, account, preferencesPendi
   const accountPanel = renderAccountPanel({ account, preferencesPending });
   const practice = '<button type="button" class="button button-ghost" data-command="onboarding-practice">Practice preflop</button>';
   if (stage === 'level') {
+    // Experience first: a new player can't use a 50/50 pair or a hand-history import yet, so the
+    // first choice decides where they go, and the quick start sits below it.
     return `<section class="panel setup-panel" aria-labelledby="setup-heading">
       <div class="setup-intro">
-        <h1 id="setup-heading" tabindex="-1">Find the play</h1>
+        <h1 id="setup-heading" tabindex="-1">Welcome to RangeLab</h1>
+        <p>How much Hold’em have you played? New players start with a short course on the rules and the first decisions.</p>
+      </div>
+      <div class="setup-levels">${SKILL_LEVELS.map((item) => `<button type="button" class="setup-level" data-onboarding-level="${item.id}">${safe(item.label)} ${icon('chevron', 15)}</button>`).join('')}</div>
+      <div class="setup-intro">
+        <h2>Or jump straight in</h2>
         <p>Two tables, one small change. Pick a play at each table and see why the answer changes or stays the same.</p>
       </div>
       <button type="button" class="setup-quick" data-mode="fifty">${icon('split', 21)} Play 50/50 ${icon('chevron', 18)}</button>
-      <div class="setup-intro">
-        <h2>Train with your own hands</h2>
-        <p>Import hand histories to find leaks and practice those spots.</p>
-      </div>
       ${accountPanel}
-      <h2>How much Hold’em have you played?</h2>
-      <div class="setup-levels">${SKILL_LEVELS.map((item) => `<button type="button" class="setup-level" data-onboarding-level="${item.id}">${safe(item.label)} ${icon('chevron', 15)}</button>`).join('')}</div>
       <div class="setup-actions">${practice}</div>
     </section>`;
   }

@@ -67,3 +67,23 @@ test('completion scores the quiz and retries only the missed questions', () => {
   assert.doesNotMatch(renderBasicsCourse(fixed), /Retry missed questions/);
   assert.equal(updateBasicsCourse(fixed, 'basics-retry'), fixed);
 });
+
+test('a second course turns the rules into first decisions and leads to practice', () => {
+  const rulesDone = { phase: 'complete', index: 0, order: courseContent.questions.map((q) => q.id), answers: {} };
+  assert.match(renderBasicsCourse(rulesDone), /data-command="basics-start" data-course="decisions"/);
+  let state = createBasicsCourse('decisions');
+  assert.equal(state.course, 'decisions');
+  assert.match(renderBasicsCourse(state), /Lesson 1 of 5[\s\S]+In position/);
+  for (let i = 0; i < 5; i += 1) state = updateBasicsCourse(state, 'basics-next');
+  assert.equal(state.phase, 'quiz');
+  assert.match(renderBasicsCourse(state), /Question 1 of 6/);
+  while (state.phase === 'quiz') state = updateBasicsCourse(updateBasicsCourse(state, 'basics-answer', '0'), 'basics-next');
+  assert.match(renderBasicsCourse(state), /First decisions complete[\s\S]+Start practicing/);
+  assert.equal(updateBasicsCourse(state, 'basics-retry').course, 'decisions');
+});
+
+test('the seats are drawn around a table with the button marked', () => {
+  const html = renderBasicsCourse(createBasicsCourse());
+  assert.match(html, /basics-seat-oval/);
+  assert.match(html, /dealer button/);
+});

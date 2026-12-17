@@ -163,6 +163,17 @@ const accountClient = createAccountClient();
 const boards = createBoards({ accountClient, currentUser: () => S.account.user });
 const STORAGE_RANKED_STREAKS = 'rangelab.rankedStreaks';
 const STORAGE_SEEN_RANKS = 'rangelab.boardSeenRanks';
+// A new player's first decisions come without mid-hand quizzes or the Daily pop-up: those assume
+// ranges and pot odds, which the first-decisions course has only just introduced.
+const STORAGE_BEGINNER_DECISIONS = 'rangelab.beginnerDecisions';
+const BEGINNER_WARMUP = 20;
+function beginnerWarmup() {
+  return S.preferences?.skillLevel === 'new' && readStoredJson(STORAGE_BEGINNER_DECISIONS, 0) < BEGINNER_WARMUP;
+}
+function countBeginnerDecision() {
+  if (S.preferences?.skillLevel !== 'new') return;
+  writeStoredJson(STORAGE_BEGINNER_DECISIONS, readStoredJson(STORAGE_BEGINNER_DECISIONS, 0) + 1);
+}
 let pendingPreferences = {};
 let savingPreferences = false;
 const S = {
@@ -1099,7 +1110,7 @@ function queuePreAct(hand, delay = 30) {
   // A question that gates the decision opens itself (FB-06): the player never faces a hand with no
   // action panel and no visible question. "View table" and Escape only hide it for a look.
   S.preActDismissed = false;
-  if (!Object.values(S.questions).some(Boolean) || !headsUpOpponent(hand)) return;
+  if (!Object.values(S.questions).some(Boolean) || beginnerWarmup() || !headsUpOpponent(hand)) return;
   const pending = { hand, logIndex: hand.log.length, status: 'loading', list: [] };
   S.preAct = pending;
   // Rebuilding the opponent's range can take a few tenths of a second: draw the table first.
@@ -1833,7 +1844,7 @@ function openDaily(requestedDate = S.daily.date) {
 // they already finished it. Onboarding and the basics course come first; the prompt waits for them.
 function maybePromptDaily() {
   const today = utcDateString();
-  if (S.mode === 'daily' || S.mode === 'fifty' || S.daily.promptOpen || S.onboardingStage || S.basicsCourse || today < DAILY_EPOCH) return;
+  if (S.mode === 'daily' || S.mode === 'fifty' || S.daily.promptOpen || S.onboardingStage || S.basicsCourse || beginnerWarmup() || today < DAILY_EPOCH) return;
   if (readStoredJson(STORAGE_DAILY_PROMPT_KEY, null) === today) return;
   const run = S.daily.runs[today];
   if (run?.completed || (Array.isArray(run?.entries) && run.entries.length && run.entries.every(Boolean))) return;
@@ -2202,6 +2213,7 @@ function submitRaise(skipWait = false) {
   }
 
   S.feedback = { ...rankStreak(withSizeGrade(grade(graded, evaluated, spot), evaluated)), street: S.hand.street, questions: takePreAct(), read: takeRead() };
+  countBeginnerDecision();
   S.analysisDismissed = false;
   S.reviewOpen = false;
   S.whatIf = false;
@@ -2237,6 +2249,7 @@ function play(id, skipWait = false) {
   const action = S.realResult.actions.find((a) => a.id === id);
   if (!action) return;
   S.feedback = { ...rankStreak(grade(action)), street: S.hand.street, questions: takePreAct(), read: takeRead() };
+  countBeginnerDecision();
   S.analysisDismissed = false;
   S.reviewOpen = false;
   S.whatIf = false;
@@ -3591,7 +3604,7 @@ function settingsDialog() {
         <label class="settings-checkbox"><input type="checkbox" data-setting="exploitMode" ${S.exploitMode ? 'checked' : ''}><span>Grade against opponent’s style (Exploitative mode)</span></label>
       </fieldset>
       <fieldset class="explorer-fields"><legend>Mid-hand prompts</legend>
-        <p class="settings-copy">At most one prompt per decision, only in heads-up pots, and only when the spot fits it. In a typical session expect one every few decisions, mostly on the flop and later.</p>
+        <p class="settings-copy">At most one prompt per decision, only in heads-up pots, and only when the spot fits it. In a typical session expect one every few decisions, mostly on the flop and later.${beginnerWarmup() ? ` Because you are new to Hold’em, they start after your first ${BEGINNER_WARMUP} decisions.` : ''}</p>
         ${QUESTION_TYPES.map((t) => `<label class="settings-checkbox"><input type="checkbox" data-question-setting="${safe(t.id)}" ${S.questions[t.id] ? 'checked' : ''}><span>${safe(t.label)}${t.when ? `<small class="settings-hint">${safe(t.when)}</small>` : ''}</span></label>`).join('')}
       </fieldset>
       <details class="settings-advanced">
@@ -3909,8 +3922,14 @@ function onClick(event) {
     return setRoom(mode);
   }
   if (el('[data-onboarding-level]')) {
-    setPreferences({ skillLevel: el('[data-onboarding-level]').dataset.onboardingLevel });
+    const level = el('[data-onboarding-level]').dataset.onboardingLevel;
+    setPreferences({ skillLevel: level });
     S.onboardingStage = 'source';
+    // A new player goes straight to the course, not to a hand-history import screen.
+    if (level === 'new' && !S.preferences.basicsCompleted) {
+      S.basicsCourse = createBasicsCourse();
+      return renderSetup('#basics-course-title');
+    }
     return renderSetup();
   }
   if (el('[data-daily-jump]')) {
@@ -4122,7 +4141,7 @@ function onClick(event) {
     case 'onboarding-back': S.onboardingStage = 'level'; return renderSetup();
     case 'onboarding-finish': return finishOnboarding();
     case 'onboarding-practice': return finishOnboarding(true);
-    case 'basics-start': S.basicsCourse = createBasicsCourse(); return renderSetup('#basics-course-title');
+    case 'basics-start': S.basicsCourse = createBasicsCourse(el('[data-command]')?.dataset.course || 'rules'); return renderSetup('#basics-course-title');
     case 'basics-exit': {
       const completed = S.basicsCourse?.phase === 'complete';
       S.basicsCourse = null;

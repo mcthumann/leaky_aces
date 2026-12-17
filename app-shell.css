@@ -1461,3 +1461,8 @@ body {
   font-size: 1.4rem; line-height: 1; cursor: pointer;
 }
 .share-sheet-close:hover { color: #eceef0; }
+
+/* Postflop and Coach are sidebar links on wide screens only: the phone tab bar keeps its five tabs. */
+@media (max-width: 760px) {
+  .sidebar nav .nav-link.nav-extra { display: none !important; }
+}

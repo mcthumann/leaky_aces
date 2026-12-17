@@ -132,13 +132,15 @@ export function sidebar(mode, players = 9, account = null) {
   const shortLabel = key => roomData[key].short;
   // The Coach is a pop-up over My game, so My game stays lit while it is open.
   const on = key => mode === key || (key === 'profile' && mode === 'coach');
-  const roomLink = key => `<button class="nav-link ${on(key) ? 'selected' : ''}" data-mode="${key}" aria-label="${roomData[key].nav}" ${on(key) ? 'aria-current="page"' : ''}>${icon(roomData[key].icon, 17)}<span>${roomData[key].nav}</span>${shortLabel(key) ? `<span class="nav-short${shortLabel(key) !== roomData[key].short ? ' nav-short-name' : ''}" aria-hidden="true">${shortLabel(key)}</span>` : ''}</button>`;
+  // Postflop and the Coach are listed on wide screens; the phone tab bar keeps five tabs and reaches
+  // them from Full hand and My game.
+  const roomLink = (key, extra = '') => `<button class="nav-link ${extra} ${on(key) ? 'selected' : ''}" data-mode="${key}" aria-label="${roomData[key].nav}" ${on(key) ? 'aria-current="page"' : ''}>${icon(roomData[key].icon, 17)}<span>${roomData[key].nav}</span>${shortLabel(key) ? `<span class="nav-short${shortLabel(key) !== roomData[key].short ? ' nav-short-name' : ''}" aria-hidden="true">${shortLabel(key)}</span>` : ''}</button>`;
   return `<aside class="sidebar">
     <div class="sidebar-top">
       <button class="brand" data-mode="preflop" aria-label="RangeLab home"><span class="brand-mark">♠</span><span><strong>RangeLab</strong></span></button>
       <nav aria-label="Training navigation">
-        ${roomLink('preflop')}${roomLink('hand')}
-        ${roomLink('fifty')}${roomLink('daily')}${roomLink('profile')}
+        ${roomLink('preflop')}${roomLink('postflop', 'nav-extra')}${roomLink('hand')}
+        ${roomLink('fifty')}${roomLink('daily')}${roomLink('profile')}${roomLink('coach', 'nav-extra')}
       </nav>
     </div>
     <div class="sidebar-bottom">

@@ -207,6 +207,14 @@ html {
 
 .basics-position-grid li { display: grid; place-items: center; text-align: center; gap: 2px; padding: 8px 2px; }
 .basics-position-grid li span { font-size: 12px; color: var(--text-muted); }
+/* The seats drawn around a table (basics course). */
+.basics-seat-oval { position: relative; display: block; aspect-ratio: 2 / 1; max-width: 520px; margin: 18px auto; padding: 0; border-radius: 50%; border: 6px solid color-mix(in srgb, var(--accent-fill) 55%, #3a2a18); background: radial-gradient(ellipse at center, color-mix(in srgb, var(--accent-fill) 45%, var(--bg-base)), color-mix(in srgb, var(--accent-fill) 18%, var(--bg-base))); }
+.basics-seat-oval li { position: absolute; left: var(--x); top: var(--y); transform: translate(-50%, -50%); min-width: 74px; padding: 6px 8px; border-radius: 10px; background: var(--bg-raised, #1c1f24); border: 1px solid var(--border-subtle); }
+.basics-seat-oval li small { position: absolute; top: -8px; left: -8px; width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; font-size: 10px; font-weight: 700; background: var(--accent-fill); color: #fff; }
+.basics-seat-oval li.is-highlight { border-color: var(--accent-bright); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent-bright) 35%, transparent); }
+.basics-seat-oval .basics-dealer { display: inline-grid; place-items: center; width: 16px; height: 16px; margin-left: 4px; border-radius: 50%; background: #f3f0e6; color: #111; font-size: 10px; font-style: normal; font-weight: 800; vertical-align: 1px; }
+.basics-seat-oval li.basics-oval-caption { left: 50%; top: 50%; min-width: 0; background: none; border: 0; font-size: 12px; color: var(--text-muted); white-space: nowrap; }
+@media (max-width: 520px) { .basics-seat-oval { aspect-ratio: 1.35 / 1; } .basics-seat-oval li { min-width: 58px; padding: 4px 5px; } .basics-seat-oval li span { font-size: 10px; } }
 .basics-ranks { padding-left: 24px; }
 .basics-ranks li { padding: 6px 0; }
 .basics-ranks li > * { display: block; }
