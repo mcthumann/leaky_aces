@@ -77,6 +77,7 @@ import { shareChallenge } from './share.js';
 import { isSampleHand, nextProfileDrill, profileDrillSpot } from './profile-practice.js';
 import { buildProfileSummary, generateProfileSummary, onDeviceAiAvailability } from './profile-summary.js';
 import { createAccountClient } from './account.js';
+import { sizeConvention, sizeReason } from './sizing-teach.js';
 import { createBasicsCourse, renderBasicsCourse, updateBasicsCourse } from './basics-course.js';
 import { renderAccountPanel, renderOnboarding, SKILL_LEVELS, toggleOnboardingSource } from './onboarding.js';
 import { accountErrorMessage } from './supabase-account.js';
@@ -708,7 +709,7 @@ function sliderBounds(spot) {
   const track = sizingTrack(stops, marks);
   const rulerMarks = potRulerMarks(bounds, spot, stops, track);
   return { ...bounds, committed, pot: spot.pot, toCall: spot.toCall ?? 0,
-    showPotShare: spot.pot > 0, stops, marks, rulerMarks, track };
+    showPotShare: spot.pot > 0, stops, marks, rulerMarks, track, spot };
 }
 
 /** The action buttons: with a bet slider available, the fixed bet sizes become one "Bet" button that opens it. */
@@ -2354,6 +2355,7 @@ function raiseSizingForm(bounds) {
       <label class="sizing-amount"><span class="sizing-verb">${sizingAction(bounds)}</span><input type="number" data-raise-amount inputmode="decimal" min="${minimum}" max="${maximum}" step="0.01" required value="${total ?? ''}" placeholder="—" aria-label="${sizingAction(bounds)} amount in big blinds" aria-describedby="raise-entry-help raise-size-limits"><span class="sizing-unit">BB</span></label>
       ${bounds.showPotShare ? `<output class="sizing-pct ${potShare ? '' : 'is-empty'}" data-raise-pct>${potShare || '—'}</output>` : ''}
     </div>
+    ${bounds.spot ? `<p class="sizing-hint">${safe(sizeConvention(bounds.spot))}</p>` : ''}
     <div class="sizing-scale">
       <div class="sizing-ruler${marks.length ? ' has-pot-marks' : ''}" style="--sizing-progress:${position / Math.max(1, last) * 100}%">
         <div class="sizing-rail" aria-hidden="true">
@@ -2502,7 +2504,11 @@ function raiseSizingReview({ spot, result, sizeGraded, tone: actionTone }) {
   const committed = preflopCommitted(spot);
   const verb = spot.street === 'preflop' || spot.toCall > 0 ? 'Raise to' : 'Bet';
   if (sizeGraded === false || actionTone === 'miss') {
-    return `<div class="sz-ungraded">You ${verb === 'Bet' ? 'bet' : 'raised to'} ${round2(committed + meta.size)} BB · Size ungraded</div>`;
+    // The size is not graded when betting itself was the wrong play, but the player still learns
+    // what the size would be and why.
+    const best = guide?.bestSize ?? meta.optimalSize;
+    const why = best > 0 ? sizeReason(spot, best, committed) : '';
+    return `<div class="sz-ungraded">You ${verb === 'Bet' ? 'bet' : 'raised to'} ${round2(committed + meta.size)} BB. The size isn't graded because ${verb === 'Bet' ? 'betting' : 'raising'} wasn't the better play here.${best > 0 ? ` When the strategy does ${verb === 'Bet' ? 'bet' : 'raise'} here, it uses about ${round2(committed + best)} BB.` : ''}${why ? `<p class="sz-why">${safe(why)}</p>` : ''}</div>`;
   }
   const bestSize = guide?.bestSize ?? meta.optimalSize;
   const mine = round2(committed + meta.size);
@@ -2518,6 +2524,7 @@ function raiseSizingReview({ spot, result, sizeGraded, tone: actionTone }) {
   return `<div class="sz-review sz-review-${tone}" aria-label="${verb} · yours ${mine} BB, best ${top} BB" title="${safe([benchmark, meta.methodNote].filter(Boolean).join(' · '))}">
     <div class="sz-review-head"><strong>${word}</strong><span class="sz-legend"><span class="sz-key-you sz-you-${tone}">You ${mine} BB</span><span class="sz-key-best">★ Best ${guide?.exact === false ? '≈' : ''}${top} BB</span></span>${evGap ? `<span class="v-ev">${evGap}</span>` : ''}</div>
     ${ruler}
+    <p class="sz-why">${safe(sizeReason(spot, bestSize, committed))}</p>
   </div>`;
 }
 
