@@ -1,0 +1,310 @@
+/* ---------- Modern theme ----------
+ * A second look for the whole app, picked in Settings > Look (src/theme.js sets
+ * <html data-theme="modern">). Classic stays the default and nothing here applies to it.
+ * Deep violet felt inside a gold rail with a purple neon glow, gold-edged dark controls,
+ * and black cards with gold rims. This file loads last so it can override the other sheets.
+ */
+html[data-theme="modern"] {
+  --m-ink: #0c0919;
+  --m-bg: #130e27;
+  --m-panel: #191331;
+  --m-raised: #211a3d;
+  --m-elevated: #2a2149;
+  --m-line: rgba(216, 180, 106, .28);
+  --m-gold: #d8b46a;
+  --m-gold-hi: #f6e0a4;
+  --m-gold-lo: #8f6b2c;
+  --m-purple: #a35cff;
+  --m-purple-hi: #c99bff;
+  --m-gold-edge: linear-gradient(180deg, var(--m-gold-hi) 0%, #b8913f 45%, var(--m-gold-lo) 70%, #e2c27c 100%);
+  --m-control: linear-gradient(180deg, #221b3a 0%, #140f26 100%);
+
+  /* Shared tokens the other sheets read. */
+  --bg-base: var(--m-bg);
+  --bg-panel: var(--m-panel);
+  --bg-raised: var(--m-raised);
+  --bg-elevated: var(--m-elevated);
+  --border: rgba(216, 180, 106, .2);
+  --border-subtle: rgba(216, 180, 106, .3);
+  --text: #f1ecff;
+  --text-muted: #a49bbd;
+  --accent: var(--m-purple);
+  --accent-bright: var(--m-purple-hi);
+  --accent-fill: #7b3fe0;
+  --accent-fill-ink: #ffffff;
+  --tone-violet: #b68cff;
+  --tone-gold: #e3bd6c;
+  --explorer-base: var(--m-bg);
+  --explorer-panel: var(--m-panel);
+  --explorer-raised: var(--m-raised);
+  --explorer-border: rgba(216, 180, 106, .22);
+  --explorer-text: #f1ecff;
+  --explorer-muted: #a49bbd;
+  --explorer-accent: var(--m-purple);
+  --explorer-accent-bright: var(--m-purple-hi);
+  color-scheme: dark;
+}
+
+/* Background: suit lattice on deep violet, lit from the middle. */
+html[data-theme="modern"] body {
+  background-color: var(--m-bg) !important;
+  background-image:
+    radial-gradient(70% 55% at 50% 45%, rgba(140, 80, 255, .22), transparent 72%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cg fill='none' stroke='%23ffffff' stroke-opacity='.06'%3E%3Cpath d='M0 60 60 0l60 60-60 60z'/%3E%3C/g%3E%3Cg fill='%23ffffff' fill-opacity='.06'%3E%3Cpath d='M60 44c-4 6-11 9-11 15 0 3 3 6 6 6 2 0 3-1 4-2-1 3-2 6-4 7h10c-2-1-3-4-4-7 1 1 2 2 4 2 3 0 6-3 6-6 0-6-7-9-11-15z'/%3E%3Cpath d='M0 0c-3 0-6 3-6 6 0 6 6 9 6 14 0-5 6-8 6-14 0-3-3-6-6-6z' transform='translate(0 -6)'/%3E%3Cpath d='M120 0c-3 0-6 3-6 6 0 6 6 9 6 14 0-5 6-8 6-14 0-3-3-6-6-6z' transform='translate(0 -6)'/%3E%3Cpath d='M0 120c-3 0-6 3-6 6 0 6 6 9 6 14 0-5 6-8 6-14 0-3-3-6-6-6z' transform='translate(0 -6)'/%3E%3Cpath d='M120 120c-3 0-6 3-6 6 0 6 6 9 6 14 0-5 6-8 6-14 0-3-3-6-6-6z' transform='translate(0 -6)'/%3E%3C/g%3E%3C/svg%3E"),
+    linear-gradient(180deg, #160f2e 0%, #0e0a1e 100%) !important;
+  background-size: auto, 120px 120px, auto !important;
+  background-attachment: fixed !important;
+  color: var(--text);
+}
+
+/* ---------- Table ---------- */
+/* Rail: polished gold ring. */
+html[data-theme="modern"] #app .rail {
+  background: linear-gradient(160deg, #f7e2a6 0%, #c79b4a 22%, #7e5b23 48%, #d9b468 72%, #8a6528 100%) !important;
+  box-shadow:
+    0 18px 40px rgba(0, 0, 0, .6),
+    0 0 40px rgba(150, 80, 255, .18),
+    inset 0 1px 0 rgba(255, 255, 255, .55),
+    inset 0 -2px 4px rgba(0, 0, 0, .45) !important;
+}
+/* Felt: deep violet, with a neon purple inner edge. */
+html[data-theme="modern"] #app .rail > .felt {
+  background-color: #241a55 !important;
+  background-image:
+    radial-gradient(75% 60% at 50% 42%, #33267a 0%, #231a58 55%, #150f3a 100%) !important;
+  border: 3px solid #c58bff !important;
+  box-shadow:
+    0 0 0 2px rgba(10, 6, 20, .9),
+    inset 0 0 18px 4px rgba(170, 90, 255, .6),
+    inset 0 0 60px rgba(0, 0, 0, .45) !important;
+}
+html[data-theme="modern"] #app .felt-light { background: radial-gradient(45% 38% at 50% 50%, rgba(170, 120, 255, .12), transparent 70%) !important; }
+html[data-theme="modern"] #app .felt-ring { border: 1px solid rgba(216, 180, 106, .45) !important; box-shadow: none !important; }
+html[data-theme="modern"] #app .felt-mark { display: none; }
+html[data-theme="modern"] #app .table-caption { color: rgba(216, 180, 106, .75) !important; }
+
+/* Keep the felt's neon border inside the rail so the gold shows all the way round. */
+html[data-theme="modern"] #app .rail > .felt { box-sizing: border-box !important; }
+html[data-theme="modern"] #app :is(.ff-table, .coach-table) .rail { padding: 5px !important; }
+
+/* Board slots: dashed purple outlines. */
+html[data-theme="modern"] #app .table-center .pc-slot,
+html[data-theme="modern"] #app .pc-slot {
+  background: repeating-linear-gradient(135deg, rgba(180, 120, 255, .07) 0 2px, transparent 2px 6px) !important;
+  border: 1.5px dashed rgba(180, 120, 255, .55) !important;
+  box-shadow: none !important;
+}
+
+/* Pot pill: gold-rimmed capsule. */
+html[data-theme="modern"] #app .pot-pill {
+  background: linear-gradient(180deg, #1d1734, #0f0b1e) padding-box, var(--m-gold-edge) border-box !important;
+  border: 2px solid transparent !important;
+  color: var(--m-gold-hi) !important;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, .45) !important;
+}
+html[data-theme="modern"] #app .pot-pill strong {
+  color: #fff !important;
+  background: rgba(255, 255, 255, .06);
+  border-radius: 999px;
+  padding: 2px 10px;
+}
+
+/* Seats: dark plates with a gold rim; the acting seat glows purple. */
+html[data-theme="modern"] #app .poker-table .seat .seat-plate {
+  background: linear-gradient(180deg, #221b38, #110d20) padding-box, var(--m-gold-edge) border-box !important;
+  border: 1.5px solid transparent !important;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, .5), inset 0 1px 0 rgba(255, 255, 255, .06) !important;
+}
+html[data-theme="modern"] #app .poker-table .seat.is-acting .seat-plate {
+  box-shadow: 0 0 0 1px rgba(201, 155, 255, .6), 0 0 18px rgba(163, 92, 255, .55), 0 8px 20px rgba(0, 0, 0, .5) !important;
+}
+html[data-theme="modern"] #app .seat-pos { color: var(--m-gold-hi) !important; }
+html[data-theme="modern"] #app .seat-stack { color: #ece6ff !important; }
+html[data-theme="modern"] #app .seat-tag {
+  background: rgba(255, 255, 255, .06) !important;
+  border-color: rgba(255, 255, 255, .14) !important;
+  color: #b9b0cf !important;
+}
+html[data-theme="modern"] #app .seat-tag-hero {
+  background: linear-gradient(180deg, #b06bff, #7b36e6) !important;
+  border-color: rgba(255, 255, 255, .25) !important;
+  color: #fff !important;
+}
+
+/* Cards: black faces, gold rims, bright suits. */
+html[data-theme="modern"] #app .pc:not(.pc-slot):not(.pc-back) {
+  background: linear-gradient(160deg, #24202e 0%, #0d0b13 70%) padding-box, var(--m-gold-edge) border-box !important;
+  border: 1.5px solid transparent;
+  color: #c9a5ff !important;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, .55), 0 0 10px rgba(150, 80, 255, .15) !important;
+}
+html[data-theme="modern"] #app .pc:not(.pc-slot):not(.pc-back) .pc-index b { color: var(--m-gold-hi); }
+html[data-theme="modern"] #app .pc.pc-red:not(.pc-back) { color: #ff6b8f !important; }
+html[data-theme="modern"] #app .four-color-deck .pc.pc-suit-d { color: #6db8ff !important; }
+html[data-theme="modern"] #app .four-color-deck .pc.pc-suit-c { color: #5ad79b !important; }
+html[data-theme="modern"] #app .pc:not(.pc-slot):not(.pc-back) .pc-pip { text-shadow: 0 0 10px currentColor; }
+html[data-theme="modern"] #app .pc:not(.pc-slot)::after {
+  background: linear-gradient(125deg, rgba(255, 255, 255, .16) 0%, rgba(255, 255, 255, 0) 35%) !important;
+}
+/* Slime drips: each face-up card leaks a little of its suit colour off the bottom edge,
+   like the Leaky Aces logo. The colour follows the suit (and the 4-colour deck). */
+html[data-theme="modern"] #app .pc:not(.pc-slot):not(.pc-back):not(.pc-xs)::before {
+  content: '';
+  position: absolute; left: 4%; right: 4%; top: calc(100% - 4px); height: 40%;
+  z-index: 1; pointer-events: none;
+  background:
+    linear-gradient(90deg, rgba(255, 255, 255, 0) 0 30%, rgba(255, 255, 255, .5) 34%, rgba(255, 255, 255, 0) 40%),
+    linear-gradient(180deg, color-mix(in srgb, currentColor 80%, #fff) 0%, currentColor 45%, color-mix(in srgb, currentColor 72%, #000) 100%);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg%20xmlns=%27http://www.w3.org/2000/svg%27%20viewBox=%270%200%20100%2050%27%3E%3Cpath%20d=%27M0%200H100V6C94%206%2092%208%2092%2012V20C92%2027%2082%2027%2082%2020V13C82%209%2078%208%2072%209C66%2010%2064%2012%2064%2017V33C64%2042%2050%2042%2050%2033V16C50%2011%2044%209%2036%2010C28%2011%2026%2013%2026%2017V24C26%2031%2015%2031%2015%2024V12C15%208%208%206%200%206Z%27/%3E%3Ccircle%20cx=%2757%27%20cy=%2746%27%20r=%273.4%27/%3E%3C/svg%3E") top / 100% 100% no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg%20xmlns=%27http://www.w3.org/2000/svg%27%20viewBox=%270%200%20100%2050%27%3E%3Cpath%20d=%27M0%200H100V6C94%206%2092%208%2092%2012V20C92%2027%2082%2027%2082%2020V13C82%209%2078%208%2072%209C66%2010%2064%2012%2064%2017V33C64%2042%2050%2042%2050%2033V16C50%2011%2044%209%2036%2010C28%2011%2026%2013%2026%2017V24C26%2031%2015%2031%2015%2024V12C15%208%208%206%200%206Z%27/%3E%3Ccircle%20cx=%2757%27%20cy=%2746%27%20r=%273.4%27/%3E%3C/svg%3E") top / 100% 100% no-repeat;
+  filter: drop-shadow(0 0 3px color-mix(in srgb, currentColor 60%, transparent));
+  transform-origin: top center;
+  animation: m-drip 3.2s ease-in-out infinite alternate;
+}
+/* Every other card drips the other way round, so a pair never looks stamped. */
+html[data-theme="modern"] #app .pc:not(.pc-slot):not(.pc-back):not(.pc-xs):nth-child(even)::before {
+  animation-name: m-drip-flip;
+  animation-delay: -1.4s;
+}
+html[data-theme="modern"] #app .pc-board:not(.pc-slot)::before { height: 30%; }
+@keyframes m-drip { from { transform: scaleY(.85); } to { transform: scaleY(1.1); } }
+@keyframes m-drip-flip { from { transform: scaleX(-1) scaleY(.85); } to { transform: scaleX(-1) scaleY(1.1); } }
+
+/* Your own cards sit on your seat plate, so their slime runs off the plate instead:
+   the left half in the first card's suit colour, the right half in the second's. */
+html[data-theme="modern"] #app .seat.is-hero { --m-drip-a: #c9a5ff; --m-drip-b: #c9a5ff; }
+html[data-theme="modern"] #app .seat.is-hero:has(.seat-cards .pc:first-child.pc-suit-s) { --m-drip-a: #c9a5ff; }
+html[data-theme="modern"] #app .seat.is-hero:has(.seat-cards .pc:first-child.pc-suit-c) { --m-drip-a: #c9a5ff; }
+html[data-theme="modern"] #app .seat.is-hero:has(.seat-cards .pc:first-child.pc-suit-h) { --m-drip-a: #ff6b8f; }
+html[data-theme="modern"] #app .seat.is-hero:has(.seat-cards .pc:first-child.pc-suit-d) { --m-drip-a: #ff6b8f; }
+html[data-theme="modern"] #app .four-color-deck .seat.is-hero:has(.seat-cards .pc:first-child.pc-suit-d) { --m-drip-a: #6db8ff; }
+html[data-theme="modern"] #app .four-color-deck .seat.is-hero:has(.seat-cards .pc:first-child.pc-suit-c) { --m-drip-a: #5ad79b; }
+html[data-theme="modern"] #app .seat.is-hero:has(.seat-cards .pc:last-child.pc-suit-s) { --m-drip-b: #c9a5ff; }
+html[data-theme="modern"] #app .seat.is-hero:has(.seat-cards .pc:last-child.pc-suit-c) { --m-drip-b: #c9a5ff; }
+html[data-theme="modern"] #app .seat.is-hero:has(.seat-cards .pc:last-child.pc-suit-h) { --m-drip-b: #ff6b8f; }
+html[data-theme="modern"] #app .seat.is-hero:has(.seat-cards .pc:last-child.pc-suit-d) { --m-drip-b: #ff6b8f; }
+html[data-theme="modern"] #app .four-color-deck .seat.is-hero:has(.seat-cards .pc:last-child.pc-suit-d) { --m-drip-b: #6db8ff; }
+html[data-theme="modern"] #app .four-color-deck .seat.is-hero:has(.seat-cards .pc:last-child.pc-suit-c) { --m-drip-b: #5ad79b; }
+html[data-theme="modern"] #app .seat.is-hero .seat-cards .pc::before { display: none; }
+html[data-theme="modern"] #app .seat.is-hero:has(.seat-cards .pc:not(.pc-back)) .seat-plate::after {
+  content: '';
+  position: absolute; left: 10%; right: 10%; top: calc(100% - 2px); height: 30px;
+  pointer-events: none; z-index: 1;
+  background:
+    linear-gradient(90deg, rgba(255, 255, 255, 0) 0 14%, rgba(255, 255, 255, .45) 17%, rgba(255, 255, 255, 0) 21%),
+    linear-gradient(180deg, rgba(255, 255, 255, .25), rgba(0, 0, 0, .25)),
+    linear-gradient(90deg, var(--m-drip-a) 0 46%, var(--m-drip-b) 54% 100%);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg%20xmlns=%27http://www.w3.org/2000/svg%27%20viewBox=%270%200%20100%2040%27%3E%3Cpath%20d=%27M0%200H100V4C96%204%2094%206%2094%209V16C94%2022%2086%2022%2086%2016V9C86%206%2082%205%2078%206C74%207%2072%208%2072%2012V26C72%2033%2062%2033%2062%2026V10C62%207%2058%206%2054%207C50%208%2046%207%2044%2010V14C44%2019%2037%2019%2037%2014V9C37%206%2032%205%2028%206C24%207%2022%209%2022%2013V30C22%2037%2012%2037%2012%2030V9C12%206%208%204%200%204Z%27/%3E%3Ccircle%20cx=%2767%27%20cy=%2737%27%20r=%272.6%27/%3E%3Ccircle%20cx=%2717%27%20cy=%2738.5%27%20r=%271.6%27/%3E%3C/svg%3E") top / 100% 100% no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg%20xmlns=%27http://www.w3.org/2000/svg%27%20viewBox=%270%200%20100%2040%27%3E%3Cpath%20d=%27M0%200H100V4C96%204%2094%206%2094%209V16C94%2022%2086%2022%2086%2016V9C86%206%2082%205%2078%206C74%207%2072%208%2072%2012V26C72%2033%2062%2033%2062%2026V10C62%207%2058%206%2054%207C50%208%2046%207%2044%2010V14C44%2019%2037%2019%2037%2014V9C37%206%2032%205%2028%206C24%207%2022%209%2022%2013V30C22%2037%2012%2037%2012%2030V9C12%206%208%204%200%204Z%27/%3E%3Ccircle%20cx=%2767%27%20cy=%2737%27%20r=%272.6%27/%3E%3Ccircle%20cx=%2717%27%20cy=%2738.5%27%20r=%271.6%27/%3E%3C/svg%3E") top / 100% 100% no-repeat;
+  filter: drop-shadow(0 0 5px color-mix(in srgb, var(--m-drip-a) 55%, transparent));
+  transform-origin: top center;
+  animation: m-drip 3.6s ease-in-out infinite alternate;
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-theme="modern"] #app :is(.pc, .seat-plate)::before,
+  html[data-theme="modern"] #app :is(.pc, .seat-plate)::after { animation: none !important; }
+}
+
+html[data-theme="modern"] #app .pc-back {
+  background:
+    radial-gradient(circle at 50% 50%, rgba(201, 155, 255, .95) 0 10%, transparent 11%),
+    repeating-linear-gradient(45deg, rgba(216, 180, 106, .12) 0 1px, transparent 1px 5px),
+    repeating-linear-gradient(-45deg, rgba(216, 180, 106, .12) 0 1px, transparent 1px 5px),
+    linear-gradient(160deg, #1d1630, #0b0814) !important;
+  border: 1.5px solid var(--m-gold) !important;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, .5) !important;
+}
+
+/* ---------- Controls ---------- */
+/* Gold-edged dark buttons everywhere. */
+html[data-theme="modern"] #app :is(.button, .btn, .act, .history-handle, .seat-picker, .hud-streak, .explorer-done, .ff-btn, .ff-play, .choice-card) {
+  background: var(--m-control) padding-box, var(--m-gold-edge) border-box !important;
+  border: 1.5px solid transparent !important;
+  color: var(--m-gold-hi) !important;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, .4), inset 0 1px 0 rgba(255, 255, 255, .06) !important;
+}
+html[data-theme="modern"] #app :is(.button, .btn, .act, .history-handle):hover {
+  background: linear-gradient(180deg, #2c2349, #191230) padding-box, var(--m-gold-edge) border-box !important;
+}
+html[data-theme="modern"] #app :is(.button-primary, .btn-primary) {
+  background: linear-gradient(180deg, #9a55ff, #6a2fd6) padding-box, var(--m-gold-edge) border-box !important;
+  color: #fff !important;
+}
+/* The table header and the settings cog sit on the felt background with their own strong rules. */
+html[data-theme="modern"] #app .workspace > .room-header .heading-actions .button.button,
+html[data-theme="modern"] #app .app-shell > .sidebar .sidebar-bottom .nav-settings.nav-settings {
+  background: var(--m-control) padding-box, var(--m-gold-edge) border-box !important;
+  border: 1.5px solid transparent !important;
+  color: var(--m-gold-hi) !important;
+}
+html[data-theme="modern"] #app .workspace > .room-header .heading-actions .button.button-primary.button-primary {
+  background: linear-gradient(180deg, #9a55ff, #6a2fd6) padding-box, var(--m-gold-edge) border-box !important;
+  color: #fff !important;
+}
+html[data-theme="modern"] #app .seat-picker select { color: var(--m-gold-hi) !important; background: transparent !important; }
+html[data-theme="modern"] #app .history-handle { border-radius: 999px !important; }
+
+/* Action buttons: bigger, with a glowing tone dot. */
+html[data-theme="modern"] #app .decision-buttons .act {
+  border-width: 2px !important;
+  border-radius: 14px !important;
+  color: #fff !important;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, .5), inset 0 1px 0 rgba(255, 255, 255, .08), inset 0 -3px 8px rgba(0, 0, 0, .35) !important;
+}
+html[data-theme="modern"] #app .decision-buttons .act small { color: #cfc4e8 !important; }
+html[data-theme="modern"] #app .act .action-label.tone-violet { --m-dot: #a35cff; }
+html[data-theme="modern"] #app .act .action-label.tone-sky { --m-dot: #59b8ff; }
+html[data-theme="modern"] #app .act .action-label.tone-gold { --m-dot: #f0c062; }
+html[data-theme="modern"] #app .act .action-label.tone-rose { --m-dot: #ff4f8b; }
+html[data-theme="modern"] #app .act .action-label.tone-slate { --m-dot: #e9e6f2; }
+html[data-theme="modern"] #app .decision-buttons .act .action-dot {
+  background: radial-gradient(circle at 35% 30%, #fff 0 12%, var(--m-dot, #ccc) 45%) !important;
+  box-shadow: 0 0 10px var(--m-dot, transparent) !important;
+  border-radius: 50% !important;
+}
+
+/* ---------- Navigation ---------- */
+html[data-theme="modern"] #app .sidebar,
+html[data-theme="modern"] #app .sidebar nav {
+  background-color: rgba(12, 9, 25, .94) !important;
+  border-color: rgba(216, 180, 106, .18) !important;
+}
+html[data-theme="modern"] #app .nav-link { color: #9d94b8 !important; }
+html[data-theme="modern"] #app .nav-link.selected {
+  background: linear-gradient(180deg, #2a2050, #18122f) padding-box, var(--m-gold-edge) border-box !important;
+  border: 1.5px solid transparent !important;
+  color: var(--m-gold-hi) !important;
+  box-shadow: 0 0 14px rgba(163, 92, 255, .3) !important;
+}
+html[data-theme="modern"] #app .sidebar nav .nav-link.selected.selected, html[data-theme="modern"] #app .sidebar nav .nav-link.selected.selected svg { color: var(--m-gold-hi) !important; }
+
+/* ---------- Panels, dialogs, lists ---------- */
+html[data-theme="modern"] #app :is(.panel, .explorer-dialog, .hl-dialog, .onboarding-card) ,
+html[data-theme="modern"] :is(.explorer-dialog, .hl-dialog) {
+  background: linear-gradient(180deg, #1c1535, #130e26) !important;
+  border-color: rgba(216, 180, 106, .3) !important;
+  color: var(--text);
+}
+html[data-theme="modern"] #app .table-shell.panel { background: transparent !important; border-color: transparent !important; }
+html[data-theme="modern"] :is(h1, h2, h3) { color: #f6efff; }
+html[data-theme="modern"] .explorer-dialog-header,
+html[data-theme="modern"] .explorer-dialog-footer { border-color: rgba(216, 180, 106, .2) !important; }
+html[data-theme="modern"] .explorer-fields legend { color: var(--m-gold) !important; }
+html[data-theme="modern"] :is(select, input[type="text"], input[type="search"], input[type="number"], textarea) {
+  background-color: #100c20 !important;
+  border-color: rgba(216, 180, 106, .3) !important;
+  color: var(--text) !important;
+}
+html[data-theme="modern"] input[type="checkbox"],
+html[data-theme="modern"] input[type="radio"] { accent-color: var(--m-purple); }
+html[data-theme="modern"] a { color: var(--m-purple-hi); }
+
+/* Theme picker in Settings (shown in both themes). */
+.theme-picker { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 6px; }
+.theme-choice { position: relative; display: grid; gap: 6px; padding: 8px; border-radius: 10px; border: 1px solid var(--border); background: var(--bg-raised); cursor: pointer; font-weight: 650; font-size: .85rem; }
+.theme-choice input { position: absolute; opacity: 0; pointer-events: none; }
+.theme-choice:has(input:checked) { border-color: var(--accent-bright); box-shadow: 0 0 0 1px var(--accent-bright); }
+.theme-choice:has(input:focus-visible) { outline: 2px solid var(--accent-bright); outline-offset: 2px; }
+.theme-swatch { height: 38px; border-radius: 7px; }
+.theme-swatch-classic { background: radial-gradient(60% 70% at 50% 50%, #1f7a55, #0f4a33 70%), #134d38; box-shadow: inset 0 0 0 3px #2a1f3a, inset 0 0 0 4px rgba(214, 178, 112, .5); }
+.theme-swatch-modern { background: radial-gradient(60% 70% at 50% 50%, #33267a, #181042 75%); box-shadow: inset 0 0 0 3px #c79b4a, inset 0 0 0 5px rgba(199, 125, 255, .9), inset 0 0 10px 5px rgba(170, 90, 255, .5); }

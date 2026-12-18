@@ -70,6 +70,7 @@ import { QUESTION_TYPES, allAnswered, answerQuestion, buildPreActQuestions, head
 import { VERDICT_WORD, verdictCard, analysisVerdict } from './verdict.js';
 import { play as sfx, setSound, soundOn } from './sound.js';
 import { buzz, hapticsOn, hapticsSupported, installTapHaptics, setHaptics, verdictPattern } from './haptics.js';
+import { currentTheme, setTheme } from './theme.js';
 import { classifyDrillDomain, decodeHandHistory, HAND_HISTORY_IMPORT_VERSION, handToProfileRecord, parseHandHistory, PROFILE_MIN_SAMPLES, siteLabel } from './hand-history.js';
 import { renderImportArea } from './profile-ui.js';
 import { gradeHand, gtoTrend, handKey as gradeKey, highLevelLeaks, leakLessonNodes, playSources, spotForHand, uploadedReviews } from './leak-report.js';
@@ -3627,6 +3628,11 @@ function settingsDialog() {
         <label class="settings-checkbox"><input type="checkbox" data-setting="fourColorDeck" ${S.fourColorDeck ? 'checked' : ''}><span>4-color deck (blue ♦, green ♣)</span></label>
         <label class="settings-checkbox"><input type="checkbox" data-setting="exploitMode" ${S.exploitMode ? 'checked' : ''}><span>Grade against opponent’s style (Exploitative mode)</span></label>
       </fieldset>
+      <fieldset class="explorer-fields"><legend>Look</legend>
+        <div class="theme-picker" role="radiogroup" aria-label="App look">
+          ${[['classic', 'Classic'], ['modern', 'Modern']].map(([id, label]) => `<label class="theme-choice"><input type="radio" name="app-theme" value="${id}" data-theme-setting ${currentTheme() === id ? 'checked' : ''}><span class="theme-swatch theme-swatch-${id}" aria-hidden="true"></span><span>${label}</span></label>`).join('')}
+        </div>
+      </fieldset>
       <fieldset class="explorer-fields"><legend>Learn</legend>
         <p class="settings-copy">Every poker term and trainer label in one place, and the two short courses.</p>
         <div class="settings-row">
@@ -4426,6 +4432,10 @@ function onChange(event) {
       if (S.spot) S.result = calculateStrategy(S.spot, solverForSpot(S.spot), { group: S.result?.grouped, exploit: S.exploitMode });
       render({ animate: false });
     }
+    return;
+  }
+  if (t.matches('[data-theme-setting]') && t instanceof HTMLInputElement) {
+    if (t.checked) setTheme(t.value);
     return;
   }
   if (t.matches('[data-haptics-setting]') && t instanceof HTMLInputElement) {

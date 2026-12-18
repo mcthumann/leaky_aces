@@ -21,6 +21,7 @@ const files = [
   'coach.css',
   'fifty.css',
   'leaks.css',
+  'modern.css',
   'src',
   'data',
   'LICENSE',
