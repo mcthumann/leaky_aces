@@ -1,6 +1,6 @@
 // Precomputed flop solves (b-inary/postflop-solver, AGPL-3.0-or-later, solved offline by
 // tools/flop-packs/). Flops are too large to solve live in a browser, so the flop boards that
-// RangeLab drills are solved ahead of time with the same ranges the live turn and river solver
+// Leaky Aces drills are solved ahead of time with the same ranges the live turn and river solver
 // uses. Each record holds every combo's strategy and EV at the first decision of the flop
 // (out of position) and after a check (in position).
 import { isInPosition, legalActions } from './game.js';

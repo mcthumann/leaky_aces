@@ -1,4 +1,4 @@
-// Mathematical verification tests for RangeLab's Trusted Solver:
+// Mathematical verification tests for Leaky Aces' Trusted Solver:
 // - Real in-browser Discounted CFR (DCFR) Nash Equilibrium Postflop Solver
 // - Real 169-Hand GTO Preflop Equilibrium Charts
 // Verifies Nash EV-vs-frequency consistency, low exploitability, zero open-limp bugs,

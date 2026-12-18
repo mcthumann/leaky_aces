@@ -1,6 +1,6 @@
 # Can a language model explain the solver? (test, 2026-11-29)
 
-**Question (Cole):** given the full hand context and the solver solution, does a language model explain *why* the solver plays a spot the way it does (frequencies, bluffs, blockers, range vs. range, exploits) well enough that the gain over RangeLab's template text is obvious?
+**Question (Cole):** given the full hand context and the solver solution, does a language model explain *why* the solver plays a spot the way it does (frequencies, bluffs, blockers, range vs. range, exploits) well enough that the gain over Leaky Aces' template text is obvious?
 
 **Short answer:** yes for Sonnet 5.5 and Opus 5.5, with two conditions. The gain is obvious when the model gets per-combo solver data (what similar hands in your range do at the same node); without it the models mostly restate the numbers. And they explain the data well, but they do not *understand* the solver beyond it: they never derived a reason the data didn't show, and the one blocker story in the set (TT and 88 block the bluffs, JJ does not) was missed by all three. Haiku 5.5 is cheap but shallow and made the most errors.
 

@@ -1,4 +1,4 @@
-# RangeLab player review
+# Leaky Aces player review
 
 I approached the app as a regular cash player with two minutes before a session. I want to play immediately, understand one mistake and see whether I can avoid it tomorrow. This is a product walkthrough and code review. There is no retention or user-study data behind the recommendations.
 

@@ -21,9 +21,9 @@ const TAUNTS = [
 export function challengeMessage({ daily = null } = {}) {
   const taunt = TAUNTS[0];
   if (daily && Number.isFinite(daily.number) && Number.isFinite(daily.points) && Number.isFinite(daily.maxPoints)) {
-    return `${taunt} I scored ${daily.points}/${daily.maxPoints} on RangeLab Daily #${daily.number}. Beat that: ${APP_URL}?room=daily`;
+    return `${taunt} I scored ${daily.points}/${daily.maxPoints} on Leaky Aces Daily #${daily.number}. Beat that: ${APP_URL}?room=daily`;
   }
-  return `${taunt} Come train with me on RangeLab: ${APP_URL}`;
+  return `${taunt} Come train with me on Leaky Aces: ${APP_URL}`;
 }
 
 /** Links for the desktop panel. Each opens the app with the message filled in. */

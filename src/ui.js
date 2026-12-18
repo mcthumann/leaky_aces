@@ -137,7 +137,7 @@ export function sidebar(mode, players = 9, account = null) {
   const roomLink = (key, extra = '') => `<button class="nav-link ${extra} ${on(key) ? 'selected' : ''}" data-mode="${key}" aria-label="${roomData[key].nav}" ${on(key) ? 'aria-current="page"' : ''}>${icon(roomData[key].icon, 17)}<span>${roomData[key].nav}</span>${shortLabel(key) ? `<span class="nav-short${shortLabel(key) !== roomData[key].short ? ' nav-short-name' : ''}" aria-hidden="true">${shortLabel(key)}</span>` : ''}</button>`;
   return `<aside class="sidebar">
     <div class="sidebar-top">
-      <button class="brand" data-mode="preflop" aria-label="RangeLab home"><span class="brand-mark">♠</span><span><strong>RangeLab</strong></span></button>
+      <button class="brand" data-mode="preflop" aria-label="Leaky Aces home"><span class="brand-mark"><img src="./favicon.svg" alt="" width="32" height="32"></span><span><strong>Leaky Aces</strong></span></button>
       <nav aria-label="Training navigation">
         ${roomLink('preflop')}${roomLink('postflop', 'nav-extra')}${roomLink('hand')}
         ${roomLink('fifty')}${roomLink('daily')}${roomLink('profile')}${roomLink('coach', 'nav-extra')}

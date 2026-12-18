@@ -412,7 +412,7 @@ export const GLOSSARY = [
   ['suited', 'suited', 'Two cards of the same suit, written with an s (AKs). They can make flushes.'],
   ['offsuit', 'offsuit', 'Two cards of different suits, written with an o (AKo).'],
   ['mixed strategy|mixes', 'mixed strategy', 'Taking more than one play with the same hand at set rates. When plays are worth the same, either is fine; mixing keeps your hands hard to read.'],
-  ['solver', 'solver', 'A program that works out a strategy neither player can beat by changing theirs. RangeLab grades against solver results or, where none exists, a labelled estimate.'],
+  ['solver', 'solver', 'A program that works out a strategy neither player can beat by changing theirs. Leaky Aces grades against solver results or, where none exists, a labelled estimate.'],
   ['GTO', 'GTO', 'Game-theory optimal: a strategy that cannot be exploited. The Balanced (BAL) opponents play close to it.'],
   ['capped', 'capped', 'A range with few very strong hands, usually because the player checked or just called where strong hands would bet or raise.'],
   ['realize', 'realize', 'Turning raw equity into winnings. Out of position, or facing more bets, a hand wins less than its raw equity.'],

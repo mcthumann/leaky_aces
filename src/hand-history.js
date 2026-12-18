@@ -1,9 +1,14 @@
 // Hand History Parser & 6-Max Leak Analysis Engine (dependency-free ES module).
 // Parses real hand history exports locally in the browser and maps player tendencies
-// against 6-max NLHE cash benchmarks, recommending targeted RangeLab drills.
+// against 6-max NLHE cash benchmarks, recommending targeted Leaky Aces drills.
 
 const SUIT_SET = new Set(['s', 'h', 'd', 'c']);
 const RANK_SET = new Set([...'AKQJT98765432']);
+
+// Trainer hands keep their original site tag so saved grades, bookmarks and synced hands still
+// match after the rename to Leaky Aces. Show it under the new name with siteLabel().
+export const TRAINING_SITE = 'RangeLab Training';
+export const siteLabel = (site) => (site === TRAINING_SITE ? 'Leaky Aces Training' : site);
 
 export const HAND_HISTORY_IMPORT_VERSION = 3;
 
@@ -82,7 +87,7 @@ export const SITE_GUIDES = Object.freeze([
       'In the poker client, open MyGame → Export Hands. Choose your dates and download your hands.',
       'Extract the archive if prompted and choose the .txt files. You can also use older text logs saved by the client.',
     ],
-    tip: 'RangeLab has verified legacy PartyPoker text logs. Current MyGame exports may vary.',
+    tip: 'Leaky Aces has verified legacy PartyPoker text logs. Current MyGame exports may vary.',
     help: 'https://www.partypoker.com/en/poker/p/safer-poker',
   },
   {
@@ -1203,7 +1208,7 @@ export function handToProfileRecord(hand, ts = Date.now()) {
 
   return {
     id: `train-${ts}-${Math.floor(Math.random() * 10000)}`,
-    site: 'RangeLab Training',
+    site: TRAINING_SITE,
     source: 'training',
     ts,
     players: hand.players ?? hand.seats.length,
@@ -1942,7 +1947,7 @@ export function analyzeProfile(hands = [], drillHistory = [], options = {}) {
       pushStrength({
         id: 'str-drills',
         category: 'Training Rooms',
-        title: 'High RangeLab Drill Accuracy',
+        title: 'High Leaky Aces Drill Accuracy',
         actual: `${drillAccuracy}% in-range`,
         target: '75%+',
         detail: `${strongDrills} core and ${mixedDrills} mixed choices across ${totalDrills} decisions (recency-weighted EV loss ${avgEvLoss} BB).`,

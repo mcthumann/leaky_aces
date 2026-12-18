@@ -64,7 +64,7 @@ export function renderAccountPanel({ account, preferencesPending = false, idPref
   const supabase = provider === 'supabase';
   return `<div class="account-strip account-signed-in">
     <div>
-      <span class="account-label">${supabase ? 'Your RangeLab account' : 'Your account'}</span>
+      <span class="account-label">${supabase ? 'Your Leaky Aces account' : 'Your account'}</span>
       <strong>${safe(user.name || 'Your account')}</strong>
       <p class="account-note" role="status">${preferencesPending ? 'Some setup choices still need to be saved.' : `${supabase ? 'Signed in' : 'Signed in with ChatGPT'} · settings and Daily scores are saved to this account · hand histories stay on this device`}</p>
       ${authNotice ? `<p class="account-note" role="${authNotice.error ? 'alert' : 'status'}">${safe(authNotice.text)}</p>` : ''}
@@ -88,7 +88,7 @@ function renderAccountForms(account, idPrefix) {
   const tab = (mode, label) => `<button type="button" role="tab" class="account-tab ${account.authMode === mode || (mode === 'signup' && signup && account.authMode !== 'signin') ? 'active' : ''}" data-command="account-mode" data-auth-mode="${mode}" aria-selected="${mode === 'signup' ? signup : !signup}">${label}</button>`;
   return `<div class="account-strip account-signed-out">
     <div class="account-intro">
-      <strong>${signup ? 'Create your RangeLab account' : 'Sign in to RangeLab'}</strong>
+      <strong>${signup ? 'Create your Leaky Aces account' : 'Sign in to Leaky Aces'}</strong>
       <span class="account-note">One username and password keeps your settings and Daily leaderboard scores on any device. Hand histories always stay on this device.</span>
     </div>
     <div class="account-tabs" role="tablist" aria-label="Account">${tab('signup', 'Create account')}${tab('signin', 'Sign in')}</div>
@@ -117,7 +117,7 @@ export function renderOnboarding({ stage, preferences, account, preferencesPendi
     // first choice decides where they go, and the quick start sits below it.
     return `<section class="panel setup-panel" aria-labelledby="setup-heading">
       <div class="setup-intro">
-        <h1 id="setup-heading" tabindex="-1">Welcome to RangeLab</h1>
+        <h1 id="setup-heading" tabindex="-1">Welcome to Leaky Aces</h1>
         <p>How much Hold’em have you played? New players start with a short course on the rules and the first decisions.</p>
       </div>
       <div class="setup-levels">${SKILL_LEVELS.map((item) => `<button type="button" class="setup-level" data-onboarding-level="${item.id}">${safe(item.label)} ${icon('chevron', 15)}</button>`).join('')}</div>

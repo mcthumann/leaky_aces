@@ -1,7 +1,7 @@
 {
   "id": "./",
-  "name": "RangeLab · NLHE Cash Trainer",
-  "short_name": "RangeLab",
+  "name": "Leaky Aces · NLHE Cash Trainer",
+  "short_name": "Leaky Aces",
   "description": "Probability-first No-Limit Texas Hold'em cash game trainer with live action distributions, overhead table simulator, and hand-history leak analysis.",
   "start_url": "./",
   "scope": "./",

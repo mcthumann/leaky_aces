@@ -1,4 +1,4 @@
-// Exports ~11 RangeLab decisions with full context: the spot, solver output, per-combo strategies
+// Exports ~11 Leaky Aces decisions with full context: the spot, solver output, per-combo strategies
 // across the hero's range (solver spots), both ranges by hand kind, the range read, and the
 // app's current template explanation. Run with node from anywhere; imports the repo modules.
 // Usage: node tools/ai-coach-eval/export-spots.mjs <out-dir>. See docs/AI_COACH_EVAL.md.

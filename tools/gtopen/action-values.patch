@@ -8,7 +8,7 @@ index c962bba0f..7aa5e94b2 100644
  mod stacks_tests;
 +
 +impl PreflopSolver {
-+    /// RangeLab export: for the actor at the node reached by `path`, each
++    /// Leaky Aces export: for the actor at the node reached by `path`, each
 +    /// action's expected value in bb per hand class under the average
 +    /// strategies (counterfactual values divided by the opponents' reach
 +    /// mass, with card removal when the game uses it). Returns the actor and

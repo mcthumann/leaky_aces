@@ -1,6 +1,6 @@
 # Architecture
 
-RangeLab is a static, dependency-free ES-module app. It is split into six layers that talk only through named exports. The UI never computes strategy, and the engines never touch the DOM, so any layer can be replaced without rewriting the others.
+Leaky Aces is a static, dependency-free ES-module app. It is split into six layers that talk only through named exports. The UI never computes strategy, and the engines never touch the DOM, so any layer can be replaced without rewriting the others.
 
 ```
              ┌───────────────────────────── Training Room UI ─────────────────────────────┐
@@ -170,7 +170,7 @@ The stylesheets load in a fixed cascade order:
 
 ## 8. Multi-Device Responsive Tiers & iPhone / iOS Native App Architecture
 
-RangeLab is designed to run identically across desktop browsers, laptops, tablets, portrait and landscape phones, standalone iOS Home Screen PWAs, and native iOS wrappers (Capacitor / `WKWebView`):
+Leaky Aces is designed to run identically across desktop browsers, laptops, tablets, portrait and landscape phones, standalone iOS Home Screen PWAs, and native iOS wrappers (Capacitor / `WKWebView`):
 
 1. **Four Responsive Viewport Tiers (`app-shell.css`, `polish.css`)**:
    - **Portrait Phones (`max-width: 760px`)**: Compact top brand bar, fixed 5-tab bottom bar padded by `env(safe-area-inset-bottom)`, container-scaled table (`--table-w: 100%`), and bottom-sheet `.raise-popup`.

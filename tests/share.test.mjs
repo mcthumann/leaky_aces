@@ -10,7 +10,7 @@ test('the default challenge is the taunt plus the app link', () => {
 
 test('the Daily challenge carries only the day number and score', () => {
   const text = challengeMessage({ daily: { number: 42, points: 31, maxPoints: 50, hands: ['AsKs'] } });
-  assert.match(text, /31\/50 on RangeLab Daily #42/);
+  assert.match(text, /31\/50 on Leaky Aces Daily #42/);
   assert.match(text, /\?room=daily$/);
   assert.doesNotMatch(text, /AsKs|♠|♥|♦|♣/);
 });

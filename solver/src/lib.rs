@@ -1,4 +1,4 @@
-//! RangeLab solver wrapper. Copyright (C) 2026 RangeLab contributors.
+//! Leaky Aces solver wrapper. Copyright (C) 2026 Leaky Aces contributors.
 //! Licensed under the GNU AGPL v3 or later. Built on postflop-solver
 //! (C) 2022 Wataru Inariba, AGPL-3.0-or-later.
 //!

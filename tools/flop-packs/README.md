@@ -1,6 +1,6 @@
 # Flop packs
 
-Flops are too large to solve live in a browser, so RangeLab's flop drill boards are solved
+Flops are too large to solve live in a browser, so Leaky Aces' flop drill boards are solved
 ahead of time with the same engine the live turn and river solver uses:
 [b-inary/postflop-solver](https://github.com/b-inary/postflop-solver) (AGPL-3.0-or-later),
 through `solver/examples/flop_pack.rs`. `src/flop-packs.js` serves the result,
@@ -15,7 +15,7 @@ combo's strategy and EV at two decisions: the out-of-position player's first act
 in-position player's action after a check. A board with the same ranks and a different suit
 pattern that maps onto a solved board also matches.
 
-Tree: flop bets of 33% and 75% pot (RangeLab's default buttons), raises of 65% pot, one 60%
+Tree: flop bets of 33% and 75% pot (Leaky Aces' default buttons), raises of 65% pot, one 60%
 bet on the turn and one 75% bet on the river, each with a 65% raise, and all-in where the
 solver adds it. Every board was solved to at most 0.2% of the pot in exploitability, so a
 match grades at three bars.

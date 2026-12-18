@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Builds data/solver-packs/flop-srp-6max-100bb.json: full flop solves of RangeLab's flop drill
+// Builds data/solver-packs/flop-srp-6max-100bb.json: full flop solves of Leaky Aces' flop drill
 // boards with b-inary/postflop-solver (solver/examples/flop_pack.rs, AGPL-3.0-or-later).
 // Ranges, pot, stack and the hero's bet sizes come from the app itself, so a drill decision
 // matches a record exactly. Usage:

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Solves the same turn/river spots with postflop-solver (the engine RangeLab
+// Solves the same turn/river spots with postflop-solver (the engine Leaky Aces
 // runs in the browser) and with TexasSolver, then compares strategies.
 // Usage: node crosscheck.mjs spots.json <postflop crosscheck binary> <TexasSolver console_solver> <TexasSolver resources dir> <work dir>
 // TexasSolver silently treats every showdown as a tie when it cannot find

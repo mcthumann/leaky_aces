@@ -4,7 +4,7 @@ The built-in preflop charts and flop strategy are training estimates. Eligible h
 
 ## Profile river practice
 
-The bundled `data/solver-drills/river-100bb.json` reference solves a river subgame heads-up at a six-seat table, 100 BB starting depth and zero rake. The base node has CO versus BB, a 22 BB river pot before the BB's 17 BB wager, and 87 BB behind for the CO. The deck varies visible cards or wager size. The ranges are RangeLab's position and profile presets. The solver tree starts on the river and treats these presets as given. These solves apply to that tree and its starting ranges.
+The bundled `data/solver-drills/river-100bb.json` reference solves a river subgame heads-up at a six-seat table, 100 BB starting depth and zero rake. The base node has CO versus BB, a 22 BB river pot before the BB's 17 BB wager, and 87 BB behind for the CO. The deck varies visible cards or wager size. The ranges are Leaky Aces' position and profile presets. The solver tree starts on the river and treats these presets as given. These solves apply to that tree and its starting ranges.
 
 `node tools/build-river-drill.mjs` generates the exact cards, match keys, legal sizes, frequencies, EV, solver build hash and convergence metadata. The bundled sizing menu for the river is 33%, 75% and 150% bets with a 3× default raise, plus the observed wager and exact legal hero actions inserted by the adapter. Each published record must stay within 0.25% of the starting pot in exploitability, and the generator requires four examples on each side of the practice mix. EV uses the units and normalization of the solver adapter. See [b-inary's explanation of exploitability](https://github.com/b-inary/postflop-solver/discussions/43).
 
@@ -99,7 +99,7 @@ PioSolver and GTO+ export in several formats (UPI scripts, CSV, node-viewer copy
 }
 ```
 
-- `spotId` names a RangeLab spot. The converter builds the exact `match` for you.
+- `spotId` names a Leaky Aces spot. The converter builds the exact `match` for you.
 - `bigBlind` is how many solver chips make 1 BB (Pio trees often use 10 or 20). Sizes and EVs are divided by it.
 - `frequencyUnits` is `fraction` (0 to 1, the default) or `percent`.
 - Action names: `CHECK`/`X`, `FOLD`/`F`, `CALL`/`C`, `BET <size>`/`B <size>`, `RAISE <size>`/`R <size>`, `ALLIN`/`JAM`. Bets snap to the nearest of `bet-small`, `bet-large` and `all-in`, and the converter warns if a size is more than 10% off. If that happens, change the spot's `betSizes` to match your tree.

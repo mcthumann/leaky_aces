@@ -41,7 +41,7 @@ await writeFile(target, JSON.stringify({
     playersAtNode: 2,
     stackDepthBB: 100,
     maxExploitabilityPct,
-    rangeSource: 'RangeLab position and profile presets',
+    rangeSource: 'Leaky Aces position and profile presets',
     tree: buildSolveRequest(anchor).request.sizes.river,
     chipUnitsPerBB: 100,
   },

@@ -1,4 +1,4 @@
-//! Solve a preflop game and export every heads-up raising line for RangeLab.
+//! Solve a preflop game and export every heads-up raising line for Leaky Aces.
 //!
 //!     cargo run --release --example rangelab_export -- GAME.json ITERATIONS TARGET_GAP OUT.json
 //!

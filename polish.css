@@ -1,5 +1,5 @@
 /* ==========================================================================
-   RangeLab Stylesheet 6 of 6: polish.css
+   Leaky Aces Stylesheet 6 of 6: polish.css
    Loaded last to unify typography, declutter chrome, and enforce responsive
    viewport-fitted table geometry across all target device classes:
      - Portrait Phones (<= 760px): Top brand bar + fixed 5-tab bottom nav + bottom-sheet slider
@@ -2784,7 +2784,7 @@ html, body {
   #app .pq-immediate-feedback .pq-pair-item.is-wrong .pq-grid { width: 150px; }
 }
 
-/* RangeLab accounts: one username and password per player. */
+/* Leaky Aces accounts: one username and password per player. */
 .account-strip .account-label { display: block; font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-muted); }
 .account-strip.account-signed-in strong { font-size: 16px; }
 .account-signed-out { flex-direction: column; align-items: stretch; gap: 12px; max-width: 460px; }

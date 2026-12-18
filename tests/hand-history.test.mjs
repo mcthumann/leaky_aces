@@ -33,7 +33,7 @@ test('sample 6-max PokerStars session parses all hands and detects actionable le
   assert.ok(profile.strengths.length >= 1, `expected at least 1 strength, got ${profile.strengths.length}`);
   assert.ok(profile.notableHands.length >= 3);
 
-  // Every recommended drill spotId must exist in the RangeLab spot library
+  // Every recommended drill spotId must exist in the Leaky Aces spot library
   for (const leak of profile.leaks) {
     assert.doesNotThrow(() => createSpot(leak.spotId), `invalid spotId ${leak.spotId}`);
   }

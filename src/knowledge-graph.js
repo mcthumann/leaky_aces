@@ -1206,7 +1206,7 @@ export function buildPersonalGraph(drillHistory = [], hands = []) {
 }
 
 /**
- * Builds a fully validated RangeLab spot object from any Knowledge Graph node,
+ * Builds a fully validated Leaky Aces spot object from any Knowledge Graph node,
  * scaled safely to the user's configured stack depth (40 / 100 / 200 BB).
  */
 export function buildSpotFromGraphNode(nodeId, stackDepth = 100) {

@@ -18,7 +18,7 @@ function loadSupabaseSdk() {
   });
 }
 
-// RangeLab accounts are a username and a password. Supabase password sign-in needs an email-shaped
+// Leaky Aces accounts are a username and a password. Supabase password sign-in needs an email-shaped
 // login, so each username maps to a private address that never receives mail.
 export const USERNAME_PATTERN = /^[A-Za-z0-9_-]{3,20}$/;
 // A reserved .invalid domain, so no real mailbox can ever receive these addresses.

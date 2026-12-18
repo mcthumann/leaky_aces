@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Convert per-node solver exports into a RangeLab solver dataset.
+// Convert per-node solver exports into a Leaky Aces solver dataset.
 //
 //   node tools/solver-import.mjs <export.json> [more.json ...] > data/solver/my-dataset.json
 //

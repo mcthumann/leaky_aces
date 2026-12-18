@@ -1,6 +1,6 @@
 // Pure HTML renderer for the Player Profile & Leak Finder page.
 // Designed for calm visual hierarchy, progressive disclosure, and subtle sub-navigation.
-import { keyPots, PROFILE_MIN_SAMPLES, SITE_GUIDES } from './hand-history.js';
+import { keyPots, PROFILE_MIN_SAMPLES, SITE_GUIDES, siteLabel } from './hand-history.js';
 import { icon, number, safe, signed, titleCase } from './ui.js';
 import { renderAccountPanel, renderExportGuide, renderPasteHistory, renderUploadInput, SKILL_LEVELS } from './onboarding.js';
 
@@ -442,7 +442,7 @@ function renderHandReviewTab({ reviewHands = [], profileReviewPage = 0, sampleLo
         <strong>vs ${safe(hand.opponentPosition)} · ${safe(titleCase(hand.streetReached))} · ${number(hand.potBB)} BB pot</strong>
         <div class="notable-board-row">
           ${hand.board.map(miniCard).join('')}
-          <span class="notable-site-tag">${safe(hand.site)} #${safe(hand.id)}</span>
+          <span class="notable-site-tag">${safe(siteLabel(hand.site))} #${safe(hand.id)}</span>
         </div>
       </div>
     </div>

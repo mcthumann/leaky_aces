@@ -1,4 +1,4 @@
-// Converts the GTOpen exporter's output (examples/rangelab_export.rs) into RangeLab's
+// Converts the GTOpen exporter's output (examples/rangelab_export.rs) into Leaky Aces'
 // preflop pack: node --test-free usage `node tools/gtopen/to-pack.mjs RAW.json OUT.json REVISION`.
 import { readFile, writeFile } from 'node:fs/promises';
 
@@ -9,9 +9,9 @@ if (!raw || !out) {
 }
 const source = JSON.parse(await readFile(raw, 'utf8'));
 const { config } = source;
-if (config.rake_pct !== 0) throw new Error('RangeLab grades zero-rake games; re-export with rake_pct 0.');
+if (config.rake_pct !== 0) throw new Error('Leaky Aces grades zero-rake games; re-export with rake_pct 0.');
 
-// RangeLab lets only the small blind complete. A solve with limping allowed is used for the
+// Leaky Aces lets only the small blind complete. A solve with limping allowed is used for the
 // small blind's unopened pots and the lines that follow its raise, and nothing else.
 const sbComplete = config.limp === true;
 const limpKeep = (node) => !sbComplete || (node.raisers.length === 0 ? node.actor === 'SB' : node.raisers[0].position === 'SB');

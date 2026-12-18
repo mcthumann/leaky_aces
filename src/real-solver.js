@@ -1,5 +1,5 @@
 // Real solver bridge: b-inary/postflop-solver (AGPL-3.0-or-later) compiled to WebAssembly.
-// Copyright (C) 2026 RangeLab contributors. Licensed under the GNU AGPL v3 or later (see LICENSE).
+// Copyright (C) 2026 Leaky Aces contributors. Licensed under the GNU AGPL v3 or later (see LICENSE).
 //
 // What it does
 //   buildSolveRequest(state)  -> a JSON request for solver/rangelab_solver.wasm, or { skip: reason }

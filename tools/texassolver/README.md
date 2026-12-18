@@ -1,6 +1,6 @@
 # TexasSolver cross-check
 
-RangeLab solves live turn and river spots with b-inary/postflop-solver
+Leaky Aces solves live turn and river spots with b-inary/postflop-solver
 (compiled to WebAssembly in `solver/`). This tool solves the same spots with
 [TexasSolver](https://github.com/bupticybee/TexasSolver) (AGPL-3.0, console
 branch, rev 02c8021) and compares the strategies, so a bug or convergence

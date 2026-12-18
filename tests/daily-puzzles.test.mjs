@@ -191,7 +191,7 @@ test('summaries, spoiler-free share text, and UI renderers work cleanly', () => 
   assert.equal(summary.sizingBest, 1);
 
   const share = formatDailyShareText({ number: set.number, summary, rank: 2, players: 9 });
-  assert.match(share, /RangeLab Daily #3/);
+  assert.match(share, /Leaky Aces Daily #3/);
   assert.match(share, /1000\/1000 · #2 of 9/);
   assert.doesNotMatch(share, /Qd7s2c|AsQh|Ah5h/);
 

@@ -1,4 +1,4 @@
-# RangeLab audit remediation
+# Leaky Aces audit remediation
 
 This records decisions made in response to the December 1, 2026 software-team report. RL-10 was reserved in that report.
 
@@ -22,7 +22,7 @@ This records decisions made in response to the December 1, 2026 software-team re
 
 ## Model and data references
 
-The preflop chart is authored for RangeLab and reflects a six-max cash baseline. Adjustments for stack, table size, position, and available cards are training estimates. Exact preflop comparisons require the same stack, rake, open size, and action tree. The report's reference solver export was unavailable for validation.
+The preflop chart is authored for Leaky Aces and reflects a six-max cash baseline. Adjustments for stack, table size, position, and available cards are training estimates. Exact preflop comparisons require the same stack, rake, open size, and action tree. The report's reference solver export was unavailable for validation.
 
 The CO A♦5♦ 100 BB shove estimate is −1.67 BB under the implementation's calling assumptions. The Q♠7♠ paired-river regression uses a representative turn-raise range because the original live range snapshot was unavailable. Six canonical spots cover study, trainer, and preview normalization with identical inputs.
 
@@ -39,4 +39,4 @@ The CO A♦5♦ 100 BB shove estimate is −1.67 BB under the implementation's c
 
 ## Hosting scope
 
-The project URL returned HTTP 200 and the bare owner URL returned HTTP 404. A redirect at the bare URL requires a GitHub Pages user site in the separate `mcthumann.github.io` repository. The RangeLab repository publishes its project path. [RangeLab project site](https://mcthumann.github.io/range_lab/) · [GitHub Pages repository requirements](https://docs.github.com/en/pages/getting-started-with-github-pages/creating-a-github-pages-site)
+The project URL returned HTTP 200 and the bare owner URL returned HTTP 404. A redirect at the bare URL requires a GitHub Pages user site in the separate `mcthumann.github.io` repository. The Leaky Aces repository publishes its project path. [Leaky Aces project site](https://mcthumann.github.io/range_lab/) · [GitHub Pages repository requirements](https://docs.github.com/en/pages/getting-started-with-github-pages/creating-a-github-pages-site)

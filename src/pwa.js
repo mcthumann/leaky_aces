@@ -45,7 +45,7 @@ function showUpdate() {
   if (document.querySelector('.pwa-update')) return;
   const notice = document.createElement('aside');
   notice.className = 'pwa-update';
-  notice.innerHTML = '<span role="status">RangeLab update ready</span><button type="button" class="button button-muted">Reload</button>'
+  notice.innerHTML = '<span role="status">Leaky Aces update ready</span><button type="button" class="button button-muted">Reload</button>'
     + '<button type="button" class="pwa-update-dismiss" aria-label="Dismiss update notice">×</button>';
   notice.querySelector('button').addEventListener('click', () => window.location.reload());
   notice.querySelector('.pwa-update-dismiss').addEventListener('click', () => notice.remove());

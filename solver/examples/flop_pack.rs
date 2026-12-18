@@ -1,4 +1,4 @@
-//! Offline flop solve for RangeLab's flop packs. Reads one JSON spot on stdin and prints,
+//! Offline flop solve for Leaky Aces' flop packs. Reads one JSON spot on stdin and prints,
 //! for each requested node, every combo's strategy and EV. Built with `--features native`
 //! so it solves on all cores. Licensed under the GNU AGPL v3 or later, like postflop-solver.
 use postflop_solver::*;

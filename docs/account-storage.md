@@ -1,8 +1,8 @@
-# RangeLab account storage
+# Leaky Aces account storage
 
 The standalone website uses Supabase for accounts. See [GitHub Pages setup](github-pages.md) for its build, authentication, and database deployment. The original Sites deployment uses the account storage described below.
 
-RangeLab uses Hosted Sites sign-in so an authenticated user can open their hand history on another device. Sites supplies the stable user ID for this Site. RangeLab uses that ID for every database read and write. The browser can send its expected account ID to detect an account switch between tabs. Sites access settings control who can visit the Site.
+Leaky Aces uses Hosted Sites sign-in so an authenticated user can open their hand history on another device. Sites supplies the stable user ID for this Site. Leaky Aces uses that ID for every database read and write. The browser can send its expected account ID to detect an account switch between tabs. Sites access settings control who can visit the Site.
 
 Hand history exports are parsed in the browser. The database stores accepted hand records, file labels, and onboarding progress. File contents and poker site credentials stay on the device. Local training and sample data remain separate from the account’s imported hands. Deleting the hand history removes imported records and file labels while retaining onboarding preferences.
 
@@ -26,6 +26,6 @@ Keep the existing Site project and audience when moving it from static hosting t
 }
 ```
 
-Run `node scripts/build.mjs --site` to replace `dist/` with a Worker build. The build embeds RangeLab’s existing static resources in the Worker so the app, solver binary, and downloadable source still share the Site’s origin. The build includes the D1 migrations under `dist/.openai/drizzle/`. Sites provisions the database and applies migrations during deployment. Publish the archive built from the same source revision as the Site version.
+Run `node scripts/build.mjs --site` to replace `dist/` with a Worker build. The build embeds Leaky Aces’s existing static resources in the Worker so the app, solver binary, and downloadable source still share the Site’s origin. The build includes the D1 migrations under `dist/.openai/drizzle/`. Sites provisions the database and applies migrations during deployment. Publish the archive built from the same source revision as the Site version.
 
 `node scripts/build.mjs` builds the static guest version for local use. `node --test tests/account-worker.test.mjs` tests the Worker against SQLite with the same migrations and simulated Sites identities.

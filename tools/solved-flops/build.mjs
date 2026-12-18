@@ -1,7 +1,7 @@
 // Converts the pre-solved flops of RazHadas/rangelab (MIT; TexasSolver output) into the files
 // src/solved-flops.js reads: data/solved-flops/index.json, and one JSON file per set of distinct
 // board ranks (flops/AK7.json holds every solved A-K-7 flop of every spot, flops/K7.json every
-// K-K-7 and K-7-7 flop: { flops: [...] }), which keeps the file count under 400 (the RangeLab
+// K-K-7 and K-7-7 flop: { flops: [...] }), which keeps the file count under 400 (the Leaky Aces
 // link holds at most 512 files) and a hand's download to one file.
 //
 //   git clone --depth 1 https://github.com/RazHadas/rangelab.git /tmp/razhadas-rangelab

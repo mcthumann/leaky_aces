@@ -3,7 +3,7 @@
 Pre-solved heads-up flops from [RazHadas/rangelab](https://github.com/RazHadas/rangelab)
 (MIT, © 2026 Raz Hadas; a different project that happens to share the name). It solved them
 offline with [TexasSolver](https://github.com/bupticybee/TexasSolver); its preflop ranges come
-from the same GTOpen 6-max 100 BB solve as RangeLab's preflop pack.
+from the same GTOpen 6-max 100 BB solve as Leaky Aces' preflop pack.
 
 | Spot | Flops | Pot / stack (BB) |
 | --- | --- | --- |
@@ -41,7 +41,7 @@ node tools/solved-flops/build.mjs /tmp/razhadas-rangelab "$(git -C /tmp/razhadas
 It rewrites `data/solved-flops/`: the index, the source's license, and one JSON file per set of
 distinct board ranks (`flops/AK7.json` holds every solved A-K-7 flop of every spot, `flops/K7.json`
 every K-K-7 and K-7-7 flop; 377 files, 66 MB, at most 250 KB each, about a third of that when the
-server compresses it). The RangeLab link holds at most 512 files, so keep the count well under it. Plain JSON because the RangeLab link
+server compresses it). The Leaky Aces link holds at most 512 files, so keep the count well under it. Plain JSON because the Leaky Aces link
 serves .json but not .gz; strategies and EV losses are packed one character per number. The source's
 MIT license is kept in `data/solved-flops/LICENSE.txt`. The flop files are left out of the
 source archive and the Sites Worker bundle; the static and App Store builds ship them.

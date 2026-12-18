@@ -3,7 +3,7 @@ name = "rangelab-solver"
 version = "0.1.0"
 edition = "2021"
 license = "AGPL-3.0-or-later"
-description = "JSON wrapper around b-inary/postflop-solver for RangeLab (WebAssembly and native)"
+description = "JSON wrapper around b-inary/postflop-solver for Leaky Aces (WebAssembly and native)"
 
 [lib]
 crate-type = ["cdylib", "rlib"]

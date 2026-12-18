@@ -4,7 +4,7 @@ import { pagesAccountConfig } from './pages-accounts.mjs';
 
 // The iOS app is a guest build: it has no account service, so its Content-Security-Policy is
 // connect-src 'self' and the app can only read its own bundled files. Accounts stay off until
-// RangeLab can delete an account from inside the app, which App Store Review Guideline
+// Leaky Aces can delete an account from inside the app, which App Store Review Guideline
 // 5.1.1(v) requires of any app that lets people create one.
 export function iosAccountConfig(env) {
   if (env.RANGELAB_IOS_ACCOUNTS !== 'true') return { provider: 'guest' };

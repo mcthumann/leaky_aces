@@ -1,4 +1,4 @@
-// RangeLab Service Worker — enables standalone installable app + offline training.
+// Leaky Aces Service Worker — enables standalone installable app + offline training.
 // Uses network-first so live updates appear immediately, falling back to cache offline.
 const scopePath = new URL(self.registration.scope).pathname;
 const BUILD_REVISION = 'development';

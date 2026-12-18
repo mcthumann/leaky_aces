@@ -6,7 +6,7 @@
  * 1 point, plus 2 when its size lands in the best (green) zone or 1 in the fine (yellow) zone.
  * Anything below Correct ends the streak. Decisions outside the model don't count either way.
  *
- * Scores go to whichever shared store this copy of RangeLab has: the signed-in Supabase account,
+ * Scores go to whichever shared store this copy of Leaky Aces has: the signed-in Supabase account,
  * or the Claude artifact's shared data. Hand histories never leave the device.
  */
 

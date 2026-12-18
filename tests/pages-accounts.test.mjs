@@ -87,7 +87,7 @@ test('an old tab cannot send another account its pending preference updates', as
 test('signed-out players see create-account and sign-in forms, signed-in players see their name', () => {
   const base = { status: 'ready', user: null, provider: 'supabase', email: true };
   const signup = renderAccountPanel({ account: base });
-  assert.match(signup, /Create your RangeLab account/);
+  assert.match(signup, /Create your Leaky Aces account/);
   assert.match(signup, /autocomplete="new-password"/);
   assert.doesNotMatch(signup, /Continue with Google|ChatGPT|sign-in link/);
   const signin = renderAccountPanel({ account: { ...base, authMode: 'signin', google: true } });

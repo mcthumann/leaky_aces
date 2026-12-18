@@ -1,8 +1,8 @@
 # The Coach: a Socratic poker tutor
 
-RangeLab's Coach tab is a tutor that knows your game and teaches by asking. It replaces the Decision Graph tab. The other tabs drill and grade; the Coach talks. It opens with a spot from your own play, asks what you were thinking, lets you reason it out, and only then shows the hand, the strategy and the range. The decision map is still there, but as something the Coach shows inside the conversation, not a screen you navigate.
+Leaky Aces' Coach tab is a tutor that knows your game and teaches by asking. It replaces the Decision Graph tab. The other tabs drill and grade; the Coach talks. It opens with a spot from your own play, asks what you were thinking, lets you reason it out, and only then shows the hand, the strategy and the range. The decision map is still there, but as something the Coach shows inside the conversation, not a screen you navigate.
 
-The full design, with costs and options for the model voices, is in the [RangeLab Coach design doc](https://claude.ai/artifact/9JbXtZcNoykCgeVXVM7Tj6).
+The full design, with costs and options for the model voices, is in the [Leaky Aces Coach design doc](https://claude.ai/artifact/9JbXtZcNoykCgeVXVM7Tj6).
 
 ## What it should feel like
 

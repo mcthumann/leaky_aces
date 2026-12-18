@@ -1,6 +1,6 @@
 /**
  * @module app
- * RangeLab main application controller, state container (`S`), and unified event delegator.
+ * Leaky Aces main application controller, state container (`S`), and unified event delegator.
  *
  * File Organization & Navigation Map:
  * 1. Storage & Settings Persistence (`readStoredJson`, `writeStoredJson`, `loadSettings`, `saveSettings`)
@@ -70,7 +70,7 @@ import { QUESTION_TYPES, allAnswered, answerQuestion, buildPreActQuestions, head
 import { VERDICT_WORD, verdictCard, analysisVerdict } from './verdict.js';
 import { play as sfx, setSound, soundOn } from './sound.js';
 import { buzz, hapticsOn, hapticsSupported, installTapHaptics, setHaptics, verdictPattern } from './haptics.js';
-import { classifyDrillDomain, decodeHandHistory, HAND_HISTORY_IMPORT_VERSION, handToProfileRecord, parseHandHistory, PROFILE_MIN_SAMPLES } from './hand-history.js';
+import { classifyDrillDomain, decodeHandHistory, HAND_HISTORY_IMPORT_VERSION, handToProfileRecord, parseHandHistory, PROFILE_MIN_SAMPLES, siteLabel } from './hand-history.js';
 import { renderImportArea } from './profile-ui.js';
 import { gradeHand, gtoTrend, handKey as gradeKey, highLevelLeaks, leakLessonNodes, playSources, spotForHand, uploadedReviews } from './leak-report.js';
 import { gtoChartHover, renderLeaksHome } from './leaks-ui.js';
@@ -3577,7 +3577,7 @@ function accountDialog() {
   const signedIn = Boolean(S.account.user);
   return `<dialog class="explorer-dialog account-dialog" id="account-dialog" aria-labelledby="account-dialog-title">
     <header class="explorer-dialog-header">
-      <h2 id="account-dialog-title">${signedIn ? 'Your account' : 'RangeLab account'}</h2>
+      <h2 id="account-dialog-title">${signedIn ? 'Your account' : 'Leaky Aces account'}</h2>
       <button class="explorer-close" type="button" data-command="close-account" aria-label="Close account">×</button>
     </header>
     <div class="explorer-dialog-content account-dialog-content">
@@ -4709,7 +4709,7 @@ function replayHandInTrainer(handId, site) {
   S.whatIf = true;
   requestCoaching();
   S.view = spotView(spot);
-  S.ticker = `${hand.site} #${hand.id} · ${hand.heroPosition} vs ${hand.opponentPosition}`;
+  S.ticker = `${siteLabel(hand.site)} #${hand.id} · ${hand.heroPosition} vs ${hand.opponentPosition}`;
   syncUrl();
   render();
 }

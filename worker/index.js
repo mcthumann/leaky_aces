@@ -107,7 +107,7 @@ function identity(request) {
     try { name = decodeURIComponent(name); } catch { name = null; }
   }
   const email = request.headers.get('oai-authenticated-user-email');
-  return { id, name: name || email || 'RangeLab player' };
+  return { id, name: name || email || 'Leaky Aces player' };
 }
 
 async function readJson(request) {

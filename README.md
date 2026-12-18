@@ -1,8 +1,8 @@
-# RangeLab · Probability-first NLHE cash game trainer
+# Leaky Aces · Probability-first NLHE cash game trainer
 
-RangeLab teaches No-Limit Hold'em cash games at a **6-max table** by default, with support for 2 to 10 players. Its live action distribution shows how cards, bets, position, stack depth, and ranges change the strategy mix.
+Leaky Aces teaches No-Limit Hold'em cash games at a **6-max table** by default, with support for 2 to 10 players. Its live action distribution shows how cards, bets, position, stack depth, and ranges change the strategy mix.
 
-Play at the [standalone RangeLab website](https://mcthumann.github.io/range_lab/). See the [GitHub Pages and accounts setup](docs/github-pages.md) to deploy it or connect Supabase.
+Play at the [standalone Leaky Aces website](https://mcthumann.github.io/range_lab/). See the [GitHub Pages and accounts setup](docs/github-pages.md) to deploy it or connect Supabase.
 
 > **About the numbers.** The strategy panel labels its source. Built-in play uses preflop chart estimates, a limited postflop DCFR subgame, and a live WebAssembly solver for eligible heads-up turn and river spots. Multiway postflop uses an approximation. Simulator opponents use separate rules. Matching PioSolver, GTO+, or TexasSolver data can be loaded through a [solver dataset](docs/SOLVER_DATA.md).
 
@@ -14,7 +14,7 @@ Every training room is played at an overhead poker table: seats around an oval, 
 - **Opponents.** Every opponent uses the **Balanced** simulator profile by default. Change styles for the whole table in Settings or click a seat to change it individually.
 - **Card colors.** The four-color deck is the default, with blue diamonds and green clubs so suits are easier to distinguish at a glance. You can switch to the traditional two-color deck in Settings.
 - **Player summary.** See possible leaks, strengths, and drills alongside the sample sizes and recorded table settings. Generate an AI explanation on a supported browser or through a configured coaching endpoint.
-- **Pre-action questions.** RangeLab asks one question at most. It prioritizes equity when a call closes the action or the postflop price is close to estimated equity. Otherwise a voluntary opponent action can prompt a range read. Both questions use the simulated player's line, wager sizes and style as evidence. Each question type can be switched off in Settings.
+- **Pre-action questions.** Leaky Aces asks one question at most. It prioritizes equity when a call closes the action or the postflop price is close to estimated equity. Otherwise a voluntary opponent action can prompt a range read. Both questions use the simulated player's line, wager sizes and style as evidence. Each question type can be switched off in Settings.
 - **Review, then resume.** Read the review for your action, then continue to watch the table respond. In Full Hand, after a missed action or sizing you can keep your choice or play the recommendation. Your original choice counts toward your training results.
 - **Opponent actions.** Watch each seat light up with its action and wager before the pot moves or the next card is dealt. **Speed** in Settings adjusts the pace. Press Space to skip a replay and N for a new hand.
 - **New hands.** Each deal gives you fresh hole cards and a random seat.
@@ -107,14 +107,14 @@ data/
   spot-template.json                     JSON spot template
   solver-examples/                       Example solver node exports + a converted dataset (illustrative)
   sample-hands/                          Sample hand history for the Player Profile room
-tools/solver-import.mjs                  Converts solver node exports into a RangeLab dataset
+tools/solver-import.mjs                  Converts solver node exports into a Leaky Aces dataset
 tests/                                   node:test suites for every engine layer
 docs/                                    Architecture, spot schema, solver data, extension guide
 ```
 
 ## Multi-device & iPhone / iOS app readiness
 
-RangeLab is built as a zero-dependency, offline-capable ES module web application that adapts across four responsive tiers (`app-shell.css`, `polish.css`) and is ready for standalone iOS Home Screen installation or native iPhone/iPad packaging via Capacitor / `WKWebView`:
+Leaky Aces is built as a zero-dependency, offline-capable ES module web application that adapts across four responsive tiers (`app-shell.css`, `polish.css`) and is ready for standalone iOS Home Screen installation or native iPhone/iPad packaging via Capacitor / `WKWebView`:
 
 - **Portrait Phones (`<= 760px`)**: Compact top brand bar, fixed 5-tab bottom navigation bar respecting `env(safe-area-inset-bottom)`, and bottom-sheet raise sizing controls.
 - **Sideways Landscape Phones (`orientation: landscape` and `max-height: 560px`)**: 60px left icon rail, full-height table on the left, and action controls stacked on the right.
@@ -136,7 +136,7 @@ Rebuild the WebAssembly file (needs Rust): `cd solver && cargo build --release -
 
 ## License
 
-RangeLab is licensed under the **GNU Affero General Public License v3 or later** (see `LICENSE`), because it includes postflop-solver, which is AGPL-3.0-or-later. What that means when the app is hosted publicly:
+Leaky Aces is licensed under the **GNU Affero General Public License v3 or later** (see `LICENSE`), because it includes postflop-solver, which is AGPL-3.0-or-later. What that means when the app is hosted publicly:
 
 - The static build includes a source archive with the app, build scripts, and Rust solver wrapper. The Settings dialog links to that archive. The pinned upstream solver is declared in `solver/Cargo.toml`.
 - Keep the license and copyright notices (`LICENSE`, `solver/LICENSE`, the headers in `solver/src/lib.rs`, `src/real-solver.js`, `src/solver-worker.js`).

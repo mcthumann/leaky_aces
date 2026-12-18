@@ -867,7 +867,7 @@ function hashString(input) {
   return h >>> 0;
 }
 
-/** Builds a validated RangeLab spot object from a puzzle definition. */
+/** Builds a validated Leaky Aces spot object from a puzzle definition. */
 export function buildDailySpot(puzzle) {
   const base = createSpot(puzzle.baseId);
   const spot = updateSpot(base, {
@@ -1057,7 +1057,7 @@ export function formatDailyShareText({
   url = 'https://mcthumann.github.io/range_lab/?room=daily',
 }) {
   return [
-    `♠ RangeLab Daily #${number}`,
+    `♠ Leaky Aces Daily #${number}`,
     `${summary.emojis}  ${summary.totalPoints}/${summary.maxPoints}${rank ? ` · #${rank} of ${players}` : ''}`,
     url,
   ].join('\n');

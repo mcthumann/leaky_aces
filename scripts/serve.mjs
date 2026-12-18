@@ -34,4 +34,4 @@ createServer(async (request, response) => {
   } catch {
     response.writeHead(404).end('File not found');
   }
-}).listen(port, '127.0.0.1', () => console.log(`RangeLab is ready at http://127.0.0.1:${port}`));
+}).listen(port, '127.0.0.1', () => console.log(`Leaky Aces is ready at http://127.0.0.1:${port}`));

@@ -259,7 +259,7 @@ const decisionBodies = {
     <p>There are 169 kinds of starting hands. Good ones make strong pairs, flushes or straights: high cards, pocket pairs, and suited or connected cards.</p>
     <dl class="basics-positions">
       <div><dt>Suited and offsuit</dt><dd>AKs means ace-king of one suit, AKo means different suits, and AA is a pair. Suited hands win more often because they can make flushes.</dd></div>
-      <div><dt>Open</dt><dd>The first raise into an unopened pot. Calling the big blind instead is a limp, which RangeLab almost never recommends: a raise can win the blinds at once.</dd></div>
+      <div><dt>Open</dt><dd>The first raise into an unopened pot. Calling the big blind instead is a limp, which Leaky Aces almost never recommends: a raise can win the blinds at once.</dd></div>
       <div><dt>3-bet</dt><dd>A reraise of an open. A raise of a 3-bet is a 4-bet.</dd></div>
       <div><dt>Seat by seat</dt><dd>Under the gun opens about 1 hand in 6. The button opens close to half. The fewer players left behind you, the more hands you can play.</dd></div>
     </dl>`,
@@ -278,7 +278,7 @@ const decisionBodies = {
       <div><dt>Blockers</dt><dd>Cards you hold can’t be in their hand. Holding an ace makes their aces less likely.</dd></div>
     </dl>`,
   review: () => `
-    <p>After every decision RangeLab shows what a strong strategy does here and why.</p>
+    <p>After every decision Leaky Aces shows what a strong strategy does here and why.</p>
     <dl class="basics-positions">
       <div><dt>Correct, Defensible, Poor choice</dt><dd>Correct is the strategy’s main play. Defensible is a play it also uses or that costs very little. Poor choice gives up chips on average.</dd></div>
       <div><dt>Frequency</dt><dd>How often the strategy takes each play with this exact hand. Some hands mix: when two plays are worth the same, either is fine.</dd></div>

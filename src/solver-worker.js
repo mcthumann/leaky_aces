@@ -1,5 +1,5 @@
 // Runs the WebAssembly postflop solver off the main thread (one solve at a time, in arrival order).
-// Copyright (C) 2026 RangeLab contributors. AGPL-3.0-or-later.
+// Copyright (C) 2026 Leaky Aces contributors. AGPL-3.0-or-later.
 import { wasmRunner } from './real-solver.js';
 
 let wasmUrl = new URL('../solver/rangelab_solver.wasm', import.meta.url);

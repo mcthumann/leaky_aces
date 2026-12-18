@@ -1,4 +1,4 @@
-name: Publish RangeLab
+name: Publish Leaky Aces
 
 on:
   push:

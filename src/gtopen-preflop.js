@@ -49,7 +49,7 @@ function roundedFrequencies(values) {
 }
 
 /**
- * A solver provider for RangeLab's router: `(state) => record | null`. It answers preflop
+ * A solver provider for Leaky Aces' router: `(state) => record | null`. It answers preflop
  * decisions at the pack's table size, stack and rake when the hero, the last raiser and the
  * spot's named callers (if any) match a solved line, and the legal actions match the solved
  * node one for one.

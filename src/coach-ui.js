@@ -224,7 +224,7 @@ function gamePanel(profile, { topicsOpen = false, streak = null, voice = null, s
     ${scoped ? '' : topics(profile, topicsOpen)}
     ${voicePicker(voice)}
     ${scoped ? '' : `<button type="button" class="coach-link" data-coach-command="full-map">${icon('graph', 15)} Open the full decision map</button>`}
-    <p class="coach-privacy">Your hands stay on this device. The Coach's numbers come from RangeLab's solver and strategy engine.</p>
+    <p class="coach-privacy">Your hands stay on this device. The Coach's numbers come from Leaky Aces' solver and strategy engine.</p>
   </aside>`;
 }
 

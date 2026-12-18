@@ -12,7 +12,7 @@ serves them to the solver router, loading the pack for the current stack depth o
 
 ## What it covers
 
-6-max, zero rake, card removal on. Sizes match RangeLab's buttons: opens to 2.5 BB
+6-max, zero rake, card removal on. Sizes match Leaky Aces' buttons: opens to 2.5 BB
 (the small blind to 3), 3-bets to 3x in position and 4x out of position, 4-bets and later
 2.25x in position and 2.5x out of position, plus an all-in at every decision. No limps.
 A squeeze over cold callers uses the same 3x/4x of the open (7.5 or 10), without adding the
@@ -51,7 +51,7 @@ about 2 minutes each, and the values swung between refreshes: AA's UTG open EV w
 7.0 BB at 100 iterations to 15.4 BB at 200, and the summed best-response gap rose after
 every refresh. Revisit it with a GPU or a longer run.
 
-The small blind's first-in decision is not covered because RangeLab lets the small blind
+The small blind's first-in decision is not covered because Leaky Aces lets the small blind
 complete and the solve has no limps.
 
 ## Rebuilding
