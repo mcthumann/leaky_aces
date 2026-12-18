@@ -2116,6 +2116,13 @@ html, body {
 #app .seat-picker select:focus-visible { outline: 2px solid #a88cff; outline-offset: 2px; border-radius: 4px; }
 #app .seat-picker select option { color: #111; }
 #app .seat-picker:hover { background: rgba(168, 140, 255, .2); }
+/* Desktop: more breathing room, and wide enough for the longest choice ("Heads-up",
+   "9-handed") so the open list isn't cramped either. */
+@media (min-width: 761px) {
+  #app .seat-picker { height: 34px; gap: 8px; padding: 0 6px 0 12px; }
+  #app .seat-picker select { min-width: 7.5em; padding: 6px 30px 6px 4px; background-position: calc(100% - 15px) 55%, calc(100% - 10px) 55%; }
+  #app .seat-picker select option { padding: 6px 10px; }
+}
 @media (max-width: 700px) {
   #app .seat-picker { height: 30px; padding-left: 7px; }
   #app .seat-picker select { font-size: .78rem; max-width: 92px; }
@@ -2822,6 +2829,12 @@ html, body {
 .account-dialog-content .account-strip { border: 0; background: none; padding: 4px 0 8px; max-width: none; }
 .nav-account.is-signed-in { color: var(--accent-bright); }
 .nav-account-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 140px; }
+/* Desktop sidebar: a long account email shrinks with an ellipsis instead of widening the
+   bottom buttons past the sidebar (which showed a sideways scrollbar). */
+@media (min-width: 761px) {
+  #app .sidebar .sidebar-bottom > .nav-link { min-width: 0; max-width: 100%; }
+  #app .sidebar .sidebar-bottom .nav-account-name { flex: 1 1 auto; min-width: 0; max-width: none; text-align: left; }
+}
 @media (max-width: 760px) {
   #app .app-shell:has(.training-grid) > .sidebar .sidebar-bottom .nav-account { display: none !important; }
   .sidebar .sidebar-bottom .nav-account { width: auto; height: 36px; padding: 0 10px; gap: 6px; justify-content: center; }
