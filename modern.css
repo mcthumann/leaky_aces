@@ -242,7 +242,13 @@ html[data-theme="modern"] #app .workspace > .room-header .heading-actions .butto
   background: linear-gradient(180deg, #9a55ff, #6a2fd6) padding-box, var(--m-gold-edge) border-box !important;
   color: #fff !important;
 }
-html[data-theme="modern"] #app .seat-picker select { color: var(--m-gold-hi) !important; background: transparent !important; }
+/* Players dropdown: keep its arrow (in gold) and give the open list the dark theme. */
+html[data-theme="modern"] #app .seat-picker select {
+  color: var(--m-gold-hi) !important;
+  background-color: transparent !important;
+  background-image: linear-gradient(45deg, transparent 50%, var(--m-gold) 50%), linear-gradient(135deg, var(--m-gold) 50%, transparent 50%) !important;
+}
+html[data-theme="modern"] #app .seat-picker select option { background-color: #1a1430; color: #f1ecff; }
 html[data-theme="modern"] #app .history-handle { border-radius: 999px !important; }
 
 /* Action buttons: bigger, with a glowing tone dot. */
