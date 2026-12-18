@@ -57,6 +57,7 @@ const PRECACHE_ASSETS = [
   './src/simulation.js',
   './src/table.js',
   './src/sound.js',
+  './src/haptics.js',
   './src/explorer.js',
   './src/graph.js',
   './src/knowledge-graph.js',

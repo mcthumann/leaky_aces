@@ -69,6 +69,7 @@ import { createReasoner } from './reasoning.js';
 import { QUESTION_TYPES, allAnswered, answerQuestion, buildPreActQuestions, headsUpOpponent, opponentLine, perceivedRange, questionType, renderAsk as renderPreActAsk, renderRangeFeedback, renderReview as renderPreActReview } from './pre-act-questions.js';
 import { VERDICT_WORD, verdictCard, analysisVerdict } from './verdict.js';
 import { play as sfx, setSound, soundOn } from './sound.js';
+import { buzz, hapticsOn, hapticsSupported, setHaptics, verdictPattern } from './haptics.js';
 import { classifyDrillDomain, decodeHandHistory, HAND_HISTORY_IMPORT_VERSION, handToProfileRecord, parseHandHistory, PROFILE_MIN_SAMPLES } from './hand-history.js';
 import { renderImportArea } from './profile-ui.js';
 import { gradeHand, gtoTrend, handKey as gradeKey, highLevelLeaks, leakLessonNodes, playSources, spotForHand, uploadedReviews } from './leak-report.js';
@@ -2684,6 +2685,7 @@ function playVerdictSound(feedback) {
   if (feedback.tone === 'miss') sfx(feedback.lostStreak > 1 ? 'broken' : 'miss');
   else if (feedback.newBest && feedback.streak >= 3) sfx('best');
   else sfx(feedback.tone === 'good' ? 'good' : 'mixed', feedback.streak);
+  buzz(verdictPattern(feedback));
 }
 
 function showWinSparks() {
@@ -3440,6 +3442,7 @@ function pickFifty(table, play) {
   const { correct } = gradeFiftyFifty(F.deal, F.picks);
   const streak = correct ? F.score.streak + 1 : 0;
   const newBest = streak > F.score.best;
+  buzz(verdictPattern({ tone: correct ? 'good' : 'miss', streak, lostStreak: correct ? 0 : F.score.streak, newBest: newBest && !F.nodeId }));
   F.score = { right: F.score.right + (correct ? 1 : 0), played: F.score.played + 1, streak, best: Math.max(F.score.best, streak) };
   if (!F.nodeId) {
     writeStoredJson(STORAGE_FIFTY_KEY, F.score);
@@ -3632,6 +3635,9 @@ function settingsDialog() {
           <button type="button" class="btn btn-ghost" data-command="open-course" data-course="decisions">Your first decisions</button>
         </div>
       </fieldset>
+      ${hapticsSupported() ? `<fieldset class="explorer-fields"><legend>Feel</legend>
+        <label class="settings-checkbox"><input type="checkbox" data-haptics-setting ${hapticsOn() ? 'checked' : ''}><span>Vibrate on answers<small class="settings-hint">A tap for Correct, a double buzz for a miss, a flourish for a new best. iPhone needs iOS 18 or later.</small></span></label>
+      </fieldset>` : ''}
       <fieldset class="explorer-fields"><legend>Mid-hand prompts</legend>
         <p class="settings-copy">At most one prompt per decision, only in heads-up pots, and only when the spot fits it. In a typical session expect one every few decisions, mostly on the flop and later.${beginnerWarmup() ? ` Because you are new to Hold’em, they start after your first ${BEGINNER_WARMUP} decisions.` : ''}</p>
         ${QUESTION_TYPES.map((t) => `<label class="settings-checkbox"><input type="checkbox" data-question-setting="${safe(t.id)}" ${S.questions[t.id] ? 'checked' : ''}><span>${safe(t.label)}${t.when ? `<small class="settings-hint">${safe(t.when)}</small>` : ''}</span></label>`).join('')}
@@ -4420,6 +4426,11 @@ function onChange(event) {
       if (S.spot) S.result = calculateStrategy(S.spot, solverForSpot(S.spot), { group: S.result?.grouped, exploit: S.exploitMode });
       render({ animate: false });
     }
+    return;
+  }
+  if (t.matches('[data-haptics-setting]') && t instanceof HTMLInputElement) {
+    setHaptics(t.checked);
+    if (t.checked) buzz('good');
     return;
   }
   if (t.matches('[data-question-setting]') && t instanceof HTMLInputElement) {
