@@ -8,7 +8,7 @@
  * results page) the day's number and total score. No cards, hands or imported history go in it.
  */
 
-export const APP_URL = 'https://mcthumann.github.io/leaky-aces/';
+export const APP_URL = 'https://mcthumann.github.io/leaky_aces/';
 
 const TAUNTS = [
   'You gotta work on your game.',

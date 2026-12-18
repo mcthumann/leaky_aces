@@ -1054,7 +1054,7 @@ export function formatDailyShareText({
   summary,
   rank = null,
   players = null,
-  url = 'https://mcthumann.github.io/leaky-aces/?room=daily',
+  url = 'https://mcthumann.github.io/leaky_aces/?room=daily',
 }) {
   return [
     `♠ Leaky Aces Daily #${number}`,

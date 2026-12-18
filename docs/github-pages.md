@@ -1,11 +1,11 @@
 # Leaky Aces on GitHub Pages
 
-The public trainer is served at [mcthumann.github.io/leaky-aces](https://mcthumann.github.io/leaky-aces/). GitHub Actions builds and deploys `main` to Pages. The same build works on a custom domain once the authentication URLs are updated.
+The public trainer is served at [mcthumann.github.io/leaky_aces](https://mcthumann.github.io/leaky_aces/). GitHub Actions builds and deploys `main` to Pages. The same build works on a custom domain once the authentication URLs are updated.
 
 ## Connect a Supabase project
 
 1. In the Supabase SQL Editor, run [`supabase/migrations/20261129000100_accounts.sql`](../supabase/migrations/20261129000100_accounts.sql) once, or apply it through the Supabase migration CLI. This creates the account tables, account-scoped functions, and row-level security policies. Keep the `public` schema exposed to the Data API.
-2. In **Authentication → URL Configuration**, set **Site URL** to `https://mcthumann.github.io/leaky-aces/`. Add `https://mcthumann.github.io/leaky-aces/?room=profile` to **Redirect URLs**. Update both values if the website moves to a different host or path.
+2. In **Authentication → URL Configuration**, set **Site URL** to `https://mcthumann.github.io/leaky_aces/`. Add `https://mcthumann.github.io/leaky_aces/?room=profile` to **Redirect URLs**. Update both values if the website moves to a different host or path.
 3. In the GitHub repository, open **Settings → Secrets and variables → Actions → Variables**. Set `RANGELAB_SUPABASE_URL` to the project’s HTTPS URL and `RANGELAB_SUPABASE_PUBLISHABLE_KEY` to its `sb_publishable_…` key. The Pages build accepts this browser-safe key format. Keep privileged keys and SMTP credentials in their respective dashboards.
 4. Set `RANGELAB_ACCOUNTS_ENABLED` to `true` when Supabase is ready. In GitHub, run **Actions → Publish Leaky Aces → Run workflow** if no deployment is queued. Verify **Profile → Sign in** and check that preferences persist across sign-ins.
 
