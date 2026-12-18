@@ -92,17 +92,31 @@ html { scrollbar-gutter: stable; }
   #app .training-grid { width: 100%; }
 }
 
+/* Fewer players leave more room, so short-handed tables get bigger seats and cards.
+   --seat-room multiplies with the screen-size scale below. */
+#app .poker-table { --seat-room: 1; }
+#app .poker-table.seats-5 { --seat-room: 1.1; }
+#app .poker-table.seats-4 { --seat-room: 1.2; }
+#app .poker-table.seats-3 { --seat-room: 1.26; }
+#app .poker-table.seats-2 { --seat-room: 1.32; }
+/* Seats grow toward the middle of the table (left seats rightward, top seats downward), so a
+   bigger seat near the edge never runs off the screen. --sx/--sy are the seat's position in %. */
+#app .poker-table .seat {
+  transform-origin: calc((var(--sx, 50) - 50) * 1%) calc((var(--sy, 50) - 50) * 1%);
+  scale: var(--seat-room);
+}
+
 /* Big tables: seats, cards, and pot scale up smoothly on full-screen PC */
 @container (min-width: 820px) {
-  #app .poker-table .seat { transform-origin: 0 0; scale: 1.12; }
+  #app .poker-table .seat { scale: calc(1.12 * var(--seat-room)); }
   #app .poker-table .pot-pill, #app .poker-table .bet-stack { scale: 1.12; }
 }
 @container (min-width: 1000px) {
-  #app .poker-table .seat { transform-origin: 0 0; scale: 1.24; }
+  #app .poker-table .seat { scale: calc(1.24 * var(--seat-room)); }
   #app .poker-table .pot-pill, #app .poker-table .bet-stack { scale: 1.24; }
 }
 @container (min-width: 1250px) {
-  #app .poker-table .seat { scale: 1.35; }
+  #app .poker-table .seat { scale: calc(1.35 * var(--seat-room)); }
   #app .poker-table .pot-pill, #app .poker-table .bet-stack { scale: 1.35; }
 }
 
