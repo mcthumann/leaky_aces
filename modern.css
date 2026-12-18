@@ -315,3 +315,36 @@ html[data-theme="modern"] a { color: var(--m-purple-hi); }
 .theme-swatch { height: 38px; border-radius: 7px; }
 .theme-swatch-classic { background: radial-gradient(60% 70% at 50% 50%, #1f7a55, #0f4a33 70%), #134d38; box-shadow: inset 0 0 0 3px #2a1f3a, inset 0 0 0 4px rgba(214, 178, 112, .5); }
 .theme-swatch-modern { background: radial-gradient(60% 70% at 50% 50%, #33267a, #181042 75%); box-shadow: inset 0 0 0 3px #c79b4a, inset 0 0 0 5px rgba(199, 125, 255, .9), inset 0 0 10px 5px rgba(170, 90, 255, .5); }
+
+/* ---------- Popups: Hand Analysis and the raise-size panel ---------- */
+html[data-theme="modern"] #app :is(.analysis-modal, .raise-popup > .sizing-control, .pq-panel) {
+  background: linear-gradient(180deg, #1d1636, #120d24) !important;
+  border: 1px solid rgba(216, 180, 106, .35) !important;
+  box-shadow: 0 18px 44px rgba(0, 0, 0, .6), 0 0 30px rgba(140, 80, 255, .18) !important;
+}
+html[data-theme="modern"] #app .analysis-modal-actions,
+html[data-theme="modern"] #app .analysis-modal-head { border-color: rgba(216, 180, 106, .22) !important; }
+html[data-theme="modern"] #app .analysis-verdict .sz-review { background: rgba(255, 255, 255, .035); border-color: rgba(216, 180, 106, .22); }
+html[data-theme="modern"] #app .action-table-head { border-color: rgba(216, 180, 106, .2) !important; }
+/* Raise slider: violet fill and a gold-rimmed thumb instead of Classic green. */
+html[data-theme="modern"] .sizing-rail-track, html[data-theme="modern"] #app .raise-popup .sizing-rail-track { background: #2a2245 !important; }
+html[data-theme="modern"] .sizing-rail-track::before,
+html[data-theme="modern"] #app .raise-popup .sizing-rail-track::before { background: linear-gradient(90deg, #7b3fe0, #c99bff) !important; }
+html[data-theme="modern"] #app .sizing-slider::-webkit-slider-thumb {
+  background: radial-gradient(circle at 40% 32%, #f3e6ff, #b583ff 45%, #6a2fd6) !important;
+  border-color: var(--m-gold-hi) !important;
+  box-shadow: 0 0 0 3px #120d24, 0 0 12px rgba(163, 92, 255, .6) !important;
+}
+html[data-theme="modern"] #app .sizing-slider::-moz-range-thumb {
+  background: radial-gradient(circle at 40% 32%, #f3e6ff, #b583ff 45%, #6a2fd6) !important;
+  border-color: var(--m-gold-hi) !important;
+  box-shadow: 0 0 0 3px #120d24, 0 0 12px rgba(163, 92, 255, .6) !important;
+}
+html[data-theme="modern"] #app :is(.sizing-pct, .sizing-chip) {
+  background: rgba(163, 92, 255, .14) !important;
+  border-color: rgba(201, 155, 255, .45) !important;
+  color: #e4d2ff !important;
+}
+html[data-theme="modern"] #app .sizing-control input:is([type="number"], [inputmode]) {
+  background: #100c20 !important; border-color: rgba(216, 180, 106, .55) !important; color: #fff !important;
+}

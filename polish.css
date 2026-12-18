@@ -3065,3 +3065,21 @@ html, body {
 }
 .analysis-verdict .quick-grade small { display: block; font-size: .8rem; font-weight: 500; line-height: 1.5; color: #c9c1d8; }
 .analysis-verdict .quick-grade > span { text-align: right; }
+
+/* ---------- Hand Analysis: centred, nothing runs off the right edge ----------
+   Every row inside the scrolling brief may shrink to the brief's width (long size legends
+   and buttons used to push it wider, so the right side was cut off on phones). */
+#app .analysis-brief { overflow-x: hidden; padding-inline: 8px; }
+#app .analysis-brief > *, #app .analysis-verdict > *, #app .analysis-verdict .sz-review > * { min-width: 0; max-width: 100%; }
+#app .analysis-verdict { grid-template-columns: minmax(0, 1fr); }
+#app .analysis-verdict .sz-legend { justify-content: flex-end; }
+/* The size ruler gets clear space so its star and dot don't sit on the explanation. */
+#app .analysis-verdict .sz-review { padding: 12px 14px 12px; }
+#app .analysis-verdict .sz-ruler { margin: 22px 0 18px; }
+/* "Say more" and "Bookmark" split the row evenly. */
+#app .analysis-brief .brief-tools .btn { flex: 1 1 0; min-width: 0; justify-content: center; }
+/* Footer: "Keep …" and "Play …" share a full-width row under "View table", lined up with it. */
+#app .analysis-modal-actions > .line-choices {
+  flex: 1 1 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 0;
+}
+#app .analysis-modal-actions > .line-choices > .btn { justify-content: center; min-width: 0; white-space: normal; text-align: center; }
