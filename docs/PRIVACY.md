@@ -29,7 +29,7 @@ Each layer is checked by an automated test that runs on every change (`node --te
    ```bash
    git checkout <commit from the stamp>
    npm ci && node scripts/build.mjs --ios
-   diff -r --exclude=rangelab-source.tar.gz --exclude=cordova.js --exclude=cordova_plugins.js \
+   diff -r --exclude=leaky-aces-source.tar.gz --exclude=cordova.js --exclude=cordova_plugins.js \
      dist-ios Payload/App.app/public
    ```
    The only differences should be the build stamp's `-modified` suffix (if any), the source archive (it carries timestamps) and the two empty Cordova shims Capacitor adds.

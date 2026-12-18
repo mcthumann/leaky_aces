@@ -21,8 +21,8 @@ createServer(async (request, response) => {
   try {
     const pathname = decodeURIComponent(new URL(request.url, 'http://localhost').pathname);
     const asset = pathname === '/' ? '/index.html'
-      : pathname === '/rangelab-source.tar.gz' && !process.argv.includes('--dist')
-        ? '/dist/rangelab-source.tar.gz' : pathname;
+      : pathname === '/leaky-aces-source.tar.gz' && !process.argv.includes('--dist')
+        ? '/dist/leaky-aces-source.tar.gz' : pathname;
     const path = resolve(root, `.${asset}`);
     const fromRoot = relative(root, path);
     if (isAbsolute(fromRoot) || fromRoot.split(sep).some(part => part.startsWith('.')) || !(await stat(path)).isFile()) {

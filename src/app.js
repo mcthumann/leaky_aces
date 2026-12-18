@@ -492,7 +492,7 @@ async function clearImportedHands() {
 
 // ---------- real solver: b-inary/postflop-solver (AGPL-3.0) as WebAssembly in a worker ----------
 // Work through the sources available for the actual decision, with the estimate as a final fallback.
-export const SOURCE_CODE_URL = './rangelab-source.tar.gz';
+export const SOURCE_CODE_URL = './leaky-aces-source.tar.gz';
 const REAL = buildFeatures.liveSolver && typeof Worker === 'function' && typeof WebAssembly === 'object'
   ? createRealSolver({ runAsync: workerRunner(new URL('./solver-worker.js', import.meta.url)) })
   : null;

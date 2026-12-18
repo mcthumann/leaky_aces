@@ -39,4 +39,4 @@ The CO A♦5♦ 100 BB shove estimate is −1.67 BB under the implementation's c
 
 ## Hosting scope
 
-The project URL returned HTTP 200 and the bare owner URL returned HTTP 404. A redirect at the bare URL requires a GitHub Pages user site in the separate `mcthumann.github.io` repository. The Leaky Aces repository publishes its project path. [Leaky Aces project site](https://mcthumann.github.io/range_lab/) · [GitHub Pages repository requirements](https://docs.github.com/en/pages/getting-started-with-github-pages/creating-a-github-pages-site)
+The project URL returned HTTP 200 and the bare owner URL returned HTTP 404. A redirect at the bare URL requires a GitHub Pages user site in the separate `mcthumann.github.io` repository. The Leaky Aces repository publishes its project path. [Leaky Aces project site](https://mcthumann.github.io/leaky-aces/) · [GitHub Pages repository requirements](https://docs.github.com/en/pages/getting-started-with-github-pages/creating-a-github-pages-site)

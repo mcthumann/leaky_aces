@@ -38,7 +38,7 @@ test('accounts are a username and password, mapped to an address that never rece
     assert.equal(options.auth.flowType, 'pkce');
     return db;
   });
-  const origin = 'https://mcthumann.github.io/range_lab/';
+  const origin = 'https://mcthumann.github.io/leaky-aces/';
   assert.deepEqual(await client.getAccount(), { user: null, preferences: {} });
   await client.signUp('RiverShark', 'long-enough');
   await client.signInPassword('rivershark', 'long-enough');

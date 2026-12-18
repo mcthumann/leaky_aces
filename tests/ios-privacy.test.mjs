@@ -62,7 +62,7 @@ test('the App Store build can only connect to itself', async () => {
   // The AGPL postflop-solver stays out of the App Store app: no binary, no wrapper source, switched off.
   await assert.rejects(readFile(new URL('dist-ios/solver/rangelab_solver.wasm', root)), { code: 'ENOENT' });
   assert.match(await read('dist-ios/src/build-features.js'), /"liveSolver":false/);
-  const archived = execFileSync('tar', ['-tzf', 'dist-ios/rangelab-source.tar.gz'], { cwd: new URL('.', root), encoding: 'utf8' });
+  const archived = execFileSync('tar', ['-tzf', 'dist-ios/leaky-aces-source.tar.gz'], { cwd: new URL('.', root), encoding: 'utf8' });
   assert.doesNotMatch(archived, /^solver\//m);
   await walk('dist-ios/');
   for (const file of files) {

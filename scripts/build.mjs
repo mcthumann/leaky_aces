@@ -118,7 +118,7 @@ if (isSiteBuild) {
   const worker = await readFile(new URL('worker/index.js', root), 'utf8');
   const assets = Object.create(null);
   for (const name of files) await addWorkerAsset(name, assets);
-  assets['/rangelab-source.tar.gz'] = [mimeTypes['.gz'], archive.toString('base64')];
+  assets['/leaky-aces-source.tar.gz'] = [mimeTypes['.gz'], archive.toString('base64')];
   const bundle = `${worker}\nexport default createWorker(${JSON.stringify(assets)});\n`;
   await clearBuildOutput();
   await Promise.all([
@@ -140,7 +140,7 @@ if (isSiteBuild) {
       if (releaseAssets[file]) await writeFile(destination, await readBuildAsset(file));
       else await cp(new URL(file, root), destination, { recursive: true });
     }),
-    writeFile(new URL('rangelab-source.tar.gz', dist), archive),
+    writeFile(new URL('leaky-aces-source.tar.gz', dist), archive),
   ]);
   if (pagesConfig) await writePagesAccounts(dist, pagesConfig);
   if (isIosBuild) await writeFile(new URL('src/build-features.js', dist), iosBuildFeatures());
