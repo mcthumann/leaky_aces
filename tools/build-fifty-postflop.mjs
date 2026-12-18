@@ -18,7 +18,7 @@ const library = {
 };
 const PACK = 'data/solver-packs/fifty-postflop.json';
 const LATE = ['river-bluff-catch', 'river-thin-value', 'turn-overcard-barrel', 'turn-draw-probe',
-  ...Object.keys(FIFTY_LINES).filter((id) => FIFTY_LINES[id].daily)];
+  ...Object.keys(FIFTY_LINES).filter((id) => FIFTY_LINES[id].daily || FIFTY_LINES[id].history)];
 /** Both ranges at the hero's node, once per spot (the same for every hero hand). */
 function pictureOf(tree, hand) {
   const response = run({ ...tree, hero_hand: hand, picture: true });

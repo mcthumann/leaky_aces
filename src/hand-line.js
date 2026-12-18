@@ -103,7 +103,8 @@ export function puzzleLine(spot) {
 
 export function pairHistory(deal) {
   const [a, b] = deal.tables.map((t) => t.spot);
-  if (a.heroPosition !== b.heroPosition || a.opponentPosition !== b.opponentPosition) {
+  const same = JSON.stringify(dailyActionLog(a)) === JSON.stringify(dailyActionLog(b));
+  if (!same || a.heroPosition !== b.heroPosition || a.opponentPosition !== b.opponentPosition) {
     return [a, b].map((spot, i) => renderHandLine(dailyActionLog(spot), { spot, title: `Table ${i + 1}` })).join('');
   }
   // Public action is shared in card-only comparisons. Don't make readers

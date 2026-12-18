@@ -11,7 +11,7 @@ import { createSpot, updateSpot } from '../src/game.js';
 import { calculateStrategy } from '../src/strategy.js';
 
 const load = (url) => JSON.parse(readFileSync(new URL('../' + url, import.meta.url)));
-const tables = [FLOP_PACK_URL, LATE_PACK_URL].flatMap((url) => buildFiftyLibrary(load(url))).flatMap((g) => g.tables);
+const tables = [FLOP_PACK_URL, LATE_PACK_URL].flatMap((url) => buildFiftyLibrary(load(url))).flatMap((g) => g.tables ?? g.pairs.flat());
 
 test('every solved 50/50 table carries both ranges, and the facts add up', () => {
   assert.ok(tables.length > 50);

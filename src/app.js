@@ -512,8 +512,8 @@ const solverForSpot = (spot) => isMixedPractice(spot) ? S.practice.mix.provider 
 // falls through to the next solver until the pack arrives. A pack that fails to load is not
 // requested again this session.
 const gtopenPacks = new Map();
-function loadGtopenPreflop(stackDepth = S.stackDepth) {
-  const wanted = GTOPEN_PACKS.filter(({ stack }) => stack === stackDepth);
+function loadGtopenPreflop(stackDepth = S.stackDepth, players = 6) {
+  const wanted = GTOPEN_PACKS.filter(({ stack, players: seats = 6 }) => stack === stackDepth && seats === players);
   return Promise.all(wanted.map(({ url }) => {
     if (!gtopenPacks.has(url)) {
       gtopenPacks.set(url, fetch(url).then(async (response) => {
@@ -3386,7 +3386,10 @@ async function nextFiftyPair(F) {
   }
   const stackDepth = fiftyDepth();
   const provider = await loadGtopenPreflop(stackDepth);
-  return dealFiftyFifty({ nodeId: F.nodeId, same, stackDepth, avoid: F.seen, solve: (spot) => exactBenchmark(spot, provider) });
+  // The other depths and the 9-handed table load in the background. Until they arrive, pairs
+  // that change the stack or the table size are skipped.
+  for (const pack of GTOPEN_PACKS) if (!gtopenPacks.has(pack.url)) void loadGtopenPreflop(pack.stack, pack.players ?? 6);
+  return dealFiftyFifty({ nodeId: F.nodeId, same, stackDepth, avoid: F.seen, solve: (spot) => exactBenchmark(spot, S.gtopenPreflop ?? provider) });
 }
 const fiftyDepth = () => [40, 100, 200].reduce((a, b) => (Math.abs(b - S.stackDepth) < Math.abs(a - S.stackDepth) ? b : a));
 const currentFifty = () => S.fiftyPractice ?? S.fifty;

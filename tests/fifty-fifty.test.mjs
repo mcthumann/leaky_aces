@@ -9,7 +9,7 @@ import { renderFifty } from '../src/fifty-ui.js';
 import { handClass } from '../src/coach-lessons.js';
 
 const pack = (stack) => JSON.parse(readFileSync(new URL(`../${GTOPEN_PACKS.find((p) => p.stack === stack).url.slice(2)}`, import.meta.url)));
-const provider = createGtopenPreflopProvider([pack(100), pack(40)]);
+const provider = createGtopenPreflopProvider([pack(100), pack(40), pack(200)]);
 const cache = new Map();
 const solve = (spot) => {
   const key = JSON.stringify(spot);
@@ -35,13 +35,14 @@ test('every 50/50 pair is two solver-backed spots one detail apart with clear pl
       assert.ok(deal.plays.includes(t.family), 'the right play is offered');
       assert.ok(t.result.exact, 'solver-backed');
       assert.ok(t.rate >= FIFTY_CLEAR, `${t.family} ${t.rate}`);
-      assert.equal(t.spot.stackDepth, stackDepth);
+      if (deal.change.kind !== 'stack') assert.equal(t.spot.stackDepth, stackDepth);
       assert.ok(deal.labels[t.family]);
     }
     const callers = (s) => callersOf(s).join();
-    const differences = [a.spot.heroPosition !== b.spot.heroPosition, a.spot.opponentPosition !== b.spot.opponentPosition, callers(a.spot) !== callers(b.spot), handClass(a.spot.heroCards) !== handClass(b.spot.heroCards)];
+    const differences = [a.spot.stackDepth !== b.spot.stackDepth, (a.spot.players ?? 6) !== (b.spot.players ?? 6), a.spot.heroPosition !== b.spot.heroPosition, a.spot.opponentPosition !== b.spot.opponentPosition, callers(a.spot) !== callers(b.spot), handClass(a.spot.heroCards) !== handClass(b.spot.heroCards)];
     assert.equal(differences.filter(Boolean).length, 1, 'one detail differs');
-    if (deal.change.kind !== 'callers') assert.equal(a.spot.pot, b.spot.pot);
+    // A small blind that calls instead of folding adds its live half blind to the pot.
+    if (deal.change.kind !== 'callers' && !deal.change.seats?.includes('SB')) assert.equal(a.spot.pot, b.spot.pot);
     assert.equal(a.spot.toCall, b.spot.toCall);
   }
   assert.deepEqual(kinds, { same: 3, different: 3 });
@@ -225,4 +226,28 @@ test('multiway 50/50 pairs change one seat, a caller, or the hand, and say so', 
     assert.match(html, / called · /);
   }
   assert.ok(kinds.has('callers'), [...kinds].join());
+});
+
+test('a 50/50 pair can change only the stack depth, and says so', () => {
+  const deals = Array.from({ length: 40 }, () => dealFiftyFifty({ solve, random, stackDepth: 100 })).filter(Boolean);
+  const stack = deals.filter((d) => d.change.kind === 'stack');
+  assert.ok(stack.length >= 1, `${stack.length} of ${deals.length}`);
+  for (const d of stack) {
+    const [a, b] = d.tables.map((t) => t.spot);
+    assert.notEqual(a.stackDepth, b.stackDepth);
+    assert.equal(a.heroPosition, b.heroPosition);
+    assert.equal(handClass(a.heroCards), handClass(b.heroCards));
+    const lesson = explainFiftyFifty(d);
+    assert.match(lesson.takeaway, /BB/);
+    assert.match(renderFifty({ deal: d }), /BB deep/);
+  }
+});
+
+test('every 50/50 explanation tells the hand history', () => {
+  const deals = Array.from({ length: 12 }, () => dealFiftyFifty({ solve, random, stackDepth: 100 })).filter(Boolean);
+  for (const d of deals) {
+    const { history } = explainFiftyFifty(d);
+    assert.match(history, /folds to you|opened|3-bet/, history);
+    assert.doesNotMatch(history, /undefined|NaN/);
+  }
 });

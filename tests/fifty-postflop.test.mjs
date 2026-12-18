@@ -78,7 +78,31 @@ test('50/50 postflop tables show the hand that led to them, with the ranges that
 });
 
 test('50/50 turn and river deals come from many boards, not just one or two', () => {
-  const boards = (street) => new Set(groups.filter((g) => g.street === street).map((g) => g.tables[0].spot.board.join('')));
+  const boards = (street) => new Set(groups.filter((g) => g.street === street).map((g) => (g.tables ?? g.pairs[0])[0].spot.board.join('')));
   assert.ok(boards('turn').size >= 5, `turn boards: ${boards('turn').size}`);
   assert.ok(boards('river').size >= 5, `river boards: ${boards('river').size}`);
+});
+
+test('a history pair keeps the board, cards and price and changes only the line', () => {
+  const history = groups.filter((g) => g.pairs);
+  assert.ok(history.length >= 1, 'history pairs are in the pack');
+  for (const same of [false, true, false]) {
+    const deal = dealPostflop(history, { street: 'river', same, random: Math.random });
+    if (!deal && same) continue;
+    assert.ok(deal, `a ${same ? 'same' : 'different'} history pair`);
+    const [a, b] = deal.tables.map((t) => t.spot);
+    assert.equal(deal.change.kind, 'line');
+    assert.deepEqual(a.board, b.board);
+    assert.deepEqual([...a.heroCards].sort(), [...b.heroCards].sort());
+    assert.equal(a.pot, b.pot);
+    assert.equal(a.toCall, b.toCall);
+    assert.notEqual(a.id, b.id);
+    assert.equal(deal.tables[0].family === deal.tables[1].family, same);
+    const lesson = explainFiftyFifty(deal);
+    assert.match(lesson.takeaway, /Only the line changed/);
+    assert.match(lesson.history, /Table 1: .*Table 2: /);
+    const html = renderFifty({ deal });
+    assert.equal(html.match(/class="ff-line ff-diff"/g)?.length, 2);
+    assert.equal(html.match(/<strong>Table [12]<\/strong>/g)?.length, 2, 'the history dialog shows both lines');
+  }
 });

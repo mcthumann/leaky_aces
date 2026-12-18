@@ -5,7 +5,7 @@
  * the same at both. Once both tables have a pick, both reveal the solver's answer. The changed detail glows.
  */
 import { historyControl, pairHistory } from './hand-line.js';
-import { callersOf, explainFiftyFifty } from './fifty-fifty.js';
+import { callersOf, explainFiftyFifty, lineTag } from './fifty-fifty.js';
 import { positionsFor } from './ranges.js';
 import { card as tableCard } from './table.js';
 import { icon, safe } from './ui.js';
@@ -75,6 +75,9 @@ function table(t, i, deal, view) {
       }).join('')}
       <div class="ff-center">
         <span class="ff-pot">Pot ${amount(spot.pot)} BB</span>
+        ${change.kind === 'line' ? `<span class="ff-line ff-diff">${safe(capitalize(lineTag(spot)))}</span>` : ''}
+        ${change.kind === 'stack' ? `<span class="ff-line ff-diff">${amount(spot.stackDepth)} BB deep</span>` : ''}
+        ${change.kind === 'players' ? `<span class="ff-line ff-diff">${spot.players ?? 6}-handed</span>` : ''}
         ${spot.board?.length ? `<span class="ff-board">${spot.board.map((c) => tableCard(c, { size: 'board' })).join('')}</span>` : ''}
         <span class="ff-price">${spot.board?.length && !spot.toCall ? spot.opponentPosition + ' checks' : spot.spotType === 'rfi' ? 'First in' : `${callers.length ? `${safe(callers.join(' and '))} called · ` : ''}${amount(spot.toCall)} BB to call`}</span>
       </div>
@@ -84,6 +87,7 @@ function table(t, i, deal, view) {
   </section>`;
 }
 
+const capitalize = (text) => text.charAt(0).toUpperCase() + text.slice(1);
 const isAnswered = (picks) => Boolean(picks?.length === 2 && picks.every(Boolean));
 
 /** The answers stay in table order. Expanding the review adds the EV comparison. */
@@ -92,7 +96,7 @@ function answers(deal, picks, why, expanded) {
     const right = picks[i] === deal.tables[i].family;
     return `<li class="${right ? 'is-right' : 'is-miss'}">
       <span class="ff-why-mark" role="img" aria-label="Table ${i + 1}, ${right ? 'correct' : 'missed'}">${icon(right ? 'check' : 'close', 13)}</span>
-      <span class="ff-why-spot"><b>${safe(t.cards)}</b> ${safe(t.seat)}${t.versus ? ` <small>vs ${safe(t.versus)}</small>` : ''}</span>
+      <span class="ff-why-spot"><b>${safe(t.cards)}</b> ${safe(t.seat)}${t.versus ? ` <small>vs ${safe(t.versus)}</small>` : ''}${['line', 'stack', 'players'].includes(deal.change?.kind) ? ` <small>${safe(t.tag)}</small>` : ''}</span>
       <span class="ff-why-play"><b>${safe(t.play)}</b> ${amount(deal.tables[i].rate)}%</span>
       ${expanded ? `<span class="ff-why-ev">${safe(t.gap)} BB over ${safe(t.over)}</span>` : ''}
     </li>`;
@@ -120,6 +124,7 @@ function roundPop(view) {
       ${answers(deal, picks, lesson, view.why)}
       ${view.why ? `<div class="ff-why-body" id="ff-why-body">
         <p class="ff-why-head">${safe(lesson.takeaway)}</p>
+        ${lesson.history ? `<p class="ff-why-line"><b>How the hand got here.</b> ${safe(lesson.history)}</p>` : ''}
         <p class="ff-why-text">${safe(lesson.why)}</p>
         <small>${deal.tables[0].spot.board?.length ? 'Postflop solver · 6-max · No rake · Modeled ranges' : 'GTOpen · 6-max · No rake · Modeled postflop play'}</small>
       </div>` : `<p class="ff-why-text">${safe(lesson.takeaway)}</p>`}

@@ -14,6 +14,8 @@ import { preflopCommitted, updateSpot } from './game.js';
 import { positionsFor } from './ranges.js';
 import { buildSpotFromGraphNode } from './knowledge-graph.js';
 import { contrastSpots, handClass, leadFamily } from './coach-lessons.js';
+import { dailyActionLog } from './daily-puzzles.js';
+import { BUCKETS, BUCKET_WORDS, factsFor } from './spot-facts.js';
 
 const RANKS = '23456789TJQKA';
 
@@ -40,7 +42,7 @@ export const MULTIWAY_LINES = Object.freeze(SIX_MAX.flatMap((hero, h) => SIX_MAX
  * template moves between the lines above, and can also add or remove a caller.
  */
 export const FIFTY_TEMPLATES = Object.freeze([
-  { nodeId: 'pf-rfi', heroSeats: ['UTG', 'HJ', 'CO', 'BTN'] },
+  { nodeId: 'pf-rfi', heroSeats: ['UTG', 'HJ', 'CO', 'BTN'], tableSizes: [6, 9] },
   { nodeId: 'pf-bb-defend', openerSeats: ['UTG', 'HJ', 'CO', 'BTN'] },
   { nodeId: 'pf-3bet-ip', pairs: [['HJ', 'UTG'], ['CO', 'UTG'], ['CO', 'HJ'], ['BTN', 'UTG'], ['BTN', 'HJ'], ['BTN', 'CO']] },
   { nodeId: 'pf-4bet-oop' },
@@ -75,6 +77,9 @@ export function lineSpot(spot, hero, opener, callers = []) {
     effectiveStack: Math.round((spot.stackDepth - posted) * 100) / 100,
   };
 }
+
+/** The stack depths with a solved GTOpen pack: a pair can move the same spot between them. */
+export const FIFTY_DEPTHS = [40, 100, 200];
 
 const FAMILY_LABEL = { fold: 'Fold', check: 'Check', call: 'Call', raise: 'Raise', bet: 'Bet', 'all-in': 'All-in' };
 const family = (id) => (id.startsWith('bet') ? 'bet' : id);
@@ -123,6 +128,8 @@ function shuffle(out, random) {
 
 /** The detail that differs between two spots, for the tables to point at. */
 function changeOf(a, b) {
+  if ((a.players ?? 6) !== (b.players ?? 6)) return { kind: 'players' };
+  if (a.stackDepth !== b.stackDepth) return { kind: 'stack' };
   if (a.heroPosition !== b.heroPosition) return { kind: 'hero-seat' };
   if (a.opponentPosition !== b.opponentPosition) return { kind: 'opener-seat' };
   const [ca, cb] = [callersOf(a), callersOf(b)];
@@ -148,6 +155,12 @@ function neighbours(spot, template, random) {
     }
   }
   if (template.lines) out.push(...multiwayNeighbours(spot));
+  // The same spot deeper or shallower, and the same seat at a full-ring table. Only one of these
+  // is tried per spot so they do not crowd out the hand and seat changes.
+  const extra = [];
+  if (!template.lines) for (const depth of FIFTY_DEPTHS) if (depth !== spot.stackDepth) extra.push(updateSpot(spot, { stackDepth: depth }));
+  if (template.tableSizes) for (const players of template.tableSizes) if (players !== (spot.players ?? 6)) extra.push(updateSpot(spot, { players }));
+  if (extra.length) out.push(extra[Math.floor(random() * extra.length)]);
   return shuffle(out.filter(Boolean), random);
 }
 
@@ -260,7 +273,7 @@ function alternative(tables, right, nearby) {
 export function pairKey(a, b) {
   const one = (s) => s.board?.length
     ? [s.id, s.board.join(''), [...s.heroCards].sort().join(''), s.stackDepth].join(':')
-    : `${s.heroPosition}>${[s.opponentPosition, ...callersOf(s)].join('+')}:${handClass(s.heroCards)}:${s.stackDepth}`;
+    : `${s.heroPosition}>${[s.opponentPosition, ...callersOf(s)].join('+')}:${handClass(s.heroCards)}:${s.stackDepth}${(s.players ?? 6) === 6 ? '' : `:${s.players}max`}`;
   return [one(a), one(b)].sort().join('|');
 }
 
@@ -276,6 +289,8 @@ export function gradeFiftyFifty(deal, picks) {
 
 const SUITS = { s: '♠', h: '♥', d: '♦', c: '♣' };
 const SEAT_NAME = { UTG: 'under the gun', 'UTG+1': 'UTG+1', 'UTG+2': 'UTG+2', MP: 'middle position', LJ: 'lojack', HJ: 'hijack', CO: 'cutoff', BTN: 'button', SB: 'small blind', BB: 'big blind' };
+/** "under the gun", "on the button", "in the cutoff". */
+const seatAt = (pos) => (pos === 'UTG' ? 'under the gun' : `${pos === 'BTN' ? 'on' : 'in'} the ${SEAT_NAME[pos] ?? pos}`);
 const RANK_WORD = { A: 'ace', K: 'king', Q: 'queen', J: 'jack', T: 'ten', 9: 'nine', 8: 'eight', 7: 'seven', 6: 'six', 5: 'five', 4: 'four', 3: 'three', 2: 'two' };
 const RANKS_HIGH = 'AKQJT98765432';
 const bb2 = (x) => `${x > 0 ? '+' : x < 0 ? '−' : ''}${Math.abs(x).toFixed(2)}`;
@@ -308,6 +323,37 @@ function sortedCards(cards) {
 function changeWords(deal) {
   const [a, b] = deal.tables.map((t) => t.spot);
   const kind = deal.change?.kind;
+  if (kind === 'stack') {
+    const [short, deep] = [a, b].sort((x, y) => x.stackDepth - y.stackDepth);
+    return {
+      what: `${short.stackDepth} vs ${deep.stackDepth} BB`,
+      tag: (spot) => `at ${spot.stackDepth} BB`,
+      takeaway: `Same seat, hand and price. Only the stacks changed: ${short.stackDepth} BB deep at one table, ${deep.stackDepth} BB at the other.`,
+      why: 'Shallow stacks reward hands that win big pots preflop or all-in: big pairs and big aces. Deep stacks pay off hands that make straights, flushes and sets later, and punish dominated hands that win small pots and lose big ones. A raise also commits a larger share of a short stack, so re-raises are more often all-in.',
+    };
+  }
+  if (kind === 'players') {
+    const [six, nine] = [a, b].sort((x, y) => (x.players ?? 6) - (y.players ?? 6));
+    const behind = (spot) => positionsFor(spot.players ?? 6).length - 1 - positionsFor(spot.players ?? 6).indexOf(spot.heroPosition);
+    return {
+      what: `${six.players ?? 6}-handed vs ${nine.players}-handed`,
+      tag: (spot) => `at a ${spot.players ?? 6}-handed table`,
+      takeaway: `Same seat name, but ${behind(nine)} players are left to act behind you at the ${nine.players}-handed table and ${behind(six)} at the ${six.players ?? 6}-handed one.`,
+      why: 'Every extra player behind you is one more chance that someone wakes up with a hand to 3-bet or call. Opening ranges get tighter as the table fills up, even from a seat with the same name.',
+    };
+  }
+  if (kind === 'line') {
+    const short = deal.tables.map((t) => lineTag(t.spot));
+    const strong = deal.tables.map((t) => factsFor(t.spot, t.result)?.villain?.strong);
+    const v = a.opponentPosition;
+    return {
+      what: 'the history',
+      tag: (spot) => `after ${lineTag(spot)}`,
+      takeaway: `Same cards, board and price. Only the line changed. Table 1: ${capital(short[0])}. Table 2: ${capital(short[1])}.${strong.every(Number.isFinite)
+        ? ` That moves ${v}'s range from ${Math.round(strong[0] * 100)}% to ${Math.round(strong[1] * 100)}% two pair or better.` : ''}`,
+      why: `Every bet, call and check narrows a range. A hand that bets or calls on one street and checks on another arrives with different hands than one that does it the other way round, so the same cards can face a different range of ${v}'s hands.`,
+    };
+  }
   if (a.board?.length) {
     const describe = (s) => handWords(s.heroCards, s.board);
     const changed = (s) => cardText(s.heroCards[1]);
@@ -446,7 +492,8 @@ export function explainFiftyFifty(deal) {
   const shift = Math.abs(delta) < 0.005 ? 'The EV gap is unchanged to 0.01 BB.'
     : `${deal.labels[key]} gains ${Math.abs(delta).toFixed(2)} BB relative to ${deal.labels[other].toLowerCase()} ${tag((delta > 0 ? ta : tb).spot)}.`;
   const headline = deal.same ? `Same play at both. ${shift}` : `${capital(what)} flips it. ${shift}`;
-  return { headline, tables, why: postflopWhy(deal) ?? why, takeaway };
+  const reasons = deal.change?.kind === 'line' ? [why, postflopWhy(deal)].filter(Boolean).join(' ') : postflopWhy(deal) ?? why;
+  return { headline, tables, why: reasons, takeaway, history: historyWords(deal) };
 }
 
 /**
@@ -463,6 +510,94 @@ function postflopWhy(deal) {
     return text ? `With ${sortedCards(t.spot.heroCards).map(cardText).join(' ')}: ${text}` : null;
   });
   return parts.every(Boolean) ? parts.join(' ') : null;
+}
+
+// ---------------------------------------------------------------------------------------------
+// The hand history in words: how each table got here, and what that line leaves the opponent.
+// ---------------------------------------------------------------------------------------------
+
+const num = (x) => String(Math.round(x * 100) / 100);
+const listWords = (items) => (items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`);
+
+/** "CO opened to 3 and BB called. Flop: BB checked, you bet 2.15, BB called. Turn: checked through." */
+export function storyOf(spot) {
+  if (!spot.board?.length) return preflopStory(spot);
+  const log = dailyActionLog(spot);
+  const who = (e) => (e.isHero ? 'you' : e.position);
+  const raiseTo = (e) => Number(e.to ?? e.label?.match(/([0-9]+(?:\.[0-9]+)?)\s*(?:BB)?$/)?.[1] ?? e.amount);
+  const said = (e) => {
+    if (e.type === 'check') return `${who(e)} checked`;
+    if (e.type === 'call') return `${who(e)} called`;
+    if (e.type === 'fold') return `${who(e)} folded`;
+    if (e.type === 'bet') return `${who(e)} bet ${num(e.amount)}`;
+    return `${who(e)} raised to ${num(raiseTo(e))}`;
+  };
+  const pre = log.filter((e) => e.street === 'preflop' && e.position && e.type !== 'fold' && e.type !== 'blind');
+  const opener = pre.find((e) => e.type === 'raise');
+  const parts = [];
+  if (opener) {
+    const rest = pre.filter((e) => e !== opener).map(said);
+    parts.push(`${capital(who(opener))} opened to ${num(raiseTo(opener))}${rest.length ? ` and ${listWords(rest)}` : ''}.`);
+  }
+  for (const street of ['flop', 'turn', 'river']) {
+    if (!log.some((e) => e.type === 'deal' && e.street === street)) continue;
+    const moves = log.filter((e) => e.street === street && e.position && e.type !== 'deal');
+    if (!moves.length) continue;
+    const text = moves.length >= 2 && moves.every((e) => e.type === 'check') ? 'checked through' : moves.map(said).join(', ');
+    parts.push(`${capital(street)}: ${text}.`);
+  }
+  return parts.join(' ');
+}
+
+function preflopStory(spot) {
+  if (spot.spotType === 'rfi') return `Everyone folds to you ${seatAt(spot.heroPosition)}${(spot.players ?? 6) !== 6 ? ` at a ${spot.players}-handed table` : ''}.`;
+  const heroIn = preflopCommitted(spot);
+  const opp = spot.opponentPosition;
+  if (heroIn > 1 && spot.toCall > 0) {
+    return spot.spotType === 'four-bet'
+      ? `${opp} opened, you 3-bet to ${num(heroIn)} and ${opp} 4-bet to ${num(heroIn + spot.toCall)}.`
+      : `You opened to ${num(heroIn)} and ${opp} 3-bet to ${num(heroIn + spot.toCall)}.`;
+  }
+  const callers = callersOf(spot);
+  return `${opp} opened to ${num(heroIn + spot.toCall)}${callers.length ? `, ${listWords(callers)} called` : ''} and it's on you ${seatAt(spot.heroPosition)}.`;
+}
+
+/** The streets before this one in a few words: "a flop c-bet, turn checked through". */
+export function lineTag(spot) {
+  const log = dailyActionLog(spot);
+  const parts = [];
+  for (const street of ['flop', 'turn']) {
+    if (street === spot.street || !log.some((e) => e.type === 'deal' && e.street === street)) continue;
+    const moves = log.filter((e) => e.street === street && e.position && e.type !== 'deal');
+    const bet = moves.find((e) => e.type === 'bet');
+    if (!bet) { parts.push(`${street} checked through`); continue; }
+    const who = bet.isHero ? 'your' : `${bet.position}'s`;
+    parts.push(`${who} ${street} bet ${moves.some((e) => e.type === 'call') ? 'called' : 'not called'}`);
+  }
+  return parts.join(', ');
+}
+
+/** What the line leaves the opponent, from the solve's own range at the decision. */
+export function rangeAfterLine(spot, result) {
+  if (!spot.board?.length) {
+    const rate = result?.solverMeta?.openerRate;
+    return Number.isFinite(rate) && spot.spotType !== 'rfi' ? `In this solve ${spot.opponentPosition} opens ${Math.round(rate)}% of hands from that seat, so that is the range you are up against.` : null;
+  }
+  const v = factsFor(spot, result)?.villain;
+  if (!v) return null;
+  const parts = BUCKETS.filter((b) => v[b] >= 0.1).sort((x, y) => v[y] - v[x]).slice(0, 3)
+    .map((b) => `${Math.round(v[b] * 100)}% ${BUCKET_WORDS[b]}`);
+  return parts.length ? `That line leaves ${spot.opponentPosition} with ${listWords(parts)}.` : null;
+}
+
+/** The history paragraph: one line when both tables share it, one per table when it is the difference. */
+function historyWords(deal) {
+  const stories = deal.tables.map((t) => storyOf(t.spot));
+  const ranges = deal.tables.map((t) => rangeAfterLine(t.spot, t.result));
+  if (stories[0] === stories[1] && ranges[0] === ranges[1]) {
+    return [stories[0], ranges[0], deal.tables[0].spot.board?.length ? 'Same history at both tables.' : null].filter(Boolean).join(' ');
+  }
+  return deal.tables.map((t, i) => [`Table ${i + 1}: ${stories[i]}`, ranges[i]].filter(Boolean).join(' ')).join(' ');
 }
 
 const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);
