@@ -167,6 +167,7 @@ html[data-theme="modern"] #app .pc:not(.pc-slot):not(.pc-back):not(.pc-xs):nth-c
   animation-delay: -1.4s;
 }
 html[data-theme="modern"] #app .pc-board:not(.pc-slot)::before { height: 30%; }
+html[data-theme="modern"] #app .ff-seat.is-hero .pc::before { height: 24%; }
 @keyframes m-drip { from { transform: scaleY(.85); } to { transform: scaleY(1.1); } }
 @keyframes m-drip-flip { from { transform: scaleX(-1) scaleY(.85); } to { transform: scaleX(-1) scaleY(1.1); } }
 
