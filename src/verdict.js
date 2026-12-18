@@ -3,6 +3,11 @@
 import { actionMixTable, actionTones, safe } from './ui.js';
 import { handWords, holeWords, lessonFor, mixNote, priceOf } from './lesson.js';
 import { positionsFor, preflopCommitted } from './game.js';
+import { glossify } from './insight.js';
+
+// The cue reads like the full write-up: poker terms are tappable glossary links and named cards are
+// drawn as card tiles (insight.js glossify, card-tiles.js).
+const richCue = (text) => glossify([text])[0];
 
 export const VERDICT_WORD = { good: 'Correct', mixed: 'Defensible', miss: 'Poor choice' };
 
@@ -162,7 +167,7 @@ export function quickVerdict({ spot, result, action, best, tone, sizeWord }) {
   return `<section class="quick-verdict" role="status">
     <div class="quick-grade">${action ? `${emblem(tone, 34)}<strong>${VERDICT_WORD[tone]}</strong>${picked}${sizeWord ? ' · ' + safe(sizeWord) : ''}` : 'Suggested play'}</div>
     <h2>${describe(best)}${other ? `<small>or ${describe(other)}</small>` : ''}</h2>
-    <p>${safe(quickCue(spot, best, result))}</p>
+    <p>${richCue(quickCue(spot, best, result))}</p>
   </section>`;
 }
 
@@ -200,6 +205,6 @@ export function analysisVerdict(f, sizing = '') {
     </div>
     ${sizing}
     ${reviewMix(f)}
-    <p>${safe(cue)}</p>
+    <p>${richCue(cue)}</p>
   </section>`;
 }

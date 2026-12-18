@@ -80,7 +80,9 @@ test('a correct minority play is distinguished from the more common alternative'
   const action = { id: 'call', label: 'Call', frequency: 33.1, ev: -0.04, size: 1.5 };
   const html = analysisVerdict({ spot, result: { actions: [best, action] }, action, best, tone: 'good', loss: .04 });
   assert.match(html, /You chose Call.*Correct.*Most used.*Fold · 66.9%/s);
-  assert.match(html, /only 0.04 BB below the best EV/);
+  // The cue links poker terms (EV) to the glossary, so read it as plain text.
+  assert.match(html.replace(/<[^>]+>/g, ''), /only 0.04 BB below the best EV/);
+  assert.match(html, /class="gl-term" data-gloss="EV"/);
 });
 
 test('a correct minority play states its real EV gap, and none when it has the best EV (double-check #5)', () => {
@@ -88,7 +90,22 @@ test('a correct minority play states its real EV gap, and none when it has the b
   const best = { id: 'fold', label: 'Fold', frequency: 66.9, ev: 0 };
   const action = { id: 'call', label: 'Call', frequency: 33.1, ev: 0, size: 1.5 };
   const html = analysisVerdict({ spot, result: { actions: [best, action] }, action, best, tone: 'good', loss: 0 });
-  assert.match(html, /ties the best EV/);
+  assert.match(html.replace(/<[^>]+>/g, ''), /ties the best EV/);
   assert.doesNotMatch(html, /0\.04 BB/);
   assert.match(gradeReason({ tone: 'good', action: { ...action, frequency: 20 }, best, loss: 0.03 }), /Only 0.03 BB below the best EV/);
+});
+
+test('the brief verdict draws named cards as tiles and links poker terms, like Say more', () => {
+  const spot = buildSpotFromGraphNode('pf-bb-defend');
+  const best = { id: 'fold', label: 'Fold', frequency: 66.9, ev: 0 };
+  const action = { id: 'call', label: 'Call', frequency: 33.1, ev: -0.04, size: 1.5 };
+  const html = analysisVerdict({ spot, result: { actions: [best, action] }, action, best, tone: 'good', loss: .04 });
+  const cue = html.match(/<p>(.*?)<\/p>\s*<\/section>/s)[1];
+  assert.match(cue, /gl-term/);
+  const named = analysisVerdict({ spot: { ...spot, street: 'flop', board: ['Ks', '7d', '2c'], heroCards: ['Ah', 'Kd'] },
+    result: { actions: [{ id: 'check', label: 'Check', frequency: 80 }] }, action: { id: 'check', label: 'Check', frequency: 80 },
+    best: { id: 'check', label: 'Check', frequency: 80 }, tone: 'good' });
+  const text = named.match(/<p>(.*?)<\/p>\s*<\/section>/s)[1];
+  assert.match(text, /aria-label="king of spades, seven of diamonds, two of clubs"/);
+  assert.match(text, /data-gloss="top pair"/);
 });
