@@ -15,10 +15,9 @@ test('each grade maps to the pattern that matches its sound', () => {
   assert.equal(verdictPattern(), null);
 });
 
-test('patterns stay short: under half a second, and at most three iPhone ticks', () => {
+test('patterns stay short: under half a second', () => {
   for (const [name, p] of Object.entries(PATTERNS)) {
     const total = p.vibrate.reduce((a, b) => a + b, 0);
     assert.ok(total < 500, `${name} runs ${total} ms`);
-    assert.ok(p.ticks >= 1 && p.ticks <= 3, `${name} has ${p.ticks} ticks`);
   }
 });

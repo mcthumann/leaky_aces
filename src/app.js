@@ -69,7 +69,7 @@ import { createReasoner } from './reasoning.js';
 import { QUESTION_TYPES, allAnswered, answerQuestion, buildPreActQuestions, headsUpOpponent, opponentLine, perceivedRange, questionType, renderAsk as renderPreActAsk, renderRangeFeedback, renderReview as renderPreActReview } from './pre-act-questions.js';
 import { VERDICT_WORD, verdictCard, analysisVerdict } from './verdict.js';
 import { play as sfx, setSound, soundOn } from './sound.js';
-import { buzz, hapticsOn, hapticsSupported, setHaptics, verdictPattern } from './haptics.js';
+import { buzz, hapticsOn, hapticsSupported, installTapHaptics, setHaptics, verdictPattern } from './haptics.js';
 import { classifyDrillDomain, decodeHandHistory, HAND_HISTORY_IMPORT_VERSION, handToProfileRecord, parseHandHistory, PROFILE_MIN_SAMPLES } from './hand-history.js';
 import { renderImportArea } from './profile-ui.js';
 import { gradeHand, gtoTrend, handKey as gradeKey, highLevelLeaks, leakLessonNodes, playSources, spotForHand, uploadedReviews } from './leak-report.js';
@@ -3636,7 +3636,7 @@ function settingsDialog() {
         </div>
       </fieldset>
       ${hapticsSupported() ? `<fieldset class="explorer-fields"><legend>Feel</legend>
-        <label class="settings-checkbox"><input type="checkbox" data-haptics-setting ${hapticsOn() ? 'checked' : ''}><span>Vibrate on answers<small class="settings-hint">A tap for Correct, a double buzz for a miss, a flourish for a new best. iPhone needs iOS 18 or later.</small></span></label>
+        <label class="settings-checkbox"><input type="checkbox" data-haptics-setting ${hapticsOn() ? 'checked' : ''}><span>Vibrate on answers<small class="settings-hint">A tap for Correct, a double buzz for a miss, a flourish for a new best. iPhones (iOS 18 or later) tick once per answer.</small></span></label>
       </fieldset>` : ''}
       <fieldset class="explorer-fields"><legend>Mid-hand prompts</legend>
         <p class="settings-copy">At most one prompt per decision, only in heads-up pots, and only when the spot fits it. In a typical session expect one every few decisions, mostly on the flop and later.${beginnerWarmup() ? ` Because you are new to Hold’em, they start after your first ${BEGINNER_WARMUP} decisions.` : ''}</p>
@@ -4820,6 +4820,8 @@ function init() {
   bindPeek(container);
   bindSizingSwipe();
   container.addEventListener('change', onChange);
+  // iPhone haptics: answer buttons carry a hidden switch that the answering tap flips (haptics.js).
+  installTapHaptics(container);
   // The Coach's replies answer on the finger lifting, by the reply's id rather than its element: a
   // re-render between touch and lift (a solver pack arriving) would otherwise swallow the click.
   // A drag (scrolling the row of replies) cancels; the click that follows a handled tap is ignored.
