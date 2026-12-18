@@ -8,11 +8,25 @@ function fakeStorage() {
   return { getItem: (k) => (data.has(k) ? data.get(k) : null), setItem: (k, v) => data.set(k, String(v)) };
 }
 
-test('Classic is the default and unknown values fall back to it', () => {
+test('Modern is the default, unknown values fall back to it, and a saved Classic sticks', () => {
   globalThis.localStorage = fakeStorage();
+  assert.equal(currentTheme(), 'modern');
+  assert.equal(normalizeTheme('neon'), 'modern');
+  assert.equal(normalizeTheme('classic'), 'classic');
+  localStorage.setItem(THEME_KEY, 'classic');
   assert.equal(currentTheme(), 'classic');
-  assert.equal(normalizeTheme('neon'), 'classic');
-  assert.equal(normalizeTheme('modern'), 'modern');
+});
+
+test('the boot script picks Modern unless Classic was saved', async () => {
+  const { runInNewContext } = await import('node:vm');
+  const source = await readFile(new URL('../src/theme-boot.js', import.meta.url), 'utf8');
+  for (const [saved, expected] of [[null, 'modern'], ['modern', 'modern'], ['classic', 'classic']]) {
+    const attrs = {};
+    const storage = fakeStorage();
+    if (saved) storage.setItem(THEME_KEY, saved);
+    runInNewContext(source, { localStorage: storage, document: { documentElement: { setAttribute: (k, v) => { attrs[k] = v; } }, querySelector: () => null } });
+    assert.equal(attrs['data-theme'], expected);
+  }
 });
 
 test('setTheme saves the choice and marks the page', () => {
