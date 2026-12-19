@@ -3083,3 +3083,38 @@ html, body {
   flex: 1 1 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 0;
 }
 #app .analysis-modal-actions > .line-choices > .btn { justify-content: center; min-width: 0; white-space: normal; text-align: center; }
+
+/* ---------- Skip sits with History ----------
+   Skip is positioned from the History button itself, so both share one center line and width in
+   every layout, and neither History nor the table moves when Skip comes and goes. */
+#app .replay-controls { position: relative; display: inline-flex; }
+#app .replay-controls > .replay-skip {
+  position: absolute; left: 0; right: 0; top: calc(100% + 8px); z-index: 6;
+  justify-content: center; white-space: nowrap;
+}
+/* "Next hand" shares the replay bar once the hand is decided: keep it clear of Skip. */
+@media (max-width: 920px) and (not ((orientation: landscape) and (max-height: 560px))) {
+  #app .replay-bar.has-skip { justify-content: flex-end !important; }
+  /* The row's side margins pushed History 12 px right of the table's center. */
+  #app .table-shell > .table-status { margin-inline: 0 !important; }
+}
+@media (max-width: 360px) and (orientation: portrait) {
+  #app .replay-bar.has-skip > .btn { padding-inline: 10px !important; }
+  #app .replay-bar.has-skip > .btn svg { display: none; }
+}
+/* Upright tablets: the status text sits beside History instead of pushing it off center. */
+@media (min-width: 761px) and (max-width: 920px) and (min-height: 561px) {
+  #app .table-shell > .table-status { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; }
+  #app .table-status > .replay-controls { grid-column: 2; grid-row: 1; }
+  #app .table-status > .ticker { grid-column: 3; grid-row: 1; text-align: left; }
+  #app .table-status > .metrics { grid-column: 1; grid-row: 1; justify-content: flex-end; }
+}
+/* Phones on their side: the controls are a column, so Skip takes its own row above the status text. */
+@media (orientation: landscape) and (max-height: 560px) {
+  #app .replay-controls { display: inline-grid; gap: 8px; }
+  #app .replay-controls > .replay-skip { position: static; }
+}
+/* Desktop: History is in the bottom-left corner, so Skip goes above it. */
+@media (min-width: 921px) and (min-height: 561px) {
+  #app .training-grid .table-status .replay-skip { top: auto; bottom: calc(100% + 8px); }
+}
