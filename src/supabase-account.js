@@ -24,6 +24,23 @@ export const USERNAME_PATTERN = /^[A-Za-z0-9_-]{3,20}$/;
 // A reserved .invalid domain, so no real mailbox can ever receive these addresses.
 const USERNAME_DOMAIN = 'players.rangelab.invalid';
 
+// Signing up takes a username only. The app makes a long random password for the account and keeps
+// it on this device, so the player never types one; they can set their own later to sign in elsewhere.
+const DEVICE_KEY_PREFIX = 'rangelab.deviceKey.';
+
+export function makeDeviceKey(random = globalThis.crypto) {
+  const bytes = random.getRandomValues(new Uint8Array(24));
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+export function deviceKeyStore(storage = globalThis.localStorage) {
+  const key = (login) => `${DEVICE_KEY_PREFIX}${String(login || '').trim().toLowerCase()}`;
+  return {
+    get(login) { try { return storage?.getItem(key(login)) || ''; } catch { return ''; } },
+    set(login, value) { try { storage?.setItem(key(login), value); } catch { /* private mode: the session still works */ } },
+  };
+}
+
 export function loginEmailFor(login) {
   const value = String(login || '').trim();
   if (value.includes('@')) return value.toLowerCase();
@@ -33,6 +50,7 @@ export function loginEmailFor(login) {
 export function accountErrorMessage(error, action = 'signin') {
   const text = `${error?.code || ''} ${error?.message || ''}`.toLowerCase();
   if (/already.*registered|already exists|user_already_exists/.test(text)) return 'That username is taken. Try another one.';
+  if (/no device key/.test(text)) return 'Enter your password. This account was made on another device.';
   if (/invalid.*credentials|invalid login/.test(text)) return 'That username and password don’t match.';
   if (/email.*not.*confirmed/.test(text)) return 'This account still needs its email confirmed before it can sign in.';
   if (/weak|password.*(short|least|characters)/.test(text)) return 'Use a password with at least 8 characters.';
@@ -48,7 +66,7 @@ function dataFrom({ data, error }) {
   return data;
 }
 
-export function createSupabaseAccountClient(config, makeClient = loadSupabaseSdk) {
+export function createSupabaseAccountClient(config, makeClient = loadSupabaseSdk, keys = deviceKeyStore()) {
   let loadingClient;
   let accountId;
 
@@ -84,30 +102,43 @@ export function createSupabaseAccountClient(config, makeClient = loadSupabaseSdk
       const row = dataFrom(await db.from('rangelab_profiles').select('preferences').eq('account_id', accountId).maybeSingle());
       const username = user.user_metadata?.username || '';
       return {
-        user: { id: accountId, name: username || user.user_metadata?.full_name || user.email, username, email: username ? '' : user.email },
+        user: {
+          id: accountId, name: username || user.user_metadata?.full_name || user.email, username, email: username ? '' : user.email,
+          // True until the player sets a password: the account can only sign in on this device.
+          deviceOnly: Boolean(user.user_metadata?.device_key),
+        },
         preferences: row?.preferences ?? {},
       };
     },
-    async signUp(username, password) {
+    async signUp(username, password = '') {
       const name = String(username || '').trim();
       if (!USERNAME_PATTERN.test(name)) throw new Error('Use 3–20 letters, numbers, hyphens or underscores.');
       const db = await loadClient();
-      const result = dataFrom(await db.auth.signUp({ email: loginEmailFor(name), password, options: { data: { username: name } } }));
+      const deviceKey = password ? '' : makeDeviceKey();
+      const result = dataFrom(await db.auth.signUp({
+        email: loginEmailFor(name),
+        password: password || deviceKey,
+        options: { data: { username: name, ...(deviceKey ? { device_key: true } : {}) } },
+      }));
       // Supabase hides a taken address behind a user with no identities when confirmation is on.
       if (result.user && Array.isArray(result.user.identities) && !result.user.identities.length) {
         throw new Error('User already registered');
       }
       if (!result.session) throw new Error('Email not confirmed');
+      if (deviceKey) keys.set(name, deviceKey);
       // Use the username as the Daily leaderboard name from the start. A failure here is not fatal.
       try { await db.rpc('rangelab_save_daily_handle', { expected_account: result.user.id, next_handle: name }); } catch { /* keep going */ }
     },
-    async signInPassword(login, password) {
+    async signInPassword(login, password = '') {
+      // A blank password signs back in with the key this device made at signup.
+      const secret = password || keys.get(login);
+      if (!secret) throw new Error('No device key');
       const { auth } = await loadClient();
-      dataFrom(await auth.signInWithPassword({ email: loginEmailFor(login), password }));
+      dataFrom(await auth.signInWithPassword({ email: loginEmailFor(login), password: secret }));
     },
     async changePassword(password) {
       const db = await accountDatabase();
-      dataFrom(await db.auth.updateUser({ password }));
+      dataFrom(await db.auth.updateUser({ password, data: { device_key: false } }));
     },
     async signInGoogle(href) {
       const { auth } = await loadClient();

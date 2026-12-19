@@ -52,6 +52,37 @@ test('accounts are a username and password, mapped to an address that never rece
   ]);
 });
 
+test('a username alone makes an account, and this device signs back in without a password', async () => {
+  const calls = [];
+  const db = {
+    auth: {
+      signUp: async (options) => { calls.push(['signup', options]); return { data: { user: { id: 'u1', identities: [{}] }, session: {} } }; },
+      signInWithPassword: async (options) => { calls.push(['signin', options]); return { data: {} }; },
+      getSession: async () => ({ data: { session: { user: { id: 'u1' } } } }),
+      updateUser: async (options) => { calls.push(['update', options]); return { data: {} }; },
+      getUser: async () => ({ data: { user: { id: 'u1', user_metadata: { username: 'RiverShark', device_key: true } } } }),
+    },
+    from: () => ({ select() { return this; }, eq() { return this; }, maybeSingle: async () => ({ data: null }) }),
+    rpc: async (method, body) => ({ data: body.next_handle }),
+  };
+  const saved = new Map();
+  const keys = { get: (login) => saved.get(login.toLowerCase()) || '', set: (login, value) => saved.set(login.toLowerCase(), value) };
+  const client = createSupabaseAccountClient(pagesAccountConfig(env), async () => () => db, keys);
+  await client.signUp('RiverShark');
+  const [, signup] = calls[0];
+  assert.equal(signup.email, 'rivershark@players.rangelab.invalid');
+  assert.match(signup.password, /^[0-9a-f]{48}$/);
+  assert.deepEqual(signup.options.data, { username: 'RiverShark', device_key: true });
+  assert.equal(saved.get('rivershark'), signup.password);
+  await client.signInPassword('rivershark');
+  assert.deepEqual(calls[1], ['signin', { email: 'rivershark@players.rangelab.invalid', password: signup.password }]);
+  await assert.rejects(client.signInPassword('someone-else'), /No device key/);
+  assert.match(accountErrorMessage(new Error('No device key')), /Enter your password/);
+  assert.equal((await client.getAccount()).user.deviceOnly, true);
+  await client.changePassword('my-own-password');
+  assert.deepEqual(calls.at(-1), ['update', { password: 'my-own-password', data: { device_key: false } }]);
+});
+
 test('account errors read as plain advice', () => {
   assert.match(accountErrorMessage({ code: 'user_already_exists', message: 'User already registered' }, 'signup'), /username is taken/);
   assert.match(accountErrorMessage({ code: 'invalid_credentials', message: 'Invalid login credentials' }), /don’t match/);
@@ -87,8 +118,9 @@ test('an old tab cannot send another account its pending preference updates', as
 test('signed-out players see create-account and sign-in forms, signed-in players see their name', () => {
   const base = { status: 'ready', user: null, provider: 'supabase', email: true };
   const signup = renderAccountPanel({ account: base });
-  assert.match(signup, /Create your Leaky Aces account/);
-  assert.match(signup, /autocomplete="new-password"/);
+  assert.match(signup, /Pick a username/);
+  // Signing up asks for a username and nothing else.
+  assert.doesNotMatch(signup, /type="password"/);
   assert.doesNotMatch(signup, /Continue with Google|ChatGPT|sign-in link/);
   const signin = renderAccountPanel({ account: { ...base, authMode: 'signin', google: true } });
   assert.match(signin, /Username or email/);
@@ -98,4 +130,7 @@ test('signed-out players see create-account and sign-in forms, signed-in players
   assert.match(signedIn, /RiverShark/);
   assert.match(signedIn, /Change password/);
   assert.match(signedIn, /Sign out/);
+  const deviceOnly = renderAccountPanel({ account: { ...base, user: { id: 'u1', name: 'RiverShark', username: 'RiverShark', deviceOnly: true } } });
+  assert.match(deviceOnly, /Set a password/);
+  assert.match(deviceOnly, /another phone or computer/);
 });

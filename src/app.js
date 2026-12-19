@@ -350,6 +350,7 @@ async function standaloneAuth(action, fields = {}) {
     if (action === 'password') {
       await accountClient.changePassword(fields.password);
       account.passwordOpen = false;
+      if (account.user) account.user.deviceOnly = false;
       account.authNotice = { text: 'Password saved. Use it with your username or email to sign in.' };
       return;
     }

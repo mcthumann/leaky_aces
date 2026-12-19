@@ -67,11 +67,12 @@ export function renderAccountPanel({ account, preferencesPending = false, idPref
       <span class="account-label">${supabase ? 'Your Leaky Aces account' : 'Your account'}</span>
       <strong>${safe(user.name || 'Your account')}</strong>
       <p class="account-note" role="status">${preferencesPending ? 'Some setup choices still need to be saved.' : `${supabase ? 'Signed in' : 'Signed in with ChatGPT'} · settings and Daily scores are saved to this account · hand histories stay on this device`}</p>
+      ${supabase && user.deviceOnly ? '<p class="account-note">This device keeps you signed in. Set a password if you want to sign in on another phone or computer.</p>' : ''}
       ${authNotice ? `<p class="account-note" role="${authNotice.error ? 'alert' : 'status'}">${safe(authNotice.text)}</p>` : ''}
     </div>
     <div class="setup-actions">
       ${preferencesPending ? '<button type="button" class="button button-muted" data-command="retry-account-save">Retry saving</button>' : ''}
-      ${supabase ? `<button type="button" class="button button-ghost" data-command="account-password-toggle" aria-expanded="${Boolean(account.passwordOpen)}">${user.username ? 'Change password' : 'Set a password'}</button>` : ''}
+      ${supabase ? `<button type="button" class="button button-ghost" data-command="account-password-toggle" aria-expanded="${Boolean(account.passwordOpen)}">${user.username && !user.deviceOnly ? 'Change password' : 'Set a password'}</button>` : ''}
       ${supabase ? `<button type="button" class="button button-ghost" data-command="account-signout" ${authBusy ? 'disabled' : ''}>Sign out</button>` : `<a class="button button-ghost" href="${accountLink('signout')}" target="_top">Sign out</a>`}
     </div>
     ${supabase && account.passwordOpen ? `<form class="account-form account-password-form" data-account-form="password">
@@ -88,8 +89,8 @@ function renderAccountForms(account, idPrefix) {
   const tab = (mode, label) => `<button type="button" role="tab" class="account-tab ${account.authMode === mode || (mode === 'signup' && signup && account.authMode !== 'signin') ? 'active' : ''}" data-command="account-mode" data-auth-mode="${mode}" aria-selected="${mode === 'signup' ? signup : !signup}">${label}</button>`;
   return `<div class="account-strip account-signed-out">
     <div class="account-intro">
-      <strong>${signup ? 'Create your Leaky Aces account' : 'Sign in to Leaky Aces'}</strong>
-      <span class="account-note">One username and password keeps your settings and Daily leaderboard scores on any device. Hand histories always stay on this device.</span>
+      <strong>${signup ? 'Pick a username' : 'Sign in to Leaky Aces'}</strong>
+      <span class="account-note">${signup ? 'That’s all it takes. Your settings and Daily scores are saved to it. Hand histories always stay on this device.' : 'On the device you signed up on, your username is enough. Anywhere else, use the password you set.'}</span>
     </div>
     <div class="account-tabs" role="tablist" aria-label="Account">${tab('signup', 'Create account')}${tab('signin', 'Sign in')}</div>
     <form class="account-form" data-account-form="${signup ? 'signup' : 'signin'}">
@@ -97,9 +98,9 @@ function renderAccountForms(account, idPrefix) {
       <input id="${idPrefix}account-login" name="login" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" required
         ${signup ? 'minlength="3" maxlength="20" pattern="[A-Za-z0-9_\\-]{3,20}" title="3–20 letters, numbers, hyphens or underscores"' : ''}
         value="${safe(account.login || '')}" ${authBusy ? 'disabled' : ''}>
-      <label for="${idPrefix}account-password">Password</label>
-      <input id="${idPrefix}account-password" name="password" type="password" autocomplete="${signup ? 'new-password' : 'current-password'}" ${signup ? 'minlength="8"' : ''} required ${authBusy ? 'disabled' : ''}>
-      ${signup ? '<span class="account-hint">3–20 letters, numbers, hyphens or underscores. Your username is also your name on the Daily leaderboard. Password: at least 8 characters.</span>' : ''}
+      ${signup ? '' : `<label for="${idPrefix}account-password">Password</label>
+      <input id="${idPrefix}account-password" name="password" type="password" autocomplete="current-password" placeholder="Not needed on this device" ${authBusy ? 'disabled' : ''}>`}
+      ${signup ? '<span class="account-hint">3–20 letters, numbers, hyphens or underscores. It’s also your name on the leaderboards.</span>' : ''}
       <button type="submit" class="button button-primary" ${authBusy ? 'disabled' : ''}>${authBusy ? 'One moment…' : signup ? 'Create account' : 'Sign in'}</button>
     </form>
     ${account.google ? `<button type="button" class="button button-muted" data-command="account-google" ${authBusy ? 'disabled' : ''}>Continue with Google</button>` : ''}
