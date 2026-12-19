@@ -243,12 +243,12 @@ test('a 50/50 pair can change only the stack depth, and says so', () => {
   }
 });
 
-test('every 50/50 explanation tells the hand history', () => {
+test('50/50 explanations say what the line leaves the opponent, not the line itself', () => {
   const deals = Array.from({ length: 12 }, () => dealFiftyFifty({ solve, random, stackDepth: 100 })).filter(Boolean);
   for (const d of deals) {
     const { history } = explainFiftyFifty(d);
-    assert.match(history, /folds to you|opened|3-bet/, history);
-    assert.doesNotMatch(history, /undefined|NaN/);
+    if (history) assert.match(history, /opens \d+% of hands/, history);
+    assert.doesNotMatch(String(history), /folds to you|opened to|undefined|NaN/);
   }
 });
 

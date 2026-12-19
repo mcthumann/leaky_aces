@@ -132,10 +132,11 @@ function roundPop(view) {
       ${answers(deal, picks, lesson, view.why)}
       ${view.why ? `<div class="ff-why-body" id="ff-why-body">
         <p class="ff-why-head">${safe(lesson.takeaway)}</p>
-        ${lesson.history ? `<p class="ff-why-line"><b>How the hand got here.</b> ${safe(lesson.history)}</p>` : ''}
+        ${lesson.history ? `<p class="ff-why-line">${safe(lesson.history)}</p>` : ''}
         <p class="ff-why-text">${safe(lesson.why)}</p>
         <small>${deal.tables[0].spot.board?.length ? 'Postflop solver · 6-max · No rake · Modeled ranges' : 'GTOpen · 6-max · No rake · Modeled postflop play'}</small>
-      </div>` : `<p class="ff-why-text">${safe(lesson.takeaway)}</p>`}
+      </div>` : `<p class="ff-why-text">${safe(lesson.takeaway)}</p>
+        ${lesson.history ? `<p class="ff-why-line">${safe(lesson.history)}</p>` : ''}`}
       ${view.goal ? `<p class="ff-why-text">${scoreLine(view)}</p>` : ''}
       ${view.newBest ? `<button type="button" class="ff-record" data-command="open-boards" data-board-tab="fifty">${icon('trophy', 15)} New best · ${view.score.streak} ${view.score.streak === 1 ? 'pair' : 'in a row'} ${icon('chevron', 14)}</button>` : ''}
       <div class="ff-controls">
