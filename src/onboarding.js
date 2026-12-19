@@ -18,7 +18,6 @@ const LEVEL_ART = {
   learning: `${face('A', 's')}${face('K', 's')}`,
   regular: `${face('A', 'h')}${face('A', 'd')}`,
 };
-const LOOK_BLURBS = { classic: 'Green felt, calm and clean', neon: 'Violet felt, gold rail, glow' };
 
 /** Classic vs Neon, as two big previews. The radios use the Settings picker's handler. */
 export function renderLookPicker(theme = currentTheme()) {
@@ -28,11 +27,10 @@ export function renderLookPicker(theme = currentTheme()) {
       ${THEMES.map((id) => `<label class="setup-look setup-look-${id}">
         <input type="radio" name="onboarding-theme" value="${id}" data-theme-setting ${theme === id ? 'checked' : ''}>
         <span class="setup-look-preview theme-swatch-${id}" aria-hidden="true"><span class="setup-look-cards">${face('A', 's')}${face('K', 'h')}</span></span>
-        <span class="setup-look-text"><strong>${safe(THEME_LABELS[id] ?? id)}</strong><span>${safe(LOOK_BLURBS[id] ?? '')}</span></span>
+        <span class="setup-look-text"><strong>${safe(THEME_LABELS[id] ?? id)}</strong></span>
         <span class="setup-look-check" aria-hidden="true"></span>
       </label>`).join('')}
     </div>
-    <p class="setup-look-note">You can switch any time in Settings.</p>
   </fieldset>`;
 }
 
@@ -64,7 +62,6 @@ export function renderLookPreview(theme) {
       <button class="explorer-close" type="button" data-command="look-preview-close" aria-label="Close">×</button>
     </header>
     <div class="explorer-dialog-content look-preview-body">
-      <p class="settings-copy">${safe(LOOK_BLURBS[theme] ?? '')}. Here’s a hand on the flop: you’re on the button with ace-king.</p>
       <div class="look-preview-stage" inert>
         <div class="look-preview-host">${renderTable(PREVIEW_SNAP, { preview: true, prev: PREVIEW_SNAP, caption: '' })}</div>
         <div class="decision-buttons" aria-hidden="true">${PREVIEW_ACTIONS.map((a) => `<span class="act act-${a.id} tone-${actionTones[a.id] || 'violet'}">${actionLabel(a)}${a.size ? `<small>${a.size} BB</small>` : ''}</span>`).join('')}</div>
