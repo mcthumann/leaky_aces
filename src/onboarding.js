@@ -1,6 +1,7 @@
 import { accountLink } from './account.js';
 import { SITE_GUIDES } from './hand-history.js';
-import { icon, safe } from './ui.js';
+import { actionLabel, actionTones, icon, safe } from './ui.js';
+import { renderTable } from './table.js';
 import { privacyNoteHtml } from './privacy.js';
 import { THEMES, THEME_LABELS, currentTheme } from './theme.js';
 
@@ -36,6 +37,45 @@ export function renderLookPicker(theme = currentTheme()) {
 }
 
 const SOURCE_CHOICES = [...SITE_GUIDES.map(({ id, name }) => [id, name]), ['live', 'Casino or home game'], ['none', 'I haven’t played yet']];
+
+// The sample hand on the look preview: a flop at a six-handed table, the cutoff has bet and the
+// hero on the button is to act. Drawn by the trainer's own table, so it is exactly what you get.
+const PREVIEW_SNAP = Object.freeze({
+  id: 'look-preview', players: 6, street: 'flop', board: ['Kc', '8d', '3s'], pot: 6.5, potTotal: 10.5,
+  toAct: 'BTN', complete: false, winners: [], showdown: null,
+  seats: [
+    ['SB', false, 99.5, 0, true], ['BB', false, 97, 0, false, { type: 'check', label: 'Check', amount: 0 }],
+    ['UTG', false, 100, 0, true], ['HJ', false, 100, 0, true],
+    ['CO', false, 93, 4, false, { type: 'bet', label: 'Bet 4', amount: 4 }], ['BTN', true, 97, 0, false],
+  ].map(([position, isHero, stack, committed, folded, lastAction = folded ? { type: 'fold', label: 'Fold', amount: 0 } : null]) => ({
+    position, isHero, profile: isHero ? null : 'gto', stack, committed, folded, allIn: false, lastAction,
+    cards: isHero ? ['As', 'Kh'] : ['2c', '2d'],
+  })),
+});
+const PREVIEW_ACTIONS = [{ id: 'fold', label: 'Fold' }, { id: 'call', label: 'Call', size: 4 }, { id: 'raise', label: 'Raise' }];
+
+/** The pop-up that shows a look on a real table, opened when a look is picked on the welcome screen. */
+export function renderLookPreview(theme) {
+  const other = THEMES.find((id) => id !== theme) ?? theme;
+  const name = THEME_LABELS[theme] ?? theme;
+  return `<dialog class="explorer-dialog look-preview-dialog" id="look-preview" aria-labelledby="look-preview-title">
+    <header class="explorer-dialog-header">
+      <h2 id="look-preview-title">This is ${safe(name)}</h2>
+      <button class="explorer-close" type="button" data-command="look-preview-close" aria-label="Close">×</button>
+    </header>
+    <div class="explorer-dialog-content look-preview-body">
+      <p class="settings-copy">${safe(LOOK_BLURBS[theme] ?? '')}. Here’s a hand on the flop: you’re on the button with ace-king.</p>
+      <div class="look-preview-stage" inert>
+        <div class="look-preview-host">${renderTable(PREVIEW_SNAP, { preview: true, prev: PREVIEW_SNAP, caption: '' })}</div>
+        <div class="decision-buttons" aria-hidden="true">${PREVIEW_ACTIONS.map((a) => `<span class="act act-${a.id} tone-${actionTones[a.id] || 'violet'}">${actionLabel(a)}${a.size ? `<small>${a.size} BB</small>` : ''}</span>`).join('')}</div>
+      </div>
+    </div>
+    <footer class="explorer-dialog-footer">
+      <button class="button button-muted" type="button" data-command="look-preview-switch" data-look="${other}">See ${safe(THEME_LABELS[other] ?? other)}</button>
+      <button class="button button-primary" type="button" data-command="look-preview-close" autofocus>Use ${safe(name)}</button>
+    </footer>
+  </dialog>`;
+}
 
 export function onboardingSources({ sources, source }) {
   return Array.isArray(sources) ? sources : (typeof source === 'string' && source ? [source] : []);

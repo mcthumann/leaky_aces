@@ -81,7 +81,7 @@ import { buildProfileSummary, generateProfileSummary, onDeviceAiAvailability } f
 import { createAccountClient } from './account.js';
 import { sizeConvention, sizeReason } from './sizing-teach.js';
 import { createBasicsCourse, renderBasicsCourse, updateBasicsCourse } from './basics-course.js';
-import { renderAccountPanel, renderOnboarding, SKILL_LEVELS, toggleOnboardingSource } from './onboarding.js';
+import { renderAccountPanel, renderLookPreview, renderOnboarding, SKILL_LEVELS, toggleOnboardingSource } from './onboarding.js';
 import { accountErrorMessage } from './supabase-account.js';
 import { buildCoachProfile, coachStreak } from './coach-profile.js';
 import { advanceLesson, lessonLogEntry, pickNextLesson, startLesson } from './coach-lessons.js';
@@ -282,6 +282,7 @@ const S = {
   },
   preferences: readStoredJson(STORAGE_ONBOARDING_KEY, {}),
   onboardingStage: null,
+  lookPreview: null,
   basicsCourse: null,
   drillHistory: readStoredJson(STORAGE_DRILLS_KEY, []),
   // Coach tab: the open lesson and the lesson log (coach-lessons.js).
@@ -3749,7 +3750,7 @@ function render({ animate = true } = {}) {
       <main id="workspace" class="workspace" tabindex="-1">${workspace()}</main>
     </div>
   </div>
-  ${settingsDialog()}${S.glossaryOpen ? glossaryDialog() : ''}${S.leaksOpen ? leaksDialog() : ''}${S.account.dialogOpen ? accountDialog() : ''}${S.daily.promptOpen ? dailyPromptDialog() : ''}`;
+  ${settingsDialog()}${S.glossaryOpen ? glossaryDialog() : ''}${S.leaksOpen ? leaksDialog() : ''}${S.account.dialogOpen ? accountDialog() : ''}${S.daily.promptOpen ? dailyPromptDialog() : ''}${S.lookPreview && S.onboardingStage === 'level' ? renderLookPreview(S.lookPreview) : ''}`;
   // The Coach re-renders when solver packs or the AI check arrive. When nothing on screen changed,
   // leave the page alone, so a reply being tapped or typed at that moment is not swapped out.
   const quiet = !S.settingsOpen && !S.glossaryOpen && !S.account.dialogOpen && !S.leaksOpen && !S.daily.promptOpen;
@@ -3784,6 +3785,11 @@ function render({ animate = true } = {}) {
     const prompt = el.querySelector('#daily-prompt');
     prompt?.showModal();
     prompt?.addEventListener('close', () => { S.daily.promptOpen = false; });
+  }
+  if (S.lookPreview && S.onboardingStage === 'level') {
+    const preview = el.querySelector('#look-preview');
+    preview?.showModal();
+    preview?.addEventListener('close', () => { S.lookPreview = null; });
   }
   el.querySelector('#leaks-dialog')?.addEventListener('close', () => { S.leaksOpen = false; });
   for (const group of closedGroups) el.querySelector(`[data-editor-group="${CSS.escape(group)}"]`)?.removeAttribute('open');
@@ -3997,6 +4003,11 @@ function onClick(event) {
     }
     return setRoom(mode);
   }
+  if (el('.setup-look') && el('.setup-look').querySelector('input')?.checked && !t.matches('input')) {
+    S.lookPreview = el('.setup-look').querySelector('input').value;
+    return render({ animate: false });
+  }
+  if (el('#look-preview') && t === el('#look-preview')) return el('#look-preview').close();
   if (el('[data-onboarding-level]')) {
     const level = el('[data-onboarding-level]').dataset.onboardingLevel;
     setPreferences({ skillLevel: level });
@@ -4304,6 +4315,8 @@ function onClick(event) {
     }
     case 'drill-mistakes': S.leaksOpen = true; render({ animate: false }); break;
     case 'close-leaks': S.leaksOpen = false; document.getElementById('leaks-dialog')?.close(); break;
+    case 'look-preview-close': S.lookPreview = null; document.getElementById('look-preview')?.close(); break;
+    case 'look-preview-switch': S.lookPreview = setTheme(el('[data-command]').dataset.look); return render({ animate: false });
     case 'close-daily-prompt': S.daily.promptOpen = false; document.getElementById('daily-prompt')?.close(); break;
     case 'daily-prompt-play': {
       S.daily.promptOpen = false;
@@ -4471,6 +4484,8 @@ function onChange(event) {
   }
   if (t.matches('[data-theme-setting]') && t instanceof HTMLInputElement) {
     if (t.checked) setTheme(t.value);
+    // On the welcome screen, picking a look shows it on a table straight away.
+    if (t.checked && t.name === 'onboarding-theme') { S.lookPreview = t.value; render({ animate: false }); }
     return;
   }
   if (t.matches('[data-haptics-setting]') && t instanceof HTMLInputElement) {

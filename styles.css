@@ -3860,3 +3860,20 @@ button.street-tab:disabled {
 .glossary-list dt { font-weight: 650; }
 .glossary-list dd { margin: 2px 0 0; color: var(--text-muted); line-height: 1.5; }
 .solver-confidence-key { color: var(--text-muted); font-size: 12px; }
+
+/* Look preview pop-up (welcome screen): the trainer's own table and action buttons in the look
+   just picked, drawn small and inert. */
+.look-preview-dialog { width: min(560px, calc(100vw - 20px)); }
+.look-preview-body { display: grid; gap: 10px; }
+.look-preview-stage { display: grid; gap: 4px; pointer-events: none; user-select: none; }
+.look-preview-stage .poker-table { margin: 0 auto; }
+.look-preview-stage .decision-buttons { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.look-preview-stage .act { display: grid; place-items: center; align-content: center; gap: 2px; min-height: 48px; }
+.look-preview-host { padding: 14px 0 30px; }
+.look-preview-stage .poker-table { width: min(100%, 470px); margin: 0 auto; }
+/* Phones draw the table upright at the height of its holder (polish.css), so give it one. */
+@media (max-width: 760px) {
+  .look-preview-dialog .explorer-dialog-content { padding-inline: 10px; }
+  .look-preview-host { height: clamp(290px, 100dvh - 410px, 440px); padding: 6px 0 34px; box-sizing: content-box; }
+  .look-preview-stage .decision-buttons { gap: 6px; }
+}
