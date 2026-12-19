@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { onboardingSources, renderOnboarding, toggleOnboardingSource } from '../src/onboarding.js';
+import { onboardingSources, renderLookPreview, renderOnboarding, toggleOnboardingSource } from '../src/onboarding.js';
 
 test('keeps legacy choices and lets players pick several rooms or replace them with no experience', () => {
   const legacy = { source: 'pokerstars' };
@@ -50,4 +50,13 @@ test('a new player without hands sees a ready-to-play screen until they tick an 
   assert.doesNotMatch(fresh, /hand-history-input/);
   const online = renderOnboarding({ stage: 'source', preferences: { skillLevel: 'new', sources: ['pokerstars'] }, hands: [] });
   assert.match(online, /Find your hand histories[\s\S]+hand-history-input/);
+});
+
+test('the look preview draws a real table and offers the other look', () => {
+  const html = renderLookPreview('neon');
+  assert.match(html, /<dialog[^>]+id="look-preview"/);
+  assert.match(html, /This is Neon/);
+  assert.match(html, /class="poker-table seats-6/);
+  assert.match(html, /data-command="look-preview-switch" data-look="classic"[^>]*>See Classic/);
+  assert.match(html, /Use Neon/);
 });
