@@ -1,11 +1,11 @@
-// The app's look: Modern (violet felt in a gold rail, gold-edged controls; styles in
-// modern.css), the default, or Classic (the original green felt). The choice lives on this
-// device only; someone who never picks one gets Modern.
+// The app's look: Classic (the original green felt), the default, or Modern (violet felt in
+// a gold rail, gold-edged controls; styles in modern.css). The choice lives on this device
+// only; someone who never picks one gets Classic.
 // src/theme-boot.js applies the saved choice before the first paint; this module reads and
 // changes it from Settings.
 export const THEME_KEY = 'leakyaces.theme';
 export const THEMES = ['classic', 'modern'];
-export const DEFAULT_THEME = 'modern';
+export const DEFAULT_THEME = 'classic';
 const THEME_COLORS = { classic: '#111214', modern: '#120d26' };
 
 export const normalizeTheme = (value) => (THEMES.includes(value) ? value : DEFAULT_THEME);

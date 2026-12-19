@@ -1,6 +1,7 @@
 /* ---------- Modern theme ----------
- * The app's default look, switchable in Settings > Look (src/theme-boot.js and src/theme.js
- * set <html data-theme="modern">). Nothing here applies when Classic is picked.
+ * A second look for the whole app, picked in Settings > Look (src/theme-boot.js and
+ * src/theme.js set <html data-theme="modern">). Classic is the default and nothing here
+ * applies to it.
  * Deep violet felt inside a gold rail with a purple neon glow, gold-edged dark controls,
  * and black cards with gold rims. This file loads last so it can override the other sheets.
  */
