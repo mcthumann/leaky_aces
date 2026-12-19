@@ -187,46 +187,190 @@ html {
   border-radius: var(--radius-lg);
 }
 
-.basics-exit { justify-self: end; }
+/* ---------- Hold’em basics and First decisions (src/basics-course.js) ----------
+   Short lines and pictures over paragraphs: card faces (the .ct tiles from polish.css), a seat
+   oval, bars and chips. Everything sizes from the panel width, so the same markup fits a 320 px
+   phone and a desktop column. */
+.basics-course { gap: 18px; width: min(100%, 640px); }
+.basics-course h2 { font-size: clamp(21px, 3.2vw, 26px); line-height: 1.25; }
+.basics-course h3 { margin: 0; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-muted); }
+.basics-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.basics-course-name { font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--accent-bright); }
 .basics-progress { color: var(--text-muted); font-size: 13px; }
-.basics-lesson { display: grid; gap: 14px; }
+.basics-exit.button { min-height: 36px; padding-inline: 12px; }
+.basics-stepper { display: flex; gap: 4px; margin-top: -6px; }
+.basics-stepper i { flex: 1; height: 4px; border-radius: 2px; background: var(--border-subtle); }
+.basics-stepper i.done { background: var(--accent-fill); }
+.basics-stepper i.now { background: var(--accent-bright); }
+.basics-stepper i.quiz { flex: .6; }
+.basics-lesson { display: grid; gap: 16px; }
+.basics-lead { color: var(--text); line-height: 1.5; }
+.basics-note, .basics-example p { color: var(--text-muted); line-height: 1.5; font-size: 14px; }
 .basics-positions, .basics-ranks, .basics-position-grid { margin: 0; }
-.basics-positions { display: grid; gap: 12px; }
-.basics-positions dt { font-weight: 650; margin-bottom: 4px; }
-.basics-positions dd, .basics-ranks span, .basics-example p { color: var(--text-muted); line-height: 1.5; }
-.basics-position-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 6px;
-  padding: 10px;
-  list-style: none;
-  border: 1px solid var(--accent-fill);
-  border-radius: 20px;
-  background: color-mix(in srgb, var(--accent-fill) 17%, var(--bg-base));
-}
 
-.basics-position-grid li { display: grid; place-items: center; text-align: center; gap: 2px; padding: 8px 2px; }
-.basics-position-grid li span { font-size: 12px; color: var(--text-muted); }
-/* The seats drawn around a table (basics course). */
-.basics-seat-oval { position: relative; display: block; aspect-ratio: 2 / 1; max-width: 520px; margin: 18px auto; padding: 0; border-radius: 50%; border: 6px solid color-mix(in srgb, var(--accent-fill) 55%, #3a2a18); background: radial-gradient(ellipse at center, color-mix(in srgb, var(--accent-fill) 45%, var(--bg-base)), color-mix(in srgb, var(--accent-fill) 18%, var(--bg-base))); }
-.basics-seat-oval li { position: absolute; left: var(--x); top: var(--y); transform: translate(-50%, -50%); min-width: 74px; padding: 6px 8px; border-radius: 10px; background: var(--bg-raised, #1c1f24); border: 1px solid var(--border-subtle); }
+/* Card faces: bigger than the inline write-up tiles, and a back for unseen cards. */
+.basics-course .ct { font-size: 15px; }
+.basics-cards { display: inline-flex; gap: 3px; flex-wrap: nowrap; }
+.basics-cards .ct { min-width: 1.75em; height: 2.2em; flex-direction: column; gap: 0; padding: 0 .2em; line-height: 1; border-radius: .28em; }
+.basics-cards .ct-suit { margin: 0; font-size: .95em; }
+.basics-cards.is-lg .ct { font-size: 19px; }
+.basics-cards .ct.is-dim { opacity: .38; }
+.ct.ct-back { background: repeating-linear-gradient(45deg, #6d3fd0 0 3px, #5531a8 3px 6px); box-shadow: inset 0 0 0 2px #f6f7f9, 0 1px 1.5px rgba(0,0,0,.45); }
+:root[data-theme="classic"] .ct.ct-back { background: repeating-linear-gradient(45deg, #2e7d5b 0 3px, #22603f 3px 6px); }
+.basics-question .ct-hand, .basics-option .ct-hand, .basics-feedback .ct-hand { font-size: 1.02em; }
+
+/* Seat oval: six seats every 60°, inset so the end seats never leave the panel. */
+.basics-table { padding: 22px clamp(26px, 8%, 46px); }
+.basics-seat-oval { position: relative; display: block; aspect-ratio: 2 / 1; max-width: 460px; margin: 0 auto; padding: 0; list-style: none; border-radius: 50%; border: 6px solid color-mix(in srgb, var(--accent-fill) 55%, #3a2a18); background: radial-gradient(ellipse at center, color-mix(in srgb, var(--accent-fill) 45%, var(--bg-base)), color-mix(in srgb, var(--accent-fill) 18%, var(--bg-base))); }
+.basics-seat-oval li { position: absolute; left: var(--x); top: var(--y); transform: translate(-50%, -50%); display: grid; place-items: center; gap: 1px; min-width: 70px; padding: 5px 8px; text-align: center; border-radius: 10px; background: var(--bg-raised, #1c1f24); border: 1px solid var(--border-subtle); }
+.basics-seat-oval li strong { font-size: 14px; white-space: nowrap; }
+.basics-seat-oval li span { font-size: 11px; color: var(--text-muted); white-space: nowrap; }
 .basics-seat-oval li small { position: absolute; top: -8px; left: -8px; width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; font-size: 10px; font-weight: 700; background: var(--accent-fill); color: #fff; }
 .basics-seat-oval li.is-highlight { border-color: var(--accent-bright); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent-bright) 35%, transparent); }
-.basics-seat-oval .basics-dealer { display: inline-grid; place-items: center; width: 16px; height: 16px; margin-left: 4px; border-radius: 50%; background: #f3f0e6; color: #111; font-size: 10px; font-style: normal; font-weight: 800; vertical-align: 1px; }
-.basics-seat-oval li.basics-oval-caption { left: 50%; top: 50%; min-width: 0; background: none; border: 0; font-size: 12px; color: var(--text-muted); white-space: nowrap; }
-@media (max-width: 520px) { .basics-seat-oval { aspect-ratio: 1.35 / 1; } .basics-seat-oval li { min-width: 58px; padding: 4px 5px; } .basics-seat-oval li span { font-size: 10px; } }
-.basics-ranks { padding-left: 24px; }
-.basics-ranks li { padding: 6px 0; }
-.basics-ranks li > * { display: block; }
-.basics-example, .basics-feedback { padding: 12px 14px; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); }
-.basics-example p, .basics-feedback p { margin-top: 4px; }
-.basics-option.button { min-height: 46px; justify-content: space-between; text-align: left; white-space: normal; }
+.basics-seat-oval .basics-dealer { display: inline-grid; place-items: center; width: 15px; height: 15px; margin-left: 3px; border-radius: 50%; background: #f3f0e6; color: #111; font-size: 9px; font-style: normal; font-weight: 800; vertical-align: 1px; }
+.basics-seat-oval li.basics-oval-caption { left: 50%; top: 50%; min-width: 0; padding: 0; background: none; border: 0; font-size: 12px; line-height: 1.35; color: color-mix(in srgb, var(--text) 70%, transparent); white-space: nowrap; }
+
+/* The four streets as a strip of cards. */
+.basics-streets { display: grid; grid-template-columns: 1.1fr 1.6fr .8fr .8fr; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.basics-streets li { display: grid; justify-items: center; align-content: start; gap: 6px; padding: 10px 4px; border-radius: var(--radius-md); background: var(--bg-raised); border: 1px solid var(--border); text-align: center; }
+.basics-streets strong { font-size: 13px; }
+.basics-streets span:last-child { font-size: 12px; color: var(--text-muted); }
+
+/* One-line facts with a badge in front. */
+.basics-facts { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.basics-facts li { display: grid; grid-template-columns: 34px 1fr; gap: 10px; align-items: start; }
+.basics-facts li > div { display: grid; gap: 2px; }
+.basics-facts strong { font-size: 14px; }
+.basics-facts li > div > span { color: var(--text-muted); font-size: 14px; line-height: 1.45; }
+.basics-badge { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; background: color-mix(in srgb, var(--accent-fill) 22%, var(--bg-raised)); color: var(--accent-bright); font-size: 12px; font-weight: 800; }
+.basics-badge .ct { font-size: 12px; }
+
+/* Hand rankings: name on the left, five cards on the right. */
+.basics-ranks { display: grid; gap: 4px; padding: 0; list-style: none; }
+.basics-ranks li { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 7px 10px; border-radius: var(--radius-md); background: var(--bg-raised); }
+.basics-rank-n { font-size: 12px; font-weight: 700; color: var(--text-muted); text-align: center; }
+.basics-rank-name { display: grid; min-width: 0; }
+.basics-rank-name strong { font-size: 14px; }
+.basics-rank-name span { font-size: 12px; color: var(--text-muted); }
+
+.basics-example, .basics-feedback { display: grid; gap: 10px; padding: 14px; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); }
+.basics-example > strong, .basics-feedback > strong { font-size: 14px; }
+.basics-example p, .basics-feedback p { margin: 0; }
+.basics-board, .basics-hand { display: flex; align-items: center; gap: 10px; }
+.basics-board > span, .basics-hand > span { width: 46px; flex: none; font-size: 12px; font-weight: 700; color: var(--text-muted); }
+.basics-hand em { font-style: normal; font-size: 12px; font-weight: 800; color: var(--accent-bright); }
+.basics-hand.is-winner .basics-cards { border-radius: 6px; box-shadow: 0 0 0 2px var(--accent-bright); padding: 2px; }
+
+/* Actions: two groups of colored pills. */
+.basics-action-groups { display: grid; grid-template-columns: 2fr 3fr; gap: 10px; }
+.basics-action-group { display: grid; align-content: start; gap: 8px; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg-raised); }
+.basics-action-list { display: grid; gap: 8px; margin: 0; }
+.basics-action-list > div { display: flex; align-items: center; gap: 10px; }
+.basics-action-list dd { margin: 0; font-size: 13px; color: var(--text-muted); }
+.basics-act { min-width: 56px; padding: 5px 8px; border-radius: 999px; text-align: center; font-size: 13px; font-weight: 800; color: #fff; }
+.basics-act.is-check { background: #4b5563; }
+.basics-act.is-bet, .basics-act.is-raise { background: #b0473f; }
+.basics-act.is-fold { background: #3b4f7a; }
+.basics-act.is-call { background: #2e7d5b; }
+.basics-sequence { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; font-size: 14px; }
+.basics-sequence li { display: flex; align-items: center; gap: 10px; }
+.basics-sequence li.is-you { font-weight: 700; }
+.basics-sequence small { font-weight: 400; color: var(--text-muted); }
+.basics-chip { display: grid; place-items: center; flex: none; width: 30px; height: 30px; border-radius: 50%; background: #c49648; color: #1b1406; font-size: 12px; font-weight: 800; box-shadow: inset 0 0 0 3px rgba(255,255,255,.55), inset 0 0 0 5px #c49648, inset 0 0 0 6px rgba(0,0,0,.25); }
+.is-you .basics-chip { background: var(--accent-bright); box-shadow: inset 0 0 0 3px rgba(255,255,255,.6), inset 0 0 0 5px var(--accent-bright); color: #06140d; }
+
+/* First decisions pictures. */
+.basics-compare, .basics-grades { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap: 8px; }
+.basics-compare > div, .basics-grades > div { display: grid; gap: 4px; padding: 12px; border-radius: var(--radius-md); background: var(--bg-raised); border: 1px solid var(--border); border-top: 3px solid var(--tone, var(--border)); }
+.basics-compare span, .basics-grades span { font-size: 13px; color: var(--text-muted); line-height: 1.4; }
+.basics-compare .is-good, .basics-grades .is-correct { --tone: var(--positive); }
+.basics-compare .is-bad, .basics-grades .is-poor { --tone: var(--negative); }
+.basics-grades .is-ok { --tone: var(--tone-gold); }
+.basics-hand-kinds { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.basics-hand-kinds > div { display: grid; justify-items: center; gap: 4px; padding: 12px 6px; border-radius: var(--radius-md); background: var(--bg-raised); text-align: center; }
+.basics-hand-kinds span:not(.ct):not(.ct-suit):not(.basics-cards) { font-size: 12px; color: var(--text-muted); }
+.basics-bars { display: grid; gap: 8px; }
+.basics-bars > div { display: grid; grid-template-columns: 38px 1fr auto; align-items: center; gap: 10px; font-size: 13px; }
+.basics-bars i, .basics-meter { position: relative; height: 10px; border-radius: 5px; background: var(--border); overflow: hidden; }
+.basics-bars i::after, .basics-meter i { content: ''; position: absolute; inset: 0 auto 0 0; width: var(--w); border-radius: 5px; background: var(--accent-bright); }
+.basics-bars b { font-size: 12px; color: var(--text-muted); font-weight: 600; }
+.basics-pot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.basics-pot span { display: grid; justify-items: center; min-width: 52px; padding: 6px 8px; border-radius: var(--radius-md); background: var(--bg-raised); font-size: 11px; color: var(--text-muted); }
+.basics-pot span b { font-size: 18px; color: var(--text); }
+.basics-pot span.is-you { box-shadow: inset 0 0 0 1px var(--accent-bright); }
+.basics-pot i { font-style: normal; color: var(--text-muted); font-weight: 700; }
+.basics-meter { display: block; }
+.basics-range-row { display: grid; grid-template-columns: minmax(0, 170px) 1fr; gap: 16px; align-items: center; }
+.basics-grid { display: grid; grid-template-columns: repeat(13, 1fr); gap: 1px; aspect-ratio: 1; padding: 3px; border-radius: 6px; background: var(--bg-raised); }
+.basics-grid i { border-radius: 1px; background: var(--border); }
+.basics-grid i.pair { background: color-mix(in srgb, var(--border) 60%, var(--text-muted)); }
+.basics-grid i.on { background: var(--accent-bright); }
+.basics-combos { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.basics-combos li { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--text-muted); }
+.basics-combos b { color: var(--text); font-size: 15px; }
+.basics-freq { display: flex; height: 26px; border-radius: 6px; overflow: hidden; font-size: 12px; font-weight: 700; color: #fff; }
+.basics-freq i { display: grid; place-items: center; width: var(--w); font-style: normal; }
+.basics-freq .is-fold { background: #3b4f7a; }
+.basics-freq .is-raise { background: #b0473f; }
+.basics-conf { display: inline-flex; align-items: flex-end; gap: 2px; height: 14px; }
+.basics-conf i { width: 4px; border-radius: 1px; background: currentColor; }
+.basics-conf i:nth-child(1) { height: 6px; } .basics-conf i:nth-child(2) { height: 10px; } .basics-conf i:nth-child(3) { height: 14px; }
+
+/* Quiz. */
+.basics-options { display: grid; gap: 8px; }
+.basics-option.button { min-height: 50px; justify-content: flex-start; gap: 12px; text-align: left; white-space: normal; font-size: 15px; }
+.basics-option-key { display: grid; place-items: center; flex: none; width: 26px; height: 26px; border-radius: 7px; background: var(--bg-elevated); color: var(--text-muted); font-size: 12px; font-weight: 800; }
+.basics-option-text { flex: 1; }
 .basics-option.button:disabled { opacity: 1; cursor: default; }
-.basics-option.button.is-correct, .basics-feedback.is-correct { border-color: var(--positive); }
-.basics-option.button.is-incorrect, .basics-feedback.is-incorrect { border-color: var(--negative); }
+.basics-option.button:disabled:not(.is-correct):not(.is-incorrect) { opacity: .6; }
+.basics-option.button.is-correct, .basics-feedback.is-correct { border-color: var(--positive); background: color-mix(in srgb, var(--positive) 10%, transparent); }
+.basics-option.button.is-incorrect, .basics-feedback.is-incorrect { border-color: var(--negative); background: color-mix(in srgb, var(--negative) 10%, transparent); }
+.basics-option.is-correct .basics-option-key { background: var(--positive); color: #fff; }
+.basics-option.is-incorrect .basics-option-key { background: var(--negative); color: #fff; }
 .basics-option-result { flex-shrink: 0; margin-inline-start: 6px; font-size: 11px; }
 .basics-option.is-correct .basics-option-result { color: var(--accent-bright); }
 .basics-option.is-incorrect .basics-option-result { color: var(--negative); }
+.basics-feedback p { color: var(--text); line-height: 1.5; font-size: 14px; }
+
+/* Results. */
+.basics-done { display: flex; align-items: center; gap: 18px; }
+.basics-score { display: grid; place-content: center; justify-items: center; flex: none; width: 92px; height: 92px; border-radius: 50%; background: radial-gradient(closest-side, var(--bg-panel) 79%, transparent 80% 100%), conic-gradient(var(--accent-bright) calc(var(--p) * 1%), var(--border) 0); }
+.basics-score b { font-size: 28px; line-height: 1; }
+.basics-score span { font-size: 12px; color: var(--text-muted); }
+
+/* Phones: tighter panel, cards and seats scale down, groups stack, buttons go full width. */
+@media (max-width: 560px) {
+  .basics-course { gap: 16px; padding: 16px 14px 18px; }
+  .basics-course .ct { font-size: 13px; }
+  .basics-cards.is-lg .ct { font-size: 16px; }
+  .basics-table { padding: 16px 22px 18px; }
+  .basics-seat-oval { aspect-ratio: 1.55 / 1; border-width: 5px; }
+  .basics-seat-oval li { min-width: 52px; padding: 4px 5px; border-radius: 8px; }
+  .basics-seat-oval li strong { font-size: 12px; }
+  .basics-seat-oval li span { display: none; }
+  .basics-seat-oval li small { width: 16px; height: 16px; top: -7px; left: -7px; }
+  .basics-seat-oval li.basics-oval-caption { font-size: 11px; }
+  .basics-streets { gap: 4px; }
+  .basics-streets li { padding: 8px 2px; gap: 5px; }
+  .basics-streets .ct { font-size: 10.5px; }
+  .basics-streets .basics-cards { gap: 2px; }
+  .basics-streets strong { font-size: 12px; }
+  .basics-streets span:last-child { font-size: 11px; }
+  .basics-ranks li { grid-template-columns: 16px minmax(0, 1fr) auto; gap: 8px; padding: 6px 8px; }
+  .basics-rank-name span { display: none; }
+  .basics-action-groups { grid-template-columns: 1fr; }
+  .basics-range-row { grid-template-columns: 1fr; justify-items: center; }
+  .basics-grid { width: min(100%, 200px); }
+  .basics-actions { display: grid; grid-auto-flow: row; grid-template-columns: 1fr 2fr; }
+  .basics-actions .button { min-height: 46px; justify-content: center; }
+  .basics-actions .button:only-child, .basics-actions .button-primary:first-child { grid-column: 1 / -1; }
+  .basics-done { gap: 14px; }
+  .basics-score { width: 76px; height: 76px; }
+}
+@media (max-width: 360px) {
+  .basics-course .ct { font-size: 12px; }
+  .basics-cards { gap: 2px; }
+}
 
 body {
   margin: 0;
