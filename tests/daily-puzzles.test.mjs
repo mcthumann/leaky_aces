@@ -192,6 +192,7 @@ test('summaries, spoiler-free share text, and UI renderers work cleanly', () => 
 
   const share = formatDailyShareText({ number: set.number, summary, rank: 2, players: 9 });
   assert.match(share, /Leaky Aces Daily #3/);
+  assert.ok(share.endsWith('?room=daily&date=2026-12-03#vs=1000'));
   assert.match(share, /1000\/1000 · #2 of 9/);
   assert.doesNotMatch(share, /Qd7s2c|AsQh|Ah5h/);
 
@@ -211,8 +212,8 @@ test('summaries, spoiler-free share text, and UI renderers work cleanly', () => 
       { id: 'b', name: 'Nit', score: 870, rank: 2 },
     ] },
   });
-  // The leaderboard leads the results page, and a player outside the top rows still sees their own place.
-  assert.ok(boardHtml.indexOf('lb-list') < boardHtml.indexOf('daily-rows'));
+  // The scorecard leads the results page, and a player outside the top rows still sees their own place.
+  assert.ok(boardHtml.indexOf('lb-list') > boardHtml.indexOf('daily-rows'));
   assert.match(boardHtml, /#27<\/strong> of 30/);
   assert.match(boardHtml, /is-me is-detached/);
   assert.match(cardHtml, /data-command="account-open"/);

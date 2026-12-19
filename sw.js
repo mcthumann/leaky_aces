@@ -80,6 +80,7 @@ const PRECACHE_ASSETS = [
   './src/coach-ideas.js',
   './src/coach-ui.js',
   './src/fifty-fifty.js',
+  './src/pair-challenge.js',
   './src/fifty-ui.js',
   './src/fifty-postflop.js',
   './src/leak-report.js',

@@ -1,29 +1,25 @@
-/**
- * @module share
- * "Challenge a friend": opens the phone's share sheet (iMessage, WhatsApp, anything installed)
- * with a playful message and the app link. Where there is no share sheet (most desktops), a small
- * panel offers Messages, WhatsApp, email and copy instead.
- *
- * Privacy: the message is built only from the fixed lines below, the app link, and (on the Daily
- * results page) the day's number and total score. No cards, hands or imported history go in it.
- */
-
+// All links point at the public build, even when sharing from the offline app.
+// Only public puzzle IDs travel in the query. A voluntary comparison (two
+// button choices or a Daily score) stays in the fragment, outside HTTP requests.
 export const APP_URL = 'https://mcthumann.github.io/leaky_aces/';
 
-const TAUNTS = [
-  'You gotta work on your game.',
-];
+export function dailyLink(date, points) {
+  const when = /^\d{4}-\d{2}-\d{2}$/.test(date) ? `&date=${date}` : '';
+  const score = when && Number.isInteger(points) ? `#vs=${points}` : '';
+  return `${APP_URL}?room=daily${when}${score}`;
+}
 
-/**
- * The text to share. `daily` adds the Daily number and score and links to the Daily tab.
- * @param {{ daily?: { number: number, points: number, maxPoints: number } | null }} [options]
- */
-export function challengeMessage({ daily = null } = {}) {
-  const taunt = TAUNTS[0];
-  if (daily && Number.isFinite(daily.number) && Number.isFinite(daily.points) && Number.isFinite(daily.maxPoints)) {
-    return `${taunt} I scored ${daily.points}/${daily.maxPoints} on Leaky Aces Daily #${daily.number}. Beat that: ${APP_URL}?room=daily`;
+export function challengeMessage({ daily, pair } = {}) {
+  if (pair) {
+    const link = `${APP_URL}?room=fifty&pair=${encodeURIComponent(pair.code)}#${pair.reply ? 'reply' : 'vs'}=${pair.tag}`;
+    if (pair.reply) return `I got ${pair.right}/2 on your Leaky Aces challenge. Compare our picks.\n${link}`;
+    return `I got ${pair.right}/2 on Leaky Aces. Play both tables to compare our picks.\n${link}`;
   }
-  return `${taunt} Come train with me on Leaky Aces: ${APP_URL}`;
+  if (daily && Number.isFinite(daily.number) && Number.isFinite(daily.points) && Number.isFinite(daily.maxPoints)) {
+    const goal = daily.points === daily.maxPoints ? 'Can you match it?' : 'Can you beat it?';
+    return `I scored ${daily.points}/${daily.maxPoints} on Leaky Aces Daily #${daily.number}. ${goal}\n${dailyLink(daily.date, daily.points)}`;
+  }
+  return `Play a pair with me on Leaky Aces. Can you get both right?\n${APP_URL}?room=fifty`;
 }
 
 /** Links for the desktop panel. Each opens the app with the message filled in. */
@@ -32,39 +28,42 @@ export function shareLinks(text) {
   return [
     { id: 'sms', label: 'Messages', href: `sms:?&body=${body}` },
     { id: 'whatsapp', label: 'WhatsApp', href: `https://wa.me/?text=${body}` },
-    { id: 'email', label: 'Email', href: `mailto:?subject=${encodeURIComponent('You gotta work on your game')}&body=${body}` },
+    { id: 'email', label: 'Email', href: `mailto:?subject=${encodeURIComponent('Leaky Aces challenge')}&body=${body}` },
   ];
+}
+
+function nativeShare(win, message) {
+  const [text, url] = message.split('\n');
+  return win.navigator.share({ text, url });
 }
 
 const prefersNativeSheet = (win) => typeof win.navigator?.share === 'function'
   && Boolean(win.matchMedia?.('(pointer: coarse)').matches);
 
-async function copyText(text, doc) {
+export async function copyText(text, doc = document) {
   const nav = doc.defaultView?.navigator;
   if (nav?.clipboard?.writeText) {
-    await nav.clipboard.writeText(text);
-    return;
+    try { await nav.clipboard.writeText(text); return; } catch { /* Try local selection below. */ }
   }
   const ta = doc.createElement('textarea');
   ta.value = text;
   ta.style.position = 'fixed';
   ta.style.opacity = '0';
-  doc.body.append(ta);
-  ta.select();
-  doc.execCommand('copy');
-  ta.remove();
+  (doc.querySelector('.share-sheet') ?? doc.body).append(ta);
+  try {
+    ta.select();
+    if (!doc.execCommand('copy')) throw new Error('Clipboard unavailable');
+  } finally { ta.remove(); }
 }
 
 function closePanel(doc) {
-  doc.querySelector('.share-sheet-backdrop')?.remove();
+  doc.querySelector('.share-sheet[open]')?.close();
 }
 
 function openPanel(text, doc) {
   closePanel(doc);
   const win = doc.defaultView;
-  const backdrop = doc.createElement('div');
-  backdrop.className = 'share-sheet-backdrop';
-  const panel = doc.createElement('div');
+  const panel = doc.createElement('dialog');
   panel.className = 'share-sheet';
   panel.setAttribute('role', 'dialog');
   panel.setAttribute('aria-modal', 'true');
@@ -75,10 +74,31 @@ function openPanel(text, doc) {
   title.textContent = 'Challenge a friend';
   const preview = doc.createElement('p');
   preview.className = 'share-sheet-preview';
-  preview.textContent = text;
+  preview.textContent = text.split('\n')[0];
 
   const list = doc.createElement('div');
   list.className = 'share-sheet-options';
+  for (const [label, content] of [['Copy link', text.split('\n').at(-1)], ['Copy message', text]]) {
+    const copy = doc.createElement('button');
+    copy.type = 'button';
+    copy.className = 'share-sheet-option is-copy';
+    copy.textContent = label;
+    copy.addEventListener('click', async () => {
+      try {
+        await copyText(content, doc);
+        copy.textContent = 'Copied ✓';
+        setTimeout(() => { copy.textContent = label; }, 2200);
+      } catch {
+        const field = doc.createElement('textarea');
+        field.readOnly = true;
+        field.value = content;
+        field.setAttribute('aria-label', 'Select and copy manually');
+        preview.replaceChildren(field);
+        field.select();
+      }
+    });
+    list.append(copy);
+  }
   for (const link of shareLinks(text)) {
     const a = doc.createElement('a');
     a.className = `share-sheet-option is-${link.id}`;
@@ -91,19 +111,6 @@ function openPanel(text, doc) {
     a.addEventListener('click', () => setTimeout(() => closePanel(doc), 0));
     list.append(a);
   }
-  const copy = doc.createElement('button');
-  copy.type = 'button';
-  copy.className = 'share-sheet-option is-copy';
-  copy.textContent = 'Copy message';
-  copy.addEventListener('click', async () => {
-    try {
-      await copyText(text, doc);
-      copy.textContent = 'Copied ✓';
-    } catch {
-      copy.textContent = 'Couldn’t copy';
-    }
-  });
-  list.append(copy);
   if (typeof win?.navigator?.share === 'function') {
     const more = doc.createElement('button');
     more.type = 'button';
@@ -111,7 +118,7 @@ function openPanel(text, doc) {
     more.textContent = 'More…';
     more.addEventListener('click', async () => {
       closePanel(doc);
-      try { await win.navigator.share({ text }); } catch { /* dismissed */ }
+      try { await nativeShare(win, text); } catch { /* dismissed */ }
     });
     list.append(more);
   }
@@ -124,11 +131,14 @@ function openPanel(text, doc) {
   close.addEventListener('click', () => closePanel(doc));
 
   panel.append(close, title, preview, list);
-  backdrop.append(panel);
-  backdrop.addEventListener('click', (event) => { if (event.target === backdrop) closePanel(doc); });
-  backdrop.addEventListener('keydown', (event) => { if (event.key === 'Escape') closePanel(doc); });
-  doc.body.append(backdrop);
-  list.querySelector('a, button')?.focus();
+  panel.addEventListener('close', () => panel.remove(), { once: true });
+  panel.addEventListener('click', (event) => {
+    if (event.target !== panel) return;
+    const { left, right, top, bottom } = panel.getBoundingClientRect();
+    if (event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom) panel.close();
+  });
+  doc.body.append(panel);
+  panel.showModal();
 }
 
 /**
@@ -140,7 +150,7 @@ export async function shareChallenge(options = {}, doc = globalThis.document) {
   const win = doc.defaultView;
   if (prefersNativeSheet(win)) {
     try {
-      await win.navigator.share({ text });
+      await nativeShare(win, text);
       return 'shared';
     } catch (error) {
       if (error?.name === 'AbortError') return 'dismissed';

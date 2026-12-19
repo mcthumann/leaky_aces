@@ -75,7 +75,8 @@ import { classifyDrillDomain, decodeHandHistory, HAND_HISTORY_IMPORT_VERSION, ha
 import { renderImportArea } from './profile-ui.js';
 import { gradeHand, gtoTrend, handKey as gradeKey, highLevelLeaks, leakLessonNodes, playSources, spotForHand, uploadedReviews } from './leak-report.js';
 import { gtoChartHover, renderLeaksHome } from './leaks-ui.js';
-import { shareChallenge } from './share.js';
+import { pairCode, pickTag, readPickTag, replayPair } from './pair-challenge.js';
+import { copyText, shareChallenge } from './share.js';
 import { isSampleHand, nextProfileDrill, profileDrillSpot } from './profile-practice.js';
 import { buildProfileSummary, generateProfileSummary, onDeviceAiAvailability } from './profile-summary.js';
 import { createAccountClient } from './account.js';
@@ -92,7 +93,7 @@ import { dealFiftyFifty, gradeFiftyFifty, FIFTY_TEMPLATES } from './fifty-fifty.
 import { buildFiftyLibrary, dealPostflop, LATE_PACK_URL, postflopTopic } from './fifty-postflop.js';
 import { renderFifty } from './fifty-ui.js';
 import {
-  DAILY_COUNT, DAILY_EPOCH, dailySetForDate, formatDailyShareText,
+  DAILY_COUNT, DAILY_EPOCH, MAX_DAILY_POINTS, dailySetForDate, formatDailyShareText,
   isValidDateString, scoreDailyDecision, summarizeDailyRun, utcDateString,
 } from './daily-puzzles.js';
 import {
@@ -121,6 +122,7 @@ const STORAGE_COACH_KEY = 'rangelab.coachLog';
 const STORAGE_COACH_VOICE = 'rangelab.coachVoice';
 // The 50/50 tab's running score: pairs matched right, pairs played, the streak and the best streak.
 const STORAGE_FIFTY_KEY = 'rangelab.fifty.v1';
+const STORAGE_SENT_PAIRS = 'leakyaces.sentPairs.v1';
 // The UTC puzzle date on which the "play today's Daily" prompt last opened, so it shows once a day.
 const STORAGE_DAILY_PROMPT_KEY = 'rangelab.dailyPrompt.v1';
 
@@ -2088,17 +2090,17 @@ function advanceDailyPuzzle() {
   const anyUnanswered = nextIdx !== -1 ? nextIdx : run.entries.findIndex((e) => !e);
   if (anyUnanswered !== -1) {
     loadDailyPuzzle(anyUnanswered, { openReview: false });
-  } else if (set.date === utcDateString()) {
-    S.daily.liveFeedback = null;
-    S.boards.data.daily = null;
-    openBoards('daily');
   } else {
-    S.daily.view = 'summary';
-    S.daily.liveFeedback = null;
-    S.analysisDismissed = true;
-    render({ animate: false });
-    void loadDailyBoard(set.date, run);
+    showDailyResults();
   }
+}
+
+function showDailyResults() {
+  S.daily.view = 'summary';
+  S.daily.liveFeedback = null;
+  S.analysisDismissed = true;
+  S.boards.data.daily = null;
+  void loadDailyBoard(S.daily.date, dailyRunFor(S.daily.date));
 }
 
 // The Daily results page adds the day's number and total score to the challenge (never the hands).
@@ -2107,7 +2109,7 @@ function challengeDailyScore() {
   const run = dailyRunFor(S.daily.set.date);
   if (!run?.completed) return null;
   const summary = summarizeDailyRun(run.entries);
-  return { number: S.daily.set.number, points: summary.totalPoints, maxPoints: summary.maxPoints };
+  return { date: S.daily.set.date, number: S.daily.set.number, points: summary.totalPoints, maxPoints: summary.maxPoints };
 }
 
 async function copyDailyShare() {
@@ -2118,24 +2120,14 @@ async function copyDailyShare() {
   const lb = S.daily.leaderboard;
   const ranked = lb?.status === 'ready' && lb.date === set.date && lb.myRank;
   const text = formatDailyShareText({
+    date: set.date,
     number: set.number,
     summary,
     rank: ranked ? lb.myRank : null,
     players: ranked ? lb.totalPlayers : null,
   });
   try {
-    if (navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(text);
-    } else {
-      const ta = document.createElement('textarea');
-      ta.value = text;
-      ta.style.position = 'fixed';
-      ta.style.opacity = '0';
-      document.body.append(ta);
-      ta.select();
-      document.execCommand('copy');
-      ta.remove();
-    }
+    await copyText(text);
     S.daily.shareCopied = true;
     clearTimeout(S.daily.shareTimer);
     S.daily.shareTimer = setTimeout(() => {
@@ -2143,7 +2135,9 @@ async function copyDailyShare() {
       if (S.mode === 'daily' && S.daily.view === 'summary') render({ animate: false });
     }, 2600);
     render({ animate: false });
-  } catch { /* clipboard denied */ }
+  } catch {
+    if (S.mode === 'daily' && S.daily.set === set) void shareChallenge({ daily: challengeDailyScore() });
+  }
 }
 
 async function syncDailyLeaderboard(run) {
@@ -3411,6 +3405,13 @@ function loadFiftyLibrary(url) {
   return fiftyPacks.get(url);
 }
 async function nextFiftyPair(F) {
+  if (F.challenge) {
+    return replayPair(F.challenge, {
+      loadPreflop: loadGtopenPreflop,
+      solve: spot => exactBenchmark(spot, S.gtopenPreflop),
+      loadGroups: street => loadFiftyLibrary(street === 'flop' ? FLOP_PACK_URL : LATE_PACK_URL),
+    });
+  }
   if (!F.streets?.length) F.streets = ['preflop', 'flop', 'turn', 'river'];
   const street = F.nodeId ? getGraphNode(F.nodeId).street
     : F.streets.splice(Math.floor(Math.random() * F.streets.length), 1)[0];
@@ -3442,8 +3443,27 @@ function startFocusSet(nodeId) {
   S.fiftyPractice = { nodeId, topic: topic.title, goal: 3, seen: [], score: { right: 0, played: 0, streak: 0, best: 0 } };
   setRoom('fifty');
 }
+function sendPair() {
+  const { deal, picks, friend } = currentFifty();
+  if (!deal || !picks?.every(Boolean)) return;
+  const right = gradeFiftyFifty(deal, picks).right.filter(Boolean).length;
+  const code = pairCode(deal);
+  const tag = pickTag(code, picks.map(p => deal.plays.indexOf(p)).join(''));
+  // Keep a bounded device-local record so opening a reply needs no replay.
+  const recent = readStoredJson(STORAGE_SENT_PAIRS, []).filter(entry => entry.code !== code);
+  writeStoredJson(STORAGE_SENT_PAIRS, [{ code, tag }, ...recent.slice(0, 19)]);
+  void shareChallenge({ pair: { code, right, tag, reply: Boolean(friend) } });
+}
+
+function leaveChallenge() {
+  S.fiftyPractice = null;
+  syncUrl();
+  dealFifty();
+}
+
 function dealFifty() {
   const F = currentFifty();
+  if (F.challenge && F.deal) return leaveChallenge();
   if (F.goal && F.score.played >= F.goal) return setRoom('profile');
   if (F.loading) return;
   if (F.failed) {
@@ -3458,11 +3478,12 @@ function dealFifty() {
   F.peek = false;
   if (S.mode === 'fifty') render({ animate: false });
   nextFiftyPair(F).catch((error) => { console.error(error); return null; }).then((deal) => {
-    if (F.nodeId && F !== S.fiftyPractice) return;
+    if (F !== S.fifty && F !== S.fiftyPractice) return;
     F.loading = false;
     F.failed = !deal;
     F.deal = deal;
     if (deal) F.seen = [...F.seen.slice(-60), deal.key];
+    if (deal && F.returnPicks) F.picks = [...F.returnPicks].map(index => deal.plays[index]);
     if (S.mode === 'fifty') render({ animate: false });
   });
 }
@@ -3479,6 +3500,13 @@ function pickFifty(table, play) {
     return;
   }
   const { correct } = gradeFiftyFifty(F.deal, F.picks);
+  if (F.challenge) {
+    buzz(verdictPattern({ tone: correct ? 'good' : 'miss' }));
+    F.fresh = true;
+    render({ animate: false });
+    document.querySelector('.ff-next-big')?.focus({ preventScroll: true });
+    return;
+  }
   const streak = correct ? F.score.streak + 1 : 0;
   const newBest = streak > F.score.best;
   buzz(verdictPattern({ tone: correct ? 'good' : 'miss', streak, lostStreak: correct ? 0 : F.score.streak, newBest: newBest && !F.nodeId }));
@@ -3540,6 +3568,7 @@ function workspace() {
         run,
         summary,
         shareCopied: S.daily.shareCopied,
+        friendScore: S.daily.friend?.date === set.date ? S.daily.friend.points : null,
         leaderboard: S.daily.leaderboard?.date === set.date ? S.daily.leaderboard : null,
         account: S.account,
         handleDraft: S.daily.handleDraft,
@@ -3880,7 +3909,12 @@ function syncUrl() {
   try {
     const url = new URL(window.location.href);
     url.searchParams.set('room', S.mode);
-    if (S.mode === 'daily' && S.daily.date && S.daily.date !== utcDateString()) {
+    const pair = S.mode === 'fifty' && S.fiftyPractice?.challenge;
+    const daily = S.mode === 'daily' && S.daily.view !== 'board' && S.daily.date === S.daily.friend?.date;
+    if (!pair) url.searchParams.delete('pair');
+    if (!pair && !daily && /^#(vs|reply)=/.test(url.hash)) url.hash = '';
+    if (!daily) S.daily.friend = null;
+    if (S.mode === 'daily' && S.daily.date && (S.daily.date !== utcDateString() || daily)) {
       url.searchParams.set('date', S.daily.date);
     } else {
       url.searchParams.delete('date');
@@ -4233,6 +4267,8 @@ function onClick(event) {
     const button = el('[data-fifty-pick]');
     return pickFifty(Number(button.dataset.fiftyPick), button.dataset.fiftyPlay);
   }
+  if (el('[data-command="send-pair"]')) return sendPair();
+  if (el('[data-command="leave-challenge"]')) return leaveChallenge();
   if (el('[data-command="fifty-next"]')) return dealFifty();
   if (el('[data-command="fifty-why"]')) return toggleFifty('why');
   if (el('[data-command="fifty-peek"]')) return toggleFifty('peek');
@@ -4356,13 +4392,7 @@ function onClick(event) {
     }
     case 'cancel-raise': toggleRaise(false); break;
     case 'daily-next-puzzle': advanceDailyPuzzle(); break;
-    case 'daily-show-summary':
-      S.daily.view = 'summary';
-      S.daily.liveFeedback = null;
-      S.analysisDismissed = true;
-      render({ animate: false });
-      void loadDailyBoard(S.daily.date, dailyRunFor(S.daily.date));
-      break;
+    case 'daily-show-summary': showDailyResults(); break;
     case 'daily-copy-share': void copyDailyShare(); break;
     case 'share-challenge': void shareChallenge({ daily: challengeDailyScore() }); break;
     case 'dismiss-analysis': S.analysisDismissed = true; render({ animate: false }); break;
@@ -4784,7 +4814,7 @@ function replayHandInTrainer(handId, site) {
 }
 
 function onKey(event) {
-  if (document.querySelector('.hl-dialog[open]')) return;
+  if (document.querySelector('.hl-dialog[open], .share-sheet[open]')) return;
   // Escape closes the Coach's pop-up over My game (unless a dialog of its own is open).
   if (S.mode === 'coach' && event.key === 'Escape' && !document.querySelector('dialog[open]')) { event.preventDefault(); return closeLeakCoach(); }
   // 50/50 tab: W or ? opens the explanation, Escape shows the tables behind the pop-up.
@@ -4873,6 +4903,22 @@ function onKey(event) {
     if (action) play(action.play ?? action.id);
   }
   if (event.key === ' ' && S.replaySkippable && !event.target?.closest?.('button, summary')) { event.preventDefault(); skipPlayback(); }
+}
+
+function readChallenge(params) {
+  const room = params.get('room');
+  const fragment = new URLSearchParams(window.location.hash.slice(1));
+  const score = fragment.get('vs');
+  if (room === 'daily' && params.has('date') && /^\d{1,4}$/.test(score) && Number(score) <= MAX_DAILY_POINTS) {
+    S.daily.friend = { date: params.get('date'), points: Number(score) };
+  }
+  if (room === 'fifty' && params.has('pair')) {
+    // A separate one-off game. Never award streaks or Coach progress for replays.
+    const challenge = params.get('pair') || 'invalid';
+    const friend = readPickTag(challenge, fragment.get('reply') ?? score);
+    const sent = friend && fragment.has('reply') && readStoredJson(STORAGE_SENT_PAIRS, []).find(e => e.code === challenge);
+    S.fiftyPractice = { challenge, friend, returnPicks: sent && readPickTag(challenge, sent.tag), seen: [] };
+  }
 }
 
 function init() {
@@ -5012,8 +5058,19 @@ function init() {
     clearTimeout(graphResizeTimer);
     graphResizeTimer = setTimeout(() => drawGraphEdges(root()), 80);
   });
-  const room = new URLSearchParams(window.location.search).get('room');
-  const dailyDateParam = new URLSearchParams(window.location.search).get('date');
+  const params = new URLSearchParams(window.location.search);
+  const room = params.get('room');
+  const dailyDateParam = params.get('date');
+  readChallenge(params);
+  // Opening a reply in the original tab can change only the fragment.
+  window.addEventListener('hashchange', () => {
+    if (!/^#(vs|reply)=/.test(window.location.hash)) return;
+    const current = new URLSearchParams(window.location.search);
+    if ((S.mode === 'fifty' && S.fiftyPractice?.challenge) || (S.mode === 'daily' && current.has('date'))) {
+      readChallenge(current);
+      render({ animate: false });
+    }
+  });
   const view = new URLSearchParams(window.location.search).get('view');
   if (view === 'learn' || view === 'my' || view === 'map') S.graphView = view;
   else if (view === 'guide') S.graphView = 'my';

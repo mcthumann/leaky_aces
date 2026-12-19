@@ -10,6 +10,7 @@ const files = [
   'manifest.webmanifest',
   'sw.js',
   'favicon.svg',
+  'challenge.png',
   'icon-maskable.svg',
   'styles.css',
   'explorer.css',
