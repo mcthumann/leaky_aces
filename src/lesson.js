@@ -6,7 +6,7 @@
 // Pure text from the spot, the strategy result and the measured numbers.
 import { getBoardTexture, isInPosition, positionsFor } from './game.js';
 import { handKind } from './hand-read.js';
-import { heroDraws } from './simulation.js';
+import { heroDraws, pairedBoardTwoPair } from './simulation.js';
 import { advantages, factsFor } from './spot-facts.js';
 import { rangeCombos } from './reasoning.js';
 import { bucketPlayWords, standingWords } from './fact-lines.js';
@@ -49,7 +49,8 @@ export function handWords(hero, board) {
       : draws.straight === 'gutshot' ? 'a gutshot' : '';
   if (MADE[kind]) {
     const strongFlush = kind === 'straights' && draws.flush ? 'a made straight with a flush redraw' : '';
-    return strongFlush || (drawText && kind !== 'flushes' ? `${MADE[kind]} with ${drawText}` : MADE[kind]);
+    const made = pairedBoardTwoPair(hero, board) ?? MADE[kind];
+    return strongFlush || (drawText && kind !== 'flushes' ? `${made} with ${drawText}` : made);
   }
   // "Queen-high" only when the hole card is the hand's top card: 3-2 on A-K-7 is not "three-high".
   const high = [...hero].sort((a, b) => rv(b) - rv(a))[0];
@@ -63,7 +64,13 @@ export function boardWords(board, street) {
   if (board.length < 3) return '';
   const texture = getBoardTexture(board);
   const shown = board.map(cardText).join(' ');
-  const word = { paired: 'paired', monotone: 'monotone', wet: 'wet', dry: 'dry' }[texture] ?? '';
+  // The texture is read from the flop; later cards can change the suits. "Monotone" means three
+  // cards of one suit: four of a suit is a four-flush, and three of a suit on four or five cards a
+  // three-flush (weird-spots audit: K-Q-7-2-3 with four hearts was called "monotone").
+  const suitMax = Math.max(...[...'shdc'].map((suit) => board.filter((card) => card[1] === suit).length));
+  const flushWord = suitMax >= 5 ? 'five-flush' : suitMax === 4 ? 'four-flush'
+    : suitMax === 3 && board.length > 3 && texture === 'monotone' ? 'three-flush' : '';
+  const word = flushWord || ({ paired: 'paired', monotone: 'monotone', wet: 'wet', dry: 'dry' }[texture] ?? '');
   return `${word ? `a ${word} ` : 'a '}${shown} ${street}`;
 }
 
@@ -244,7 +251,8 @@ function lessonCore({ spot, result, best, mine = null, tone = null, nums = {} })
       const weakWhy = !weak ? '' : vs
         ? (bluffs >= 0.2 ? ` ${pc(bluffs)} of ${oppRange} after this bet is draws and hands with no pair that ${hand} beats.` : '')
         : ` ${cap(oppRange)} is wider and weaker than it looks after this bet, so ${hand} has enough equity to continue.`;
-      const text = close ? `${cap(hand)} on ${boardText}: ${why}` : `${cap(hand)} on ${boardText} is good enough to call: ${why}${weakWhy}`;
+      const beaten = strong && vs?.better >= 0.005 ? ` ${pc(vs.better) === '0%' ? 'Under 1%' : pc(vs.better)} of the hands that bet beat you${vs.betterExamples?.length ? ` (${list(vs.betterExamples)})` : ''}.` : '';
+      const text = close ? `${cap(hand)} on ${boardText}: ${why}` : `${cap(hand)} on ${boardText} is good enough to call: ${why}${weakWhy}${beaten}`;
       if (missed && m === 'fold') return { text: `Folding gives up a profitable call. ${text}`, rule: 'Call when the price is lower than your equity against their betting range.' };
       if (missed && (m === 'raise' || m === 'shove')) return { text: `${m === 'shove' ? 'Going all-in' : 'Raising'} with ${hand} folds out the worse hands you beat and gets called by the better ones. ${text}`, rule: 'Medium hands call; raising them only isolates you against better hands.' };
       return { text: tail(text), rule: 'Call when your equity beats the price; raise only hands that want a bigger pot.' };
@@ -291,6 +299,11 @@ function lessonCore({ spot, result, best, mine = null, tone = null, nums = {} })
         }
       }
       rule = 'Strong hands sometimes check to keep weaker hands and bluffs in.';
+    } else if (drawing && street !== 'river') {
+      // A real draw has equity (an open-ender is about a third to the river): it checks because a bet
+      // does not win enough by folds here, not because it has nothing.
+      text = `${cap(hand)} on ${boardText} has real equity as a draw, but a bet here does not fold out enough to beat checking, so check and see the next card.${evLine}`;
+      rule = 'Draws can check when a bet does not win enough by folds; the draw keeps its equity.';
     } else {
       text = `${cap(hand)} on ${boardText} has little equity, and a bet here does not fold out enough better hands to pay for itself, so check.`;
       if (vs) text = `${cap(hand)} on ${boardText}: ${pc(vs.better)} of ${oppRange} beats you, and a bet does not fold out enough of it to pay for itself, so check.${evLine}`;
@@ -309,14 +322,24 @@ function lessonCore({ spot, result, best, mine = null, tone = null, nums = {} })
     let rule;
     const valueHand = strong || kind === 'overpairs' || (kind === 'top pair' && street !== 'river');
     if (valueHand) {
-      text = `${cap(hand)} on ${boardText} is near the top of your range, and ${oppRange} has many worse hands that call${size ? ` a ${size}% pot bet` : ''}, so bet for value${street === 'river' ? '' : ' and to deny equity to overcards and draws'}.`;
+      // An overbet or all-in is called by few worse hands: never claim "many worse hands call" a bet
+      // several times the pot (weird-spots audit: "many worse hands can call a 1773% pot bet").
+      const huge = b === 'shove' || (size ?? 0) > 150;
+      const sizeWords = size ? ` a ${size}% pot ${b === 'shove' ? 'all-in' : 'bet'}` : '';
+      // Made hands this strong have little to protect: "deny equity to overcards" is for pairs.
+      const protect = street !== 'river' && !['full houses', 'quads or better', 'flushes', 'straights'].includes(kind);
+      text = huge
+        ? `${cap(hand)} on ${boardText} is near the top of your range. ${cap(sizeWords.trim())} is called mostly by the strongest hands in ${oppRange}, so it wins about what a smaller bet wins; the strategy uses it because those hands still pay.`
+        : `${cap(hand)} on ${boardText} is near the top of your range, and ${oppRange} has many worse hands that call${sizeWords}, so bet for value${protect ? ' and to deny equity to overcards and draws' : ''}.`;
       if (vs) {
         const nothing = vs.worseAir + vs.worseDraws;
         const where = topOfRange ? 'is near the top of your range and ' : '';
         const such = vs.worseMadeExamples?.length ? ` such as ${list(vs.worseMadeExamples)}` : '';
-        const callers = vs.worsePairs >= 0.12 ? `, including ${pc(vs.worsePairs)} worse made hands${such} that can call${size ? ` a ${size}% pot bet` : ''}` : '';
-        const deny = street !== 'river' && nothing >= 0.25 ? ` ${cap(pc(nothing))} of it has no pair yet, and a bet makes those hands pay to see more cards or fold.` : '';
-        text = `${cap(hand)} on ${boardText} ${where}beats ${pc(vs.worse)} of ${oppRange}${callers}, so bet${callers ? ' for value' : ''}.${deny}`;
+        const callers = !huge && vs.worsePairs >= 0.12 ? `, including ${pc(vs.worsePairs)} worse made hands${such} that can call${sizeWords}` : '';
+        const deny = protect && nothing >= 0.25 ? ` ${cap(pc(nothing))} of it has no pair yet, and a bet makes those hands pay to see more cards or fold.` : '';
+        // Name what beats a strong hand (higher full houses, a better flush): it is never 100%.
+        const beaten = vs.better >= 0.005 ? ` ${pc(vs.better) === '0%' ? 'Under 1%' : pc(vs.better)} of it beats you${vs.betterExamples?.length ? ` (${list(vs.betterExamples)})` : ''}.` : '';
+        text = `${cap(hand)} on ${boardText} ${where}beats ${pc(vs.worse)} of ${oppRange}${callers}, so bet${callers ? ' for value' : ''}.${beaten}${deny}`;
       }
       rule = 'Bet strong hands for value when worse hands call.';
     } else if (medium && street !== 'river') {

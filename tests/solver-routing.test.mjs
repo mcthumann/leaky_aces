@@ -7,7 +7,9 @@ import { calculateStrategy, createDatasetProvider, evaluateCustomSizing, strateg
 import { solverConfidenceBadge, strategyStudyContent } from '../src/ui.js';
 
 const spot = createSpot('river-bluff-catch');
-const actions = legalActions(spot).map((action) => ({ ...action, ev: 0, frequency: action.id === 'call' ? 100 : 0 }));
+// A real call/fold/raise panel (an all-zero panel facing a bet reads as not evaluated).
+const EVS = { fold: 0, call: 1.25, raise: -0.6, 'all-in': -4 };
+const actions = legalActions(spot).map((action) => ({ ...action, ev: EVS[action.id] ?? -1, frequency: action.id === 'call' ? 100 : 0 }));
 const verified = { actions, solverOrigin: 'verified', source: 'Verified river reference', solverMeta: { exploitabilityPct: 0.2 } };
 const imported = createDatasetProvider({ name: 'Imported reference', spots: [{ match: strategyMatch(spot), ...verified, source: undefined }] });
 

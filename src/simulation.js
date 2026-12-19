@@ -258,6 +258,28 @@ export function heroMadeHand(hole, board) {
   return result(pair === boardRanks[0] ? 'top pair' : 'weaker pairs', pair);
 }
 
+const PLURAL_RANK = { 14: 'aces', 13: 'kings', 12: 'queens', 11: 'jacks', 10: 'tens', 9: 'nines', 8: 'eights', 7: 'sevens', 6: 'sixes', 5: 'fives', 4: 'fours', 3: 'threes', 2: 'twos' };
+/**
+ * On a paired board, a hand that pairs one more card holds two pair: the board's pair and its own.
+ * Its kind (strength, ranges) stays the pair the hole cards make, but it is named as the two pair
+ * it is, never "a pair below top pair" (A-5 on 3-Q-Q-5 is two pair, queens and fives).
+ * Returns "two pair, queens and fives (the queens are on the board)" or null.
+ */
+export function pairedBoardTwoPair(hole, board) {
+  if (hole.length !== 2 || board.length < 3) return null;
+  const made = evaluateHand([...hole, ...board]);
+  if (made.category !== 2) return null;
+  const mine = heroMadeHand(hole, board);
+  // Pocket pairs keep their names (an underpair on 10-10-4 is still an underpair).
+  if (!['top pair', 'weaker pairs'].includes(mine.kind)) return null;
+  const counts = new Map();
+  for (const card of board) counts.set(rankValue(card), (counts.get(rankValue(card)) ?? 0) + 1);
+  const boardPairs = [...counts].filter(([, n]) => n >= 2).map(([r]) => r).sort((a, b) => b - a);
+  if (!boardPairs.length) return null;
+  const [high, low] = [boardPairs[0], mine.pairRank].sort((a, b) => b - a);
+  return `two pair, ${PLURAL_RANK[high]} and ${PLURAL_RANK[low]} (the ${PLURAL_RANK[boardPairs[0]]} are on the board)`;
+}
+
 /** The made hand in a few words: "top pair", "an overpair", "a set", "no pair". */
 export const MADE_HAND_WORDS = {
   'quads or better': 'quads or better', 'full houses': 'a full house', flushes: 'a flush', straights: 'a straight',

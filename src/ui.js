@@ -234,16 +234,16 @@ export function actionMixTable(result, { prior = new Map(), chosenId = null } = 
       const chosen = action.id === chosenId;
       const highlight = chosen ? ' action-chosen' : action === recommended ? ' action-recommended' : '';
       const frequency = action.offTree ? '—' : result.exact ? `${action.frequency}%` : percentage(action.frequency);
-      const ev = action.offTree ? '—' : `${action.evModel ? '≈' : ''}${signedEv(action.ev)}`;
-      const bestEV = !action.offTree && !action.evModel && action.ev === maxEV && action.ev > 0;
-      const note = action.offTree ? 'Outside the modeled tree' : action.evModel ? 'Separate shove EV estimate using possible calls and folds' : '';
+      const ev = action.offTree || result.notEvaluated ? '—' : `${action.evModel ? '≈' : ''}${signedEv(action.ev)}`;
+      const bestEV = !result.notEvaluated && !action.offTree && !action.evModel && action.ev === maxEV && action.ev > 0;
+      const note = result.notEvaluated ? 'Not evaluated' : action.offTree ? 'Outside the modeled tree' : action.evModel ? 'Separate shove EV estimate using possible calls and folds' : '';
       return `<div class="action-row tone-${actionTones[action.id] || 'violet'}${highlight}" ${showTrack ? `data-distribution-action="${safe(action.id)}" data-frequency="${action.frequency}" data-prior-frequency="${prior.get(action.id)?.frequency ?? (prior.size ? 0 : action.frequency)}"` : ''} role="row">
         <span class="action-name" role="rowheader">${actionLabel(action)}${chosen ? '<small class="action-you">You</small>' : ''}</span>
         <span class="action-frequency" role="cell"><span>${frequency}</span>${showTrack ? '<i class="action-frequency-track" aria-hidden="true"></i>' : ''}</span>
         <span class="action-ev${bestEV ? ' best-ev' : ''}" role="cell" ${note ? `title="${note}"` : ''}>${ev}</span>
       </div>`;
     }).join('')}
-  </div>${roundedTie ? '<p class="mix-ev-note">Some mixed actions have the same EV to two decimals. The strategy can still use them at different rates.</p>' : ''}`;
+  </div>${result.notEvaluated ? '<p class="mix-ev-note"><b>Not evaluated.</b> No EV was computed for this decision, so these rows are not a grade.</p>' : ''}${result.solverMeta?.headsUpOnly ? '<p class="mix-ev-note"><b>Heads-up approximation.</b> Only one opponent is modeled in this multiway pot, so this spot is not graded.</p>' : ''}${roundedTie ? '<p class="mix-ev-note">Some mixed actions have the same EV to two decimals. The strategy can still use them at different rates.</p>' : ''}`;
 }
 
 export function distributionPanel(result, previous, deltaReason, { editorOpen = false, canEdit = true, showEditor = true } = {}) {
@@ -366,7 +366,7 @@ function strategySource(result) {
   if (result.exploitActive) return `Exploit estimate vs ${result.exploit?.profileLabel ?? 'opponent profile'}`;
   if (result.solverOrigin === 'illustrative') return 'Illustrative strategy';
   const source = result.exact ? (meta?.algorithm === 'postflop-solver DCFR' && !meta.precomputed ? 'Live heads-up solve' : result.source)
-    : meta?.algorithm === 'DCFR' ? (result.multiwayEstimate ? 'Multiway approximation' : 'DCFR subgame estimate')
+    : meta?.algorithm === 'DCFR' ? (result.multiwayEstimate ? 'Heads-up approximation (multiway, not graded)' : 'DCFR subgame estimate')
       : meta?.algorithm === 'GTO-169-Chart' ? 'Preflop chart estimate' : result.source || 'Training estimate';
   return result.grouped || meta?.projectedWagers ? `${source} · Sizes grouped` : source;
 }

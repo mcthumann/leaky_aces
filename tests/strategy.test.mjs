@@ -129,7 +129,7 @@ test('directional sanity: the button opens a marginal hand more often than UTG',
 test('changing information moves the distribution (the core visual mechanic)', () => {
   const spot = createSpot('flop-dry-cbet');
   const before = calculateStrategy(spot).actions.map((a) => a.frequency);
-  for (const patch of [{ texture: 'wet' }, { effectiveStack: 20 }, { heroCards: ['5c', '4c'] }]) {
+  for (const patch of [{ texture: 'wet' }, { effectiveStack: 20 }, { heroCards: ['7c', '6c'] }]) {
     const after = calculateStrategy(updateSpot(spot, patch)).actions.map((a) => a.frequency);
     assert.notDeepEqual(after, before, `patch ${JSON.stringify(patch)} did not move the distribution`);
   }
@@ -139,7 +139,8 @@ function datasetFor(spotId, name = 'Unit test solver') {
   const spot = createSpot(spotId);
   const legal = legalActions(spot);
   const share = Math.floor(100 / legal.length);
-  const actions = legal.map((a, i) => ({ id: a.id, size: a.size, frequency: i === 0 ? 100 - share * (legal.length - 1) : share, ev: i * 0.1 }));
+  // Equal EVs: a mix the record may keep as it is (postflop frequencies follow EVs, coherentFrequencies).
+  const actions = legal.map((a, i) => ({ id: a.id, size: a.size, frequency: i === 0 ? 100 - share * (legal.length - 1) : share, ev: 1.5 }));
   return { spot, dataset: { name, spots: [{ match: strategyMatch(spot), actions, summary: 'From solver.', pivot: 'Solver pivot.' }] } };
 }
 

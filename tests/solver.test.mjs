@@ -79,9 +79,12 @@ test('real poker spot sanity: river bluff-catch calls, 3-way middle pair calls, 
   assert.ok(freq(river, 'call') >= 80, `Expected AQ to call river bluff-catch, got ${JSON.stringify(river.actions)}`);
   assert.equal(freq(river, 'fold'), 0);
 
-  // 3-Way Middle Seat Defense (Qh 9h on Kc 9d 5s facing 3 BB): calls, higher EV than raise!
+  // 3-Way Middle Seat Defense (Qh 9h on Kc 9d 5s facing 3 BB): the estimate plays one opponent, so a
+  // multiway pot is a heads-up approximation that is never graded; calling still beats raising.
   const mid3 = calculateStrategy(buildSpotFromGraphNode('fl-srp-3way-middle', 100));
-  assert.ok(freq(mid3, 'call') >= 80, `Expected 3-way middle pair to call, got ${JSON.stringify(mid3.actions)}`);
+  assert.equal(mid3.solverMeta.headsUpOnly, true);
+  assert.match(mid3.solverMeta.gradeWarning, /heads-up approximation, not a grade/);
+  assert.equal(mid3.confidence.bars, 1);
   assert.ok(evOf(mid3, 'call') >= evOf(mid3, 'raise'), 'Call EV should beat Raise EV for middle pair 3-way');
 
   // Custom slider on postflop solves 1-sizing constrained DCFR Nash equilibrium
