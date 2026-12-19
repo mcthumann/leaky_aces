@@ -99,6 +99,8 @@ import {
   renderDailyHeader, renderDailyReviewBanner, renderDailyScorecard,
 } from './daily-ui.js';
 import { applyStreak, createBoards, normalizeStreaks, streakKind } from './leaderboards.js';
+import { FIFTY_PAIR_TOKENS, award, decisionTokens, markVisit, normalizePremium } from './premium.js';
+import { premiumDialog, tokenCounter } from './premium-ui.js';
 import { flameSvg, leaderboardPageHtml } from './leaderboards-ui.js';
 import { countsTowardUnlock, handGate, renderLockedLeaks, unlockNudge } from './hand-gate.js';
 
@@ -168,6 +170,8 @@ const localFiles = readStoredJson(STORAGE_FILES_KEY, []).filter((file) => file.s
 const accountClient = createAccountClient();
 const boards = createBoards({ accountClient, currentUser: () => S.account.user });
 const STORAGE_RANKED_STREAKS = 'rangelab.rankedStreaks';
+// Premium preview (docs/PREMIUM_PLAN.md): this month's tokens, the day streak, and the preview flags.
+const STORAGE_PREMIUM = 'leakyaces.premium.v1';
 const STORAGE_SEEN_RANKS = 'rangelab.boardSeenRanks';
 // A new player's first decisions come without mid-hand quizzes or the Daily pop-up: those assume
 // ranges and pot odds, which the first-decisions course has only just introduced.
@@ -288,6 +292,7 @@ const S = {
   leaksView: { source: localHands.length ? 'uploaded' : 'app', range: 100 },
   tutor: { scope: null, lesson: null, log: readStoredJson(STORAGE_COACH_KEY, []), topicsOpen: false, history: [], gameOpen: false },
   // 50/50 tab: the pair on screen, the player's picks once they answer, and the score.
+  premium: { ...markVisit(normalizePremium(readStoredJson(STORAGE_PREMIUM, null))), open: false, flash: 0 },
   fifty: { deal: null, picks: null, loading: false, failed: false, newBest: false, seen: [], score: readStoredJson(STORAGE_FIFTY_KEY, { right: 0, played: 0, streak: 0, best: 0 }) },
   activeSiteGuide: 'pokerstars',
   heroFilter: '',
@@ -1686,6 +1691,7 @@ function withSizeGrade(feedback, raw) {
 // ---------- ranked streaks and leaderboards ----------
 // Counts a graded decision toward the preflop or postflop ranked streak, and sends a new best.
 function rankStreak(feedback) {
+  earnTokens(decisionTokens(feedback));
   const step = applyStreak(S.streaks, feedback);
   if (!step) return feedback;
   S.streaks = step.streaks;
@@ -1693,6 +1699,20 @@ function rankStreak(feedback) {
   writeStoredJson(STORAGE_RANKED_STREAKS, S.streaks);
   if (step.newBest) queueStreakSubmit(step.kind);
   return { ...feedback, ranked: { kind: step.kind, points: step.points, run: step.run, best: step.best, newBest: step.newBest, lost: step.lost } };
+}
+
+// Premium preview: adds tokens (times the day-streak multiplier) and flashes them on the counter.
+function earnTokens(base) {
+  const { open, flash, ...stored } = S.premium;
+  const { state, earned } = award(stored, base);
+  S.premium = { ...state, open, flash: earned };
+  writeStoredJson(STORAGE_PREMIUM, state);
+}
+function savePremium(changes) {
+  const { open, flash, ...stored } = { ...S.premium, ...changes };
+  S.premium = { ...stored, open, flash: 0 };
+  writeStoredJson(STORAGE_PREMIUM, stored);
+  render({ animate: false });
 }
 
 // A climbing streak sets a new best on every decision, so send it once the player pauses or misses.
@@ -3474,6 +3494,7 @@ function pickFifty(table, play) {
   buzz(verdictPattern({ tone: correct ? 'good' : 'miss', streak, lostStreak: correct ? 0 : F.score.streak, newBest: newBest && !F.nodeId }));
   F.score = { right: F.score.right + (correct ? 1 : 0), played: F.score.played + 1, streak, best: Math.max(F.score.best, streak) };
   if (!F.nodeId) {
+    if (correct) earnTokens(FIFTY_PAIR_TOKENS);
     writeStoredJson(STORAGE_FIFTY_KEY, F.score);
     F.newBest = newBest;
     if (newBest) queueStreakSubmit('fifty');
@@ -3743,16 +3764,18 @@ function render({ animate = true } = {}) {
   const editorScroll = el.querySelector('#scenario-editor .explorer-dialog-content')?.scrollTop;
   const analysisScroll = el.querySelector('.analysis-modal-grid')?.scrollTop;
   const coachScroll = el.querySelector('.coach-thread')?.scrollTop;
-  const html = `<div class="app-shell${S.fourColorDeck ? ' four-color-deck' : ''}">
-    ${sidebar(navMode(), S.players, S.account)}
+  const premiumScroll = el.querySelector('#premium-dialog .pm-content')?.scrollTop;
+  const html = `<div class="app-shell${S.fourColorDeck ? ' four-color-deck' : ''}${S.premium.goldRim ? ' gold-rim' : ''}">
+    ${sidebar(navMode(), S.players, S.account, tokenCounter(S.premium, S.premium.flash))}
     <div class="app-main">
       <main id="workspace" class="workspace" tabindex="-1">${workspace()}</main>
     </div>
   </div>
-  ${settingsDialog()}${S.glossaryOpen ? glossaryDialog() : ''}${S.leaksOpen ? leaksDialog() : ''}${S.account.dialogOpen ? accountDialog() : ''}${S.daily.promptOpen ? dailyPromptDialog() : ''}`;
+  ${settingsDialog()}${S.glossaryOpen ? glossaryDialog() : ''}${S.leaksOpen ? leaksDialog() : ''}${S.account.dialogOpen ? accountDialog() : ''}${S.daily.promptOpen ? dailyPromptDialog() : ''}${S.premium.open ? premiumDialog(S.premium) : ''}`;
   // The Coach re-renders when solver packs or the AI check arrive. When nothing on screen changed,
   // leave the page alone, so a reply being tapped or typed at that moment is not swapped out.
-  const quiet = !S.settingsOpen && !S.glossaryOpen && !S.account.dialogOpen && !S.leaksOpen && !S.daily.promptOpen;
+  S.premium.flash = 0;
+  const quiet = !S.premium.open && !S.settingsOpen && !S.glossaryOpen && !S.account.dialogOpen && !S.leaksOpen && !S.daily.promptOpen;
   if (S.mode === 'coach' && quiet && html === lastRenderedHtml && el.firstElementChild) return;
   lastRenderedHtml = html;
   const coachField = el.querySelector('[data-coach-form] input');
@@ -3786,6 +3809,12 @@ function render({ animate = true } = {}) {
     prompt?.addEventListener('close', () => { S.daily.promptOpen = false; });
   }
   el.querySelector('#leaks-dialog')?.addEventListener('close', () => { S.leaksOpen = false; });
+  if (S.premium.open) {
+    const dialog = el.querySelector('#premium-dialog');
+    if (!dialog?.open) dialog?.showModal();
+    dialog?.addEventListener('close', () => { S.premium.open = false; });
+    if (premiumScroll) dialog?.querySelector('.pm-content')?.scrollTo(0, premiumScroll);
+  }
   for (const group of closedGroups) el.querySelector(`[data-editor-group="${CSS.escape(group)}"]`)?.removeAttribute('open');
   for (const group of openGroups) el.querySelector(`[data-editor-group="${CSS.escape(group)}"]`)?.setAttribute('open', '');
   if (editorScroll) el.querySelector('#scenario-editor .explorer-dialog-content')?.scrollTo(0, editorScroll);
@@ -4304,6 +4333,11 @@ function onClick(event) {
     }
     case 'drill-mistakes': S.leaksOpen = true; render({ animate: false }); break;
     case 'close-leaks': S.leaksOpen = false; document.getElementById('leaks-dialog')?.close(); break;
+    case 'premium-open': S.premium.open = true; render({ animate: false }); break;
+    case 'premium-close': S.premium.open = false; document.getElementById('premium-dialog')?.close(); break;
+    case 'premium-subscribe': savePremium({ subscribed: true }); break;
+    case 'premium-cancel': savePremium({ subscribed: false }); break;
+    case 'premium-gold': savePremium({ goldRim: Boolean(el('[data-command]')?.checked) }); break;
     case 'close-daily-prompt': S.daily.promptOpen = false; document.getElementById('daily-prompt')?.close(); break;
     case 'daily-prompt-play': {
       S.daily.promptOpen = false;

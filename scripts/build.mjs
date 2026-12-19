@@ -22,6 +22,7 @@ const files = [
   'fifty.css',
   'leaks.css',
   'modern.css',
+  'premium.css',
   'src',
   'data',
   'LICENSE',

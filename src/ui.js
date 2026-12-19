@@ -129,7 +129,7 @@ function accountLinkButton(account) {
     : `<button class="nav-link nav-account" data-command="account-open" data-auth-mode="signin" aria-label="Sign in or create an account">${icon('user', 17)}<span>Sign in</span></button>`;
 }
 
-export function sidebar(mode, players = 9, account = null) {
+export function sidebar(mode, players = 9, account = null, extra = '') {
   const shortLabel = key => roomData[key].short;
   // The Coach is a pop-up over My game, so My game stays lit while it is open.
   const on = key => mode === key || (key === 'profile' && mode === 'coach');
@@ -145,7 +145,7 @@ export function sidebar(mode, players = 9, account = null) {
       </nav>
     </div>
     <div class="sidebar-bottom">
-      ${accountLinkButton(account)}
+      ${extra}${accountLinkButton(account)}
       <button class="nav-link nav-settings" data-command="settings" aria-label="Settings">${icon('settings', 17)}<span>Settings</span></button>
     </div>
   </aside>`;

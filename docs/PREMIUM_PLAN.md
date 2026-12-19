@@ -176,3 +176,13 @@ At $12 that leaves roughly $5–7 per subscriber after the free-month perk in th
 8. Monthly or weekly category winners? US-only shipping at first?
 9. Deep dive cap (100 a month) or unlimited?
 10. Which solver packs first: full ring preflop, all heads-up flops, or turn and river packs?
+
+## 11. Preview build (premium-plan branch only)
+
+A clickable preview lives on this branch and is published as a separate preview artifact, not the main Leaky Aces link or GitHub Pages:
+
+- **Token counter** in the sidebar (top of the screen on phones), with the streak multiplier badge and a "+N" flash when a decision earns tokens. Tokens follow §4: skill-based earning, the 1×–2× day-streak ladder, and a monthly reset. Stored on the device only (`leakyaces.premium.v1`).
+- **Premium screen** (tap the counter): the $12 paywall, the free-month line, the token rules and streak ladder, and the category prizes with merch mock-ups.
+- **Gold-rimmed cards**: a switch on the Premium screen puts the category-winner rim on every face-up card.
+
+What's faked: "Start Premium" takes no payment and only flips a local flag, and the free-month line ranks you against a fixed set of sample players until a shared board exists. Code: `src/premium.js`, `src/premium-ui.js`, `premium.css`, tests in `tests/premium.test.mjs`.
