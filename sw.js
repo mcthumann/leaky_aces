@@ -2,7 +2,7 @@
 // Uses network-first so live updates appear immediately, falling back to cache offline.
 const scopePath = new URL(self.registration.scope).pathname;
 const BUILD_REVISION = 'development';
-const CACHE_NAME = `rangelab-v48-${BUILD_REVISION}:${scopePath}`;
+const CACHE_NAME = `rangelab-v49-${BUILD_REVISION}:${scopePath}`;
 const ownsCache = (key) => key.startsWith('rangelab-v')
   && (key.endsWith(`:${scopePath}`) || (scopePath === '/' && /^rangelab-v\d+$/.test(key)));
 const PRECACHE_ASSETS = [
@@ -21,7 +21,7 @@ const PRECACHE_ASSETS = [
   './coach.css',
   './fifty.css',
   './leaks.css',
-  './modern.css',
+  './neon.css',
   './src/app.js',
   './src/ui.js',
   './src/verdict.js',
@@ -133,8 +133,12 @@ self.addEventListener('fetch', (event) => {
   if (url.pathname === '/api' || url.pathname.startsWith('/api/')
     || ['/signin-with-chatgpt', '/signout-with-chatgpt', '/callback'].includes(url.pathname)) return;
 
+  // Pages and the app's code and styles always check with the server (a cheap 304 when
+  // unchanged). Otherwise the browser could pair a fresh page with a stylesheet or script
+  // from its own cache, so one look or screen showed a fix and another didn't.
+  const fresh = request.mode === 'navigate' || /\.(?:html|js|mjs|css|webmanifest)$/.test(url.pathname);
   event.respondWith(
-    fetch(request, request.mode === 'navigate' ? { cache: 'no-cache' } : undefined)
+    fetch(request, fresh ? { cache: 'no-cache' } : undefined)
       .then((response) => {
         if (response && response.ok && response.type === 'basic'
           && !/\b(?:private|no-store)\b/i.test(response.headers.get('Cache-Control') || '')) {
