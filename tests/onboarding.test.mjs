@@ -37,3 +37,17 @@ test('first launch asks for experience first, then offers a direct 50/50 start',
   assert.match(html, /data-onboarding-level=[\s\S]+data-mode="fifty"/);
   assert.match(html, /data-command="onboarding-practice"/);
 });
+
+test('the welcome screen offers both looks before the experience choice', () => {
+  const html = renderOnboarding({ stage: 'level', preferences: {}, hands: [] });
+  assert.match(html, /Pick your look[\s\S]+value="classic"[^>]+checked[\s\S]+value="neon"[\s\S]+data-onboarding-level="new"/);
+  assert.equal((html.match(/data-theme-setting/g) ?? []).length, 2);
+});
+
+test('a new player without hands sees a ready-to-play screen until they tick an online room', () => {
+  const fresh = renderOnboarding({ stage: 'source', preferences: { skillLevel: 'new', sources: ['live'] }, hands: [] });
+  assert.match(fresh, /You’re ready to play[\s\S]+data-command="onboarding-practice"[\s\S]+data-command="basics-start"/);
+  assert.doesNotMatch(fresh, /hand-history-input/);
+  const online = renderOnboarding({ stage: 'source', preferences: { skillLevel: 'new', sources: ['pokerstars'] }, hands: [] });
+  assert.match(online, /Find your hand histories[\s\S]+hand-history-input/);
+});

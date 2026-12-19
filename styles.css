@@ -91,6 +91,58 @@ html {
 }
 
 .setup-level:hover { border-color: var(--accent); }
+
+/* Welcome screen: the look choice as two big previews, then experience with a card picture per
+   level. The previews reuse the Settings swatches (neon.css .theme-swatch-*). */
+.setup-welcome { gap: 22px; }
+.setup-welcome .setup-intro { justify-items: start; }
+.setup-hero-cards { display: inline-flex; gap: 4px; font-size: 20px; transform: rotate(-4deg); }
+.setup-hero-cards .ct { height: 2.1em; min-width: 1.6em; flex-direction: column; }
+.setup-hero-cards .ct + .ct { transform: rotate(8deg) translateY(2px); }
+.setup-step { display: grid; gap: 10px; }
+.setup-looks { display: grid; gap: 10px; margin: 0; padding: 0; min-inline-size: 0; border: 0; }
+.setup-looks legend { margin-bottom: 10px; padding: 0; font-size: 16px; font-weight: 650; }
+.setup-look-choices { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.setup-look { position: relative; display: grid; gap: 10px; padding: 10px; border-radius: 12px; border: 2px solid var(--border-subtle); background: var(--bg-raised); cursor: pointer; transition: border-color .15s, box-shadow .15s; }
+.setup-look:hover { border-color: var(--accent); }
+.setup-look input { position: absolute; opacity: 0; pointer-events: none; }
+.setup-look:has(input:checked) { border-color: var(--accent-bright); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-bright) 25%, transparent); }
+.setup-look:has(input:focus-visible) { outline: 2px solid var(--accent-bright); outline-offset: 3px; }
+.setup-look-preview { display: grid; place-items: center; height: 84px; border-radius: 9px; }
+.setup-look-cards { display: inline-flex; gap: 4px; font-size: 17px; }
+.setup-look-cards .ct { height: 2.1em; min-width: 1.6em; flex-direction: column; }
+.setup-look-neon .setup-look-cards .ct { box-shadow: 0 0 0 1px #c79b4a, 0 0 10px rgba(199, 125, 255, .55); }
+.setup-look-text { display: grid; gap: 2px; padding-right: 26px; }
+.setup-look-text strong { font-size: 16px; }
+.setup-look-text span { font-size: 12.5px; color: var(--text-muted); line-height: 1.35; }
+.setup-look-check { position: absolute; right: 12px; bottom: 14px; width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--border-subtle); }
+.setup-look:has(input:checked) .setup-look-check { border-color: var(--accent-bright); background: var(--accent-bright) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E") center / 13px no-repeat; }
+.setup-look-note { font-size: 12.5px; color: var(--text-muted); }
+.setup-welcome .setup-level { gap: 14px; min-height: 64px; padding: 10px 14px; }
+.setup-welcome .setup-level > svg { flex: none; color: var(--text-muted); }
+.setup-level-art { display: inline-flex; gap: 3px; flex: none; width: 58px; justify-content: center; font-size: 14px; }
+.setup-level-art .ct { height: 2.2em; min-width: 1.65em; flex-direction: column; }
+.setup-level-art .ct-suit { margin: 0; }
+.setup-level-text { display: grid; gap: 2px; flex: 1; min-width: 0; }
+.setup-level-text strong { font-size: 15px; }
+.setup-level-text span { font-size: 13px; color: var(--text-muted); }
+.setup-ready-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 8px; }
+.setup-ready-actions .button { min-height: 50px; justify-content: center; font-size: 15px; }
+.setup-ready .setup-intro { justify-items: start; }
+.setup-ready .setup-sources .setup-context { margin: -2px 0 10px; font-size: 13px; }
+.setup-welcome .setup-jump { padding-top: 18px; border-top: 1px solid var(--border-subtle); }
+.setup-welcome .setup-quick > span { display: grid; gap: 2px; flex: 1; text-align: left; }
+.setup-welcome .setup-quick small { font-size: 13px; font-weight: 500; opacity: .85; }
+@media (max-width: 560px) {
+  .setup-welcome { gap: 18px; }
+  .setup-look { padding: 8px; gap: 8px; }
+  .setup-look-preview { height: 66px; }
+  .setup-look-cards { font-size: 14px; }
+  .setup-look-text { padding-right: 22px; }
+  .setup-look-text strong { font-size: 15px; }
+  .setup-look-check { right: 8px; bottom: 10px; width: 18px; height: 18px; }
+  .setup-welcome .setup-quick { padding: 14px 16px; }
+}
 .setup-actions, .basics-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .setup-actions .button, .basics-actions .button { min-height: 42px; }
 .setup-field { display: grid; gap: 6px; font-size: 13px; color: var(--text-muted); }
@@ -259,7 +311,8 @@ html {
 .basics-board, .basics-hand { display: flex; align-items: center; gap: 10px; }
 .basics-board > span, .basics-hand > span { width: 46px; flex: none; font-size: 12px; font-weight: 700; color: var(--text-muted); }
 .basics-hand em { font-style: normal; font-size: 12px; font-weight: 800; color: var(--accent-bright); }
-.basics-hand.is-winner .basics-cards { border-radius: 6px; box-shadow: 0 0 0 2px var(--accent-bright); padding: 2px; }
+.basics-hand.is-winner .basics-cards { border-radius: 5px; outline: 2px solid var(--accent-bright); outline-offset: 3px; }
+.basics-hand.is-winner em { margin-left: 6px; }
 
 /* Actions: two groups of colored pills. */
 .basics-action-groups { display: grid; grid-template-columns: 2fr 3fr; gap: 10px; }
@@ -286,6 +339,7 @@ html {
 .basics-compare .is-good, .basics-grades .is-correct { --tone: var(--positive); }
 .basics-compare .is-bad, .basics-grades .is-poor { --tone: var(--negative); }
 .basics-grades .is-ok { --tone: var(--tone-gold); }
+.basics-grades { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .basics-hand-kinds { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .basics-hand-kinds > div { display: grid; justify-items: center; gap: 4px; padding: 12px 6px; border-radius: var(--radius-md); background: var(--bg-raised); text-align: center; }
 .basics-hand-kinds span:not(.ct):not(.ct-suit):not(.basics-cards) { font-size: 12px; color: var(--text-muted); }
@@ -364,6 +418,8 @@ html {
   .basics-actions { display: grid; grid-auto-flow: row; grid-template-columns: 1fr 2fr; }
   .basics-actions .button { min-height: 46px; justify-content: center; }
   .basics-actions .button:only-child, .basics-actions .button-primary:first-child { grid-column: 1 / -1; }
+  .basics-grades { grid-template-columns: 1fr; gap: 6px; }
+  .basics-grades > div { display: flex; align-items: baseline; gap: 10px; padding: 10px 12px; border-top-width: 1px; border-left: 3px solid var(--tone); }
   .basics-done { gap: 14px; }
   .basics-score { width: 76px; height: 76px; }
 }
