@@ -100,9 +100,12 @@ import {
 } from './daily-ui.js';
 import { applyStreak, createBoards, normalizeStreaks, streakKind } from './leaderboards.js';
 import { flameSvg, leaderboardPageHtml } from './leaderboards-ui.js';
+import { countsTowardUnlock, handGate, renderLockedLeaks, unlockNudge } from './hand-gate.js';
 
 const STORAGE_KEY = 'rangelab.settings.v2';
 const STORAGE_DRILLS_KEY = 'rangelab.drillHistory';
+// Full hands played on Random deals, ever (training hands keep only the last 500). Unlocks My game.
+const STORAGE_UNLOCK_HANDS_KEY = 'rangelab.unlockHands';
 const STORAGE_HANDS_KEY = 'rangelab.uploadedHands';
 const STORAGE_TRAINING_HANDS_KEY = 'rangelab.trainingHands';
 const STORAGE_FILES_KEY = 'rangelab.uploadedFiles';
@@ -269,6 +272,7 @@ const S = {
   profileHands: [...localHands],
   sampleHands: oldSampleHands,
   trainingHands: readStoredJson(STORAGE_TRAINING_HANDS_KEY, []),
+  unlockHands: Number(readStoredJson(STORAGE_UNLOCK_HANDS_KEY, 0)) || 0,
   profileFiles: [...localFiles],
   account: {
     provider: accountClient.provider, email: accountClient.email, google: accountClient.google,
@@ -435,6 +439,7 @@ async function initializeAccount(room) {
     if (user) {
       S.preferences = preferences ?? {};
       S.trainingHands = readStoredJson(localProfileKey(STORAGE_TRAINING_HANDS_KEY), []);
+      S.unlockHands = Number(readStoredJson(localProfileKey(STORAGE_UNLOCK_HANDS_KEY), 0)) || 0;
       S.drillHistory = readStoredJson(localProfileKey(STORAGE_DRILLS_KEY), []);
       S.mistakeBank = readStoredJson(localProfileKey(STORAGE_MISTAKES_KEY), []);
       S.bookmarks = readStoredJson(localProfileKey(STORAGE_BOOKMARKS_KEY), []);
@@ -1036,7 +1041,7 @@ function withLineRange(hand, spot) {
 }
 
 function recordTrainingHand(hand) {
-  if (!hand.complete || hand._profileRecorded) return;
+  if (!hand.complete || hand._profileRecorded) return '';
   hand._profileRecorded = true;
   // Win rate counts full hands only (the preflop and postflop drills stop early or start late).
   const hero = hand.seats.find((s) => s.isHero);
@@ -1044,19 +1049,32 @@ function recordTrainingHand(hand) {
     S.session.hands += 1;
     S.session.net = round2(S.session.net + (hero.stack - hand.stackDepth));
   }
+  let nudge = '';
+  if (countsTowardUnlock({ room: S.room, dealMode: S.dealMode, stopAfter: hand.stopAfter })) {
+    S.unlockHands += 1;
+    writeStoredJson(localProfileKey(STORAGE_UNLOCK_HANDS_KEY), S.unlockHands);
+    if (!leakGate({ played: S.unlockHands - 1 }).unlocked) nudge = unlockNudge(S.unlockHands);
+  }
   const record = handToProfileRecord(hand);
-  if (!record) return;
+  if (!record) return nudge;
   record.fullHand = S.room === 'hand' && !hand.stopAfter;
+  record.dealMode = S.dealMode;
   S.trainingHands = [...S.trainingHands.slice(-499), record];
   writeStoredJson(localProfileKey(STORAGE_TRAINING_HANDS_KEY), S.trainingHands);
+  return nudge;
+}
+
+/** Whether My game may show reads of the player's own play yet (see hand-gate.js). */
+function leakGate({ played = S.unlockHands } = {}) {
+  return handGate({ uploaded: playSources(leakSources()).uploaded.length, played });
 }
 
 function toDecision(reason) {
   const hand = S.hand;
   S.view = snapshot(hand);
   if (hand.complete) {
-    recordTrainingHand(hand);
-    S.ticker = hand.result;
+    const nudge = recordTrainingHand(hand);
+    S.ticker = nudge ? `${hand.result} · ${nudge}` : hand.result;
     // Each decision was already reviewed. Leave the result on the table and let players reopen analysis.
     S.analysisDismissed = true;
     S.previous = null;
@@ -2719,7 +2737,15 @@ function seatPicker() {
 function dealToggle() {
   if (S.mode !== 'hand') return '';
   const opt = (value, label, title) => `<button type="button" class="deal-toggle-opt" data-command="deal-mode" data-deal-mode="${value}" aria-pressed="${S.dealMode === value}" title="${title}">${label}</button>`;
-  return `<div class="deal-toggle" role="group" aria-label="Deals">${opt('playable', 'Playable', 'Deal only hands worth playing from your seat')}${opt('random', 'Random', 'Deal any hand, folds included')}</div>`;
+  return `<div class="deal-toggle" role="group" aria-label="Deals">${opt('playable', 'Playable', 'Deal only hands worth playing from your seat')}${opt('random', 'Random', 'Deal any hand, folds included')}</div>${unlockChip()}`;
+}
+
+// Until My game unlocks, the full-hand room shows how close the player is. Only Random deals count.
+function unlockChip() {
+  const gate = leakGate();
+  if (gate.unlocked) return '';
+  const text = S.dealMode === 'random' ? `${gate.remaining.toLocaleString()} to unlock your leaks` : 'Switch to Random to count hands';
+  return `<span class="unlock-chip" role="status" title="Your leaks unlock in My game after ${gate.need} full hands on Random deals">${icon('lock', 13)}<b>${Math.min(gate.played, gate.need)}/${gate.need}</b><span class="unlock-chip-text">${safe(text)}</span></span>`;
 }
 
 function soundToggle() {
@@ -2978,6 +3004,7 @@ function leaksHome() {
     : '';
   return renderLeaksHome({
     counts: { app: app.length, uploaded: uploaded.length, decisions: drills.length },
+    gate: leakGate(),
     leaks: myLeaks(),
     older: uploaded.some((h) => !Array.isArray(h.decisions)),
     notice: S.uploadNotice?.text,
@@ -3535,6 +3562,8 @@ function workspace() {
     let body = '';
     if (S.graphView === 'learn') {
       body = renderPatternLesson({ personal, nodeId: S.learnNodeId, stackDepth: S.stackDepth, solver: SOLVERS.provider });
+    } else if (S.graphView === 'my' && !leakGate().unlocked) {
+      body = renderLockedLeaks(leakGate());
     } else if (S.graphView === 'my') {
       body = renderKnowledgeGraph(S.spot ?? createSpot(getSpots()[0].id), getSpots(), {
         filters: S.graphFilters,
@@ -4050,6 +4079,11 @@ function onClick(event) {
     if (command === 'close-coach') return closeLeakCoach();
     if (command === 'play-bookmark') return playBookmark(el('[data-leaks-command]').dataset.bookmark);
     if (command === 'remove-bookmark') { removeBookmark(el('[data-leaks-command]').dataset.bookmark); return render({ animate: false }); }
+    if (command === 'play-unlock') {
+      // Only Random full hands count toward unlocking, so start the player there.
+      if (S.dealMode !== 'random') { S.dealMode = 'random'; saveSettings(); }
+      return setRoom('hand');
+    }
     if (command === 'import') {
       S.importOpen = !S.importOpen;
       S.uploadNotice = null;

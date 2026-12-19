@@ -7,6 +7,7 @@
  */
 import { coachAvatar } from './coach-ui.js';
 import { icon, safe } from './ui.js';
+import { renderLockedLeaks } from './hand-gate.js';
 
 const RANGES = [50, 100, 250, 0];
 const fmt = (n) => Number(n ?? 0).toLocaleString();
@@ -170,9 +171,11 @@ function bookmarkList(bookmarks = []) {
  * @param {string} [view.account]     The account button's HTML.
  * @param {object[]} [view.bookmarks] Hands bookmarked from the hand analysis, newest first.
  * @param {string} [view.importArea]  The hand-history uploader, when open.
+ * @param {object} [view.gate]        `handGate()`: until it unlocks, leaks and the score chart stay hidden.
  */
-export function renderLeaksHome({ counts, leaks, trend, source, range, account = '', bookmarks = [], importArea = '', importOpen = false, grading = false, active, notice, older, planned = null }) {
+export function renderLeaksHome({ counts, leaks, trend, source, range, account = '', bookmarks = [], importArea = '', importOpen = false, grading = false, active, notice, older, planned = null, gate = null }) {
   const played = counts.app + counts.uploaded + counts.decisions;
+  if (gate && !gate.unlocked) return renderLockedHome({ gate, account, bookmarks, importArea, importOpen, notice });
   return `<div class="leaks-page">
     <header class="leaks-header">
       <h1>My game</h1>
@@ -194,6 +197,24 @@ export function renderLeaksHome({ counts, leaks, trend, source, range, account =
     ${played ? gtoChart(trend, { source, range, counts, grading }) : ''}
     ${bookmarkList(bookmarks)}
     ${importOpen ? '' : '<p class="leaks-privacy">Hand histories stay on this device. A small sample is a starting point for review.</p>'}
+  </div>`;
+}
+
+/** My game before there are enough hands: progress toward the unlock, and no reads of your play yet. */
+function renderLockedHome({ gate, account, bookmarks, importArea, importOpen, notice }) {
+  return `<div class="leaks-page">
+    <header class="leaks-header">
+      <h1>My game</h1>
+      <div class="leaks-header-actions">
+        ${importOpen ? `<button type="button" class="button button-muted" data-leaks-command="import" aria-expanded="true">${icon('close', 16)} <span>Close</span></button>` : ''}
+        ${account}
+      </div>
+    </header>
+    ${importOpen ? `<div class="leaks-import">${importArea}</div>` : ''}
+    ${notice && !importOpen ? `<div class="lesson-notice" role="status">${safe(notice)}</div>` : ''}
+    ${importOpen ? '' : renderLockedLeaks(gate)}
+    ${bookmarkList(bookmarks)}
+    ${importOpen ? '' : '<p class="leaks-privacy">Hand histories stay on this device.</p>'}
   </div>`;
 }
 
