@@ -1354,7 +1354,8 @@ function playFrames(frames, done, { dealing = false } = {}) {
     if (!frame || replaySpeed() === 0) { stopPlayback(); done(); return; }
     if (S.replaySkippable && !S.frames.length) {
       S.replaySkippable = false;
-      document.querySelector('.decision-bar [data-command="skip"]')?.remove();
+      document.querySelector('.replay-skip')?.remove();
+      document.querySelector('.replay-bar.has-skip')?.classList.remove('has-skip');
     }
     S.view = frame.snap;
     const [entry] = frame.entries;
@@ -2440,7 +2441,8 @@ function decisionBar() {
   if (S.playing) {
     // Once the hand is decided, the rest is only the replay: the next hand is one tap away right then.
     const decided = hand?.complete && S.onPlaybackDone && !S.practice && S.mode !== 'daily';
-    return `<div class="decision-bar replay-bar">${S.replaySkippable ? `<button type="button" class="btn btn-ghost" data-command="skip">${decided ? 'Show result' : 'Skip replay'}</button>` : ''}${decided ? `<button type="button" class="btn btn-primary" data-command="next-hand-now">${icon('shuffle', 15)} Next hand</button>` : ''}</div>`;
+    // Skip itself sits with the History button (replayControls), so the two always share a center.
+    return `<div class="decision-bar replay-bar ${S.replaySkippable ? 'has-skip' : ''}">${decided ? `<button type="button" class="btn btn-primary" data-command="next-hand-now">${icon('shuffle', 15)} Next hand</button>` : ''}</div>`;
   }
   if (S.awaitingSolve) return '<div class="decision-bar replay-bar"><span role="status">Checking solver…</span></div>';
   const revealed = revealedStrategy();
@@ -2784,6 +2786,13 @@ function actionTrailHtml() {
   return renderHandLine(log.slice(0, Math.max(0, shown)), { spot });
 }
 
+/** History, with Skip stacked on the same center line while a replay can be skipped. */
+function replayControls() {
+  const skip = S.playing && S.replaySkippable
+    ? '<button type="button" class="history-handle replay-skip" data-command="skip">Skip</button>' : '';
+  return `<div class="replay-controls">${historyControl(actionTrailHtml())}${skip}</div>`;
+}
+
 function tablePanelHtml() {
   if (!S.view) return '<section class="panel table-shell"><p class="log-empty">Dealing…</p></section>';
   const spot = S.whatIf ? S.spot : S.realSpot;
@@ -2804,7 +2813,7 @@ function tablePanelHtml() {
       : S.whatIf ? S.deltaReason || S.spot.title || S.ticker : tickerText(S.ticker);
   return `<section class="panel table-shell ${questions ? 'has-preact-modal' : ''}" aria-label="${players}-handed table">
     <div id="table-host">${tableMarkup()}${questions ? `<div class="preact-modal-backdrop">${questions}</div>` : ''}${raisePopup()}</div>
-    <div class="table-status">${historyControl(actionTrailHtml())}<div class="ticker" role="status" aria-live="polite">${safe(status)}</div>${metrics}</div>
+    <div class="table-status">${replayControls()}<div class="ticker" role="status" aria-live="polite">${safe(status)}</div>${metrics}</div>
     ${decisionBar()}
     ${S.mode === 'daily' ? '' : sessionStats()}
   </section>`;
