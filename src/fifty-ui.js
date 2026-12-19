@@ -53,7 +53,11 @@ function table(t, i, deal, view) {
   const callers = spot.board?.length ? [] : callersOf(spot);
   // Preflop, seats that act after everyone in the hand have not had their turn yet, so they
   // stay lit; seats before that folded and are dimmed. After the flop only the hand's players remain.
-  const lastIn = Math.max(...[spot.heroPosition, spot.opponentPosition, ...callers].map((pos) => order.indexOf(pos)));
+  // When everyone folds to the hero (a first-in spot) nobody else is in the hand yet, so every
+  // seat after the hero is still to act, the blinds included.
+  const firstIn = spot.spotType === 'rfi';
+  const opponent = firstIn ? null : spot.opponentPosition;
+  const lastIn = Math.max(...[spot.heroPosition, opponent, ...callers].filter(Boolean).map((pos) => order.indexOf(pos)));
   const yetToAct = (pos) => !spot.board?.length && order.indexOf(pos) > lastIn;
   const glowSeat = (pos) => (change.kind === 'hero-seat' && pos === spot.heroPosition) || (change.kind === 'opener-seat' && pos === spot.opponentPosition)
     || (['callers', 'caller-seat'].includes(change.kind) && change.seats?.includes(pos) && callers.includes(pos));
@@ -69,7 +73,7 @@ function table(t, i, deal, view) {
       <div class="rail"><div class="felt"><div class="felt-ring"></div></div></div>
       ${seats.map((pos, k) => {
         const { x, y } = SEAT(k, seats.length);
-        const role = pos === spot.heroPosition ? 'is-hero' : pos === spot.opponentPosition || callers.includes(pos) ? 'is-villain' : yetToAct(pos) ? 'is-waiting' : 'is-folded';
+        const role = pos === spot.heroPosition ? 'is-hero' : pos === opponent || callers.includes(pos) ? 'is-villain' : yetToAct(pos) ? 'is-waiting' : 'is-folded';
         const chip = chips.get(pos);
         return `<div class="ff-seat ${role}${glowSeat(pos) ? ' ff-diff' : ''}" style="left:${x.toFixed(1)}%;top:${y.toFixed(1)}%">
           ${pos === spot.heroPosition ? `<span class="ff-cards">${heroCards}</span>` : ''}
@@ -128,10 +132,11 @@ function roundPop(view) {
       ${answers(deal, picks, lesson, view.why)}
       ${view.why ? `<div class="ff-why-body" id="ff-why-body">
         <p class="ff-why-head">${safe(lesson.takeaway)}</p>
-        ${lesson.history ? `<p class="ff-why-line"><b>How the hand got here.</b> ${safe(lesson.history)}</p>` : ''}
+        ${lesson.history ? `<p class="ff-why-line">${safe(lesson.history)}</p>` : ''}
         <p class="ff-why-text">${safe(lesson.why)}</p>
         <small>${deal.tables[0].spot.board?.length ? 'Postflop solver · 6-max · No rake · Modeled ranges' : 'GTOpen · 6-max · No rake · Modeled postflop play'}</small>
-      </div>` : `<p class="ff-why-text">${safe(lesson.takeaway)}</p>`}
+      </div>` : `<p class="ff-why-text">${safe(lesson.takeaway)}</p>
+        ${lesson.history ? `<p class="ff-why-line">${safe(lesson.history)}</p>` : ''}`}
       ${view.goal ? `<p class="ff-why-text">${scoreLine(view)}</p>` : ''}
       ${view.newBest ? `<button type="button" class="ff-record" data-command="open-boards" data-board-tab="fifty">${icon('trophy', 15)} New best · ${view.score.streak} ${view.score.streak === 1 ? 'pair' : 'in a row'} ${icon('chevron', 14)}</button>` : ''}
       <div class="ff-controls">

@@ -243,11 +243,31 @@ test('a 50/50 pair can change only the stack depth, and says so', () => {
   }
 });
 
-test('every 50/50 explanation tells the hand history', () => {
+test('50/50 explanations say what the line leaves the opponent, not the line itself', () => {
   const deals = Array.from({ length: 12 }, () => dealFiftyFifty({ solve, random, stackDepth: 100 })).filter(Boolean);
   for (const d of deals) {
     const { history } = explainFiftyFifty(d);
-    assert.match(history, /folds to you|opened|3-bet/, history);
-    assert.doesNotMatch(history, /undefined|NaN/);
+    if (history) assert.match(history, /opens \d+% of hands/, history);
+    assert.doesNotMatch(String(history), /folds to you|opened to|undefined|NaN/);
+  }
+});
+
+test('seats still to act stay lit; only seats that already folded are dimmed', () => {
+  for (const nodeId of ['pf-rfi', 'pf-bb-defend', 'pf-3bet-ip']) {
+    const deal = dealFiftyFifty({ solve, random, nodeId });
+    if (!deal) continue;
+    const html = renderFifty({ deal, picks: null });
+    const seats = [...html.split('<section class="ff-side')[1].matchAll(/<div class="ff-seat ([^"]*)"[\s\S]*?<span class="ff-plate">([^<]+)<\/span>/g)]
+      .map(([, cls, pos]) => ({ pos, role: cls.trim().split(/\s+/)[0] }));
+    const spot = deal.tables[0].spot;
+    const order = ['UTG', 'HJ', 'CO', 'BTN', 'SB', 'BB'].slice(6 - (spot.players ?? 6));
+    const hero = order.indexOf(spot.heroPosition);
+    for (const { pos, role } of seats) {
+      if (role === 'is-hero' || role === 'is-villain') continue;
+      const i = order.indexOf(pos);
+      if (spot.spotType === 'rfi') assert.equal(role, i > hero ? 'is-waiting' : 'is-folded', `${nodeId} ${pos}`);
+      else if (i > Math.max(hero, order.indexOf(spot.opponentPosition))) assert.equal(role, 'is-waiting', `${nodeId} ${pos}`);
+    }
+    if (spot.spotType === 'rfi') assert.ok(!seats.some((s) => s.role === 'is-villain'), 'no one is in the hand yet');
   }
 });

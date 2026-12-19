@@ -2,12 +2,38 @@ import { accountLink } from './account.js';
 import { SITE_GUIDES } from './hand-history.js';
 import { icon, safe } from './ui.js';
 import { privacyNoteHtml } from './privacy.js';
+import { THEMES, THEME_LABELS, currentTheme } from './theme.js';
 
 export const SKILL_LEVELS = Object.freeze([
-  { id: 'new', label: 'New to Hold’em' },
-  { id: 'learning', label: 'I know the rules' },
-  { id: 'regular', label: 'I play regularly' },
+  { id: 'new', label: 'New to Hold’em', hint: 'Learn the rules in 3 short lessons' },
+  { id: 'learning', label: 'I know the rules', hint: 'Start making real decisions' },
+  { id: 'regular', label: 'I play regularly', hint: 'Bring in your hands and find leaks' },
 ]);
+
+// A card face in the same style as the trainer's tiles (polish.css .ct).
+const face = (rank, suit) => `<span class="ct ct-${suit}" data-suit="${suit}">${rank}<span class="ct-suit">${{ s: '♠', h: '♥', d: '♦', c: '♣' }[suit]}\uFE0E</span></span>`;
+const LEVEL_ART = {
+  new: '<span class="ct ct-back"></span><span class="ct ct-back"></span>',
+  learning: `${face('A', 's')}${face('K', 's')}`,
+  regular: `${face('A', 'h')}${face('A', 'd')}`,
+};
+const LOOK_BLURBS = { classic: 'Green felt, calm and clean', neon: 'Violet felt, gold rail, glow' };
+
+/** Classic vs Neon, as two big previews. The radios use the Settings picker's handler. */
+export function renderLookPicker(theme = currentTheme()) {
+  return `<fieldset class="setup-looks">
+    <legend>Pick your look</legend>
+    <div class="setup-look-choices">
+      ${THEMES.map((id) => `<label class="setup-look setup-look-${id}">
+        <input type="radio" name="onboarding-theme" value="${id}" data-theme-setting ${theme === id ? 'checked' : ''}>
+        <span class="setup-look-preview theme-swatch-${id}" aria-hidden="true"><span class="setup-look-cards">${face('A', 's')}${face('K', 'h')}</span></span>
+        <span class="setup-look-text"><strong>${safe(THEME_LABELS[id] ?? id)}</strong><span>${safe(LOOK_BLURBS[id] ?? '')}</span></span>
+        <span class="setup-look-check" aria-hidden="true"></span>
+      </label>`).join('')}
+    </div>
+    <p class="setup-look-note">You can switch any time in Settings.</p>
+  </fieldset>`;
+}
 
 const SOURCE_CHOICES = [...SITE_GUIDES.map(({ id, name }) => [id, name]), ['live', 'Casino or home game'], ['none', 'I haven’t played yet']];
 
@@ -114,19 +140,23 @@ export function renderOnboarding({ stage, preferences, account, preferencesPendi
   const accountPanel = renderAccountPanel({ account, preferencesPending });
   const practice = '<button type="button" class="button button-ghost" data-command="onboarding-practice">Practice preflop</button>';
   if (stage === 'level') {
-    // Experience first: a new player can't use a 50/50 pair or a hand-history import yet, so the
-    // first choice decides where they go, and the quick start sits below it.
-    return `<section class="panel setup-panel" aria-labelledby="setup-heading">
+    // The look first (it changes the whole screen at once, so the choice is obvious), then
+    // experience: a new player can't use a 50/50 pair or a hand-history import yet, so that
+    // choice decides where they go, and the quick start sits below it.
+    return `<section class="panel setup-panel setup-welcome" aria-labelledby="setup-heading">
       <div class="setup-intro">
+        <span class="setup-hero-cards" aria-hidden="true">${face('A', 's')}${face('A', 'h')}</span>
         <h1 id="setup-heading" tabindex="-1">Welcome to Leaky Aces</h1>
-        <p>How much Hold’em have you played? New players start with a short course on the rules and the first decisions.</p>
       </div>
-      <div class="setup-levels">${SKILL_LEVELS.map((item) => `<button type="button" class="setup-level" data-onboarding-level="${item.id}">${safe(item.label)} ${icon('chevron', 15)}</button>`).join('')}</div>
-      <div class="setup-intro">
+      ${renderLookPicker()}
+      <div class="setup-step">
+        <h2>How much Hold’em have you played?</h2>
+        <div class="setup-levels">${SKILL_LEVELS.map((item) => `<button type="button" class="setup-level" data-onboarding-level="${item.id}"><span class="setup-level-art" aria-hidden="true">${LEVEL_ART[item.id]}</span><span class="setup-level-text"><strong>${safe(item.label)}</strong><span>${safe(item.hint)}</span></span>${icon('chevron', 16)}</button>`).join('')}</div>
+      </div>
+      <div class="setup-step setup-jump">
         <h2>Or jump straight in</h2>
-        <p>Two tables, one small change. Pick a play at each table and see why the answer changes or stays the same.</p>
+        <button type="button" class="setup-quick" data-mode="fifty">${icon('split', 21)}<span><strong>Play 50/50</strong><small>Two tables, one small change. Spot why the answer moves.</small></span>${icon('chevron', 18)}</button>
       </div>
-      <button type="button" class="setup-quick" data-mode="fifty">${icon('split', 21)} Play 50/50 ${icon('chevron', 18)}</button>
       ${accountPanel}
       <div class="setup-actions">${practice}</div>
     </section>`;
@@ -142,6 +172,33 @@ export function renderOnboarding({ stage, preferences, account, preferencesPendi
   const errors = notice?.type !== 'ok' && notice ? `<div class="upload-notice" role="alert">${safe(notice.text)}${notice.issues?.length ? `<ul>${notice.issues.map(({ name, text }) => `<li><strong>${safe(name)}</strong> ${safe(text)}</li>`).join('')}</ul>` : ''}</div>` : '';
   const roomCounts = new Map();
   for (const { site } of hands) roomCounts.set(site, (roomCounts.get(site) ?? 0) + 1);
+
+  // A new player with no hands and no online room picked gets a "ready to play" screen instead
+  // of a file chooser they can't use yet; ticking a room brings the import back.
+  const fresh = level?.id === 'new' && !count && !guides.length;
+  if (fresh) {
+    return `<section class="panel setup-panel setup-ready" aria-labelledby="setup-heading">
+      <div class="setup-intro">
+        <span class="setup-hero-cards" aria-hidden="true">${face('K', 's')}${face('Q', 'h')}</span>
+        <h1 id="setup-heading" tabindex="-1">You’re ready to play</h1>
+        <p>Make one decision per hand and see why after each one.</p>
+      </div>
+      <div class="setup-ready-actions">
+        <button type="button" class="button button-primary" data-command="onboarding-practice">Practice preflop ${icon('chevron', 14)}</button>
+        ${preferences.basicsCompleted ? '' : '<button type="button" class="button button-muted" data-command="basics-start">Learn the basics first</button>'}
+      </div>
+      ${accountPanel}
+      <fieldset class="setup-sources">
+        <legend>Played online before?</legend>
+        <p class="setup-context">Tick a room to bring in your hands. You can do this later from My game.</p>
+        <div class="setup-room-choices">${SOURCE_CHOICES.filter(([id]) => id !== 'none').map(([id, label]) => `<label class="setup-room-choice">
+          <input type="checkbox" data-onboarding-source="${id}" ${sources.includes(id) ? 'checked' : ''}>${safe(label)}
+        </label>`).join('')}</div>
+      </fieldset>
+      ${live ? '<p class="setup-context">Casino and home games rarely provide downloadable hand histories. If you have a hand-by-hand export, you can add it here.</p>' : ''}
+      <div class="setup-actions"><button type="button" class="button button-ghost" data-command="onboarding-back">Back</button></div>
+    </section>`;
+  }
 
   return `<section class="panel setup-panel" aria-labelledby="setup-heading">
     <div class="setup-intro">

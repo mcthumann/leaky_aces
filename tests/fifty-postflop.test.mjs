@@ -99,8 +99,10 @@ test('a history pair keeps the board, cards and price and changes only the line'
     assert.notEqual(a.id, b.id);
     assert.equal(deal.tables[0].family === deal.tables[1].family, same);
     const lesson = explainFiftyFifty(deal);
-    assert.match(lesson.takeaway, /Only the line changed/);
-    assert.match(lesson.history, /Table 1: .*Table 2: /);
+    assert.match(lesson.takeaway, /Only the betting line changed/);
+    assert.match(lesson.history, /At table 1: .*At table 2: /);
+    assert.doesNotMatch(lesson.history, /opened to/, 'the line itself is left to the History button');
+    assert.ok(renderFifty({ deal, picks: deal.tables.map((t) => t.family) }).includes('At table 1:'), 'shown without Say more');
     const html = renderFifty({ deal });
     assert.equal(html.match(/class="ff-line ff-diff"/g)?.length, 2);
     assert.equal(html.match(/<strong>Table [12]<\/strong>/g)?.length, 2, 'the history dialog shows both lines');

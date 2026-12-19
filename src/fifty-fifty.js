@@ -289,8 +289,6 @@ export function gradeFiftyFifty(deal, picks) {
 
 const SUITS = { s: '♠', h: '♥', d: '♦', c: '♣' };
 const SEAT_NAME = { UTG: 'under the gun', 'UTG+1': 'UTG+1', 'UTG+2': 'UTG+2', MP: 'middle position', LJ: 'lojack', HJ: 'hijack', CO: 'cutoff', BTN: 'button', SB: 'small blind', BB: 'big blind' };
-/** "under the gun", "on the button", "in the cutoff". */
-const seatAt = (pos) => (pos === 'UTG' ? 'under the gun' : `${pos === 'BTN' ? 'on' : 'in'} the ${SEAT_NAME[pos] ?? pos}`);
 const RANK_WORD = { A: 'ace', K: 'king', Q: 'queen', J: 'jack', T: 'ten', 9: 'nine', 8: 'eight', 7: 'seven', 6: 'six', 5: 'five', 4: 'four', 3: 'three', 2: 'two' };
 const RANKS_HIGH = 'AKQJT98765432';
 const bb2 = (x) => `${x > 0 ? '+' : x < 0 ? '−' : ''}${Math.abs(x).toFixed(2)}`;
@@ -343,13 +341,12 @@ function changeWords(deal) {
     };
   }
   if (kind === 'line') {
-    const short = deal.tables.map((t) => lineTag(t.spot));
     const strong = deal.tables.map((t) => factsFor(t.spot, t.result)?.villain?.strong);
     const v = a.opponentPosition;
     return {
       what: 'the history',
       tag: (spot) => `after ${lineTag(spot)}`,
-      takeaway: `Same cards, board and price. Only the line changed. Table 1: ${capital(short[0])}. Table 2: ${capital(short[1])}.${strong.every(Number.isFinite)
+      takeaway: `Same cards, board and price. Only the betting line changed.${strong.every(Number.isFinite)
         ? ` That moves ${v}'s range from ${Math.round(strong[0] * 100)}% to ${Math.round(strong[1] * 100)}% two pair or better.` : ''}`,
       why: `Every bet, call and check narrows a range. A hand that bets or calls on one street and checks on another arrives with different hands than one that does it the other way round, so the same cards can face a different range of ${v}'s hands.`,
     };
@@ -513,54 +510,10 @@ function postflopWhy(deal) {
 }
 
 // ---------------------------------------------------------------------------------------------
-// The hand history in words: how each table got here, and what that line leaves the opponent.
+// The hand history in words: a short tag for the line, and what that line leaves the opponent.
 // ---------------------------------------------------------------------------------------------
 
-const num = (x) => String(Math.round(x * 100) / 100);
 const listWords = (items) => (items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`);
-
-/** "CO opened to 3 and BB called. Flop: BB checked, you bet 2.15, BB called. Turn: checked through." */
-export function storyOf(spot) {
-  if (!spot.board?.length) return preflopStory(spot);
-  const log = dailyActionLog(spot);
-  const who = (e) => (e.isHero ? 'you' : e.position);
-  const raiseTo = (e) => Number(e.to ?? e.label?.match(/([0-9]+(?:\.[0-9]+)?)\s*(?:BB)?$/)?.[1] ?? e.amount);
-  const said = (e) => {
-    if (e.type === 'check') return `${who(e)} checked`;
-    if (e.type === 'call') return `${who(e)} called`;
-    if (e.type === 'fold') return `${who(e)} folded`;
-    if (e.type === 'bet') return `${who(e)} bet ${num(e.amount)}`;
-    return `${who(e)} raised to ${num(raiseTo(e))}`;
-  };
-  const pre = log.filter((e) => e.street === 'preflop' && e.position && e.type !== 'fold' && e.type !== 'blind');
-  const opener = pre.find((e) => e.type === 'raise');
-  const parts = [];
-  if (opener) {
-    const rest = pre.filter((e) => e !== opener).map(said);
-    parts.push(`${capital(who(opener))} opened to ${num(raiseTo(opener))}${rest.length ? ` and ${listWords(rest)}` : ''}.`);
-  }
-  for (const street of ['flop', 'turn', 'river']) {
-    if (!log.some((e) => e.type === 'deal' && e.street === street)) continue;
-    const moves = log.filter((e) => e.street === street && e.position && e.type !== 'deal');
-    if (!moves.length) continue;
-    const text = moves.length >= 2 && moves.every((e) => e.type === 'check') ? 'checked through' : moves.map(said).join(', ');
-    parts.push(`${capital(street)}: ${text}.`);
-  }
-  return parts.join(' ');
-}
-
-function preflopStory(spot) {
-  if (spot.spotType === 'rfi') return `Everyone folds to you ${seatAt(spot.heroPosition)}${(spot.players ?? 6) !== 6 ? ` at a ${spot.players}-handed table` : ''}.`;
-  const heroIn = preflopCommitted(spot);
-  const opp = spot.opponentPosition;
-  if (heroIn > 1 && spot.toCall > 0) {
-    return spot.spotType === 'four-bet'
-      ? `${opp} opened, you 3-bet to ${num(heroIn)} and ${opp} 4-bet to ${num(heroIn + spot.toCall)}.`
-      : `You opened to ${num(heroIn)} and ${opp} 3-bet to ${num(heroIn + spot.toCall)}.`;
-  }
-  const callers = callersOf(spot);
-  return `${opp} opened to ${num(heroIn + spot.toCall)}${callers.length ? `, ${listWords(callers)} called` : ''} and it's on you ${seatAt(spot.heroPosition)}.`;
-}
 
 /** The streets before this one in a few words: "a flop c-bet, turn checked through". */
 export function lineTag(spot) {
@@ -587,17 +540,18 @@ export function rangeAfterLine(spot, result) {
   if (!v) return null;
   const parts = BUCKETS.filter((b) => v[b] >= 0.1).sort((x, y) => v[y] - v[x]).slice(0, 3)
     .map((b) => `${Math.round(v[b] * 100)}% ${BUCKET_WORDS[b]}`);
-  return parts.length ? `That line leaves ${spot.opponentPosition} with ${listWords(parts)}.` : null;
+  return parts.length ? `The betting so far leaves ${spot.opponentPosition} with ${listWords(parts)}.` : null;
 }
 
-/** The history paragraph: one line when both tables share it, one per table when it is the difference. */
+/**
+ * Why the history matters, without retelling it (the History button shows the line): what the
+ * betting so far leaves the opponent, once when both tables share it, per table when it differs.
+ */
 function historyWords(deal) {
-  const stories = deal.tables.map((t) => storyOf(t.spot));
   const ranges = deal.tables.map((t) => rangeAfterLine(t.spot, t.result));
-  if (stories[0] === stories[1] && ranges[0] === ranges[1]) {
-    return [stories[0], ranges[0], deal.tables[0].spot.board?.length ? 'Same history at both tables.' : null].filter(Boolean).join(' ');
-  }
-  return deal.tables.map((t, i) => [`Table ${i + 1}: ${stories[i]}`, ranges[i]].filter(Boolean).join(' ')).join(' ');
+  if (!ranges.every(Boolean)) return null;
+  if (ranges[0] === ranges[1]) return ranges[0];
+  return ranges.map((text, i) => `At table ${i + 1}: ${text}`).join(' ');
 }
 
 const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);
