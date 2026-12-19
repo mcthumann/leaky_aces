@@ -5,7 +5,7 @@
  * the same at both. Once both tables have a pick, both reveal the solver's answer. The changed detail glows.
  */
 import { historyControl, pairHistory } from './hand-line.js';
-import { callersOf, explainFiftyFifty, lineTag } from './fifty-fifty.js';
+import { callersOf, explainFiftyFifty } from './fifty-fifty.js';
 import { positionsFor } from './ranges.js';
 import { card as tableCard } from './table.js';
 import { icon, safe } from './ui.js';
@@ -83,7 +83,6 @@ function table(t, i, deal, view) {
       }).join('')}
       <div class="ff-center">
         <span class="ff-pot">Pot ${amount(spot.pot)} BB</span>
-        ${change.kind === 'line' ? `<span class="ff-line ff-diff">${safe(capitalize(lineTag(spot)))}</span>` : ''}
         ${change.kind === 'stack' ? `<span class="ff-line ff-diff">${amount(spot.stackDepth)} BB deep</span>` : ''}
         ${change.kind === 'players' ? `<span class="ff-line ff-diff">${spot.players ?? 6}-handed</span>` : ''}
         ${spot.board?.length ? `<span class="ff-board">${spot.board.map((c) => tableCard(c, { size: 'board' })).join('')}</span>` : ''}
@@ -95,7 +94,6 @@ function table(t, i, deal, view) {
   </section>`;
 }
 
-const capitalize = (text) => text.charAt(0).toUpperCase() + text.slice(1);
 const isAnswered = (picks) => Boolean(picks?.length === 2 && picks.every(Boolean));
 
 /** The answers stay in table order. Expanding the review adds the EV comparison. */

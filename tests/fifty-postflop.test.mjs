@@ -104,7 +104,7 @@ test('a history pair keeps the board, cards and price and changes only the line'
     assert.doesNotMatch(lesson.history, /opened to/, 'the line itself is left to the History button');
     assert.ok(renderFifty({ deal, picks: deal.tables.map((t) => t.family) }).includes('At table 1:'), 'shown without Say more');
     const html = renderFifty({ deal });
-    assert.equal(html.match(/class="ff-line ff-diff"/g)?.length, 2);
+    assert.doesNotMatch(html, /class="ff-line/, 'the table does not spell out the line; History does');
     assert.equal(html.match(/<strong>Table [12]<\/strong>/g)?.length, 2, 'the history dialog shows both lines');
   }
 });
