@@ -43,12 +43,38 @@
   to { opacity: 0; transform: translateY(-14px); }
 }
 
-/* Narrow sidebar rail (icons only): show the coin and the count, stacked. */
-@media (max-width: 1100px) and (min-width: 721px) {
-  #app .sidebar .sidebar-bottom .nav-link.pm-counter { flex-direction: column; gap: 0; width: 42px; height: auto; padding: 4px 0; font-size: 10px; }
+/* Landscape phones turn the sidebar into an icon rail with no room left at its foot, so the
+   counter sits as a small pill at the top left of the table area, beside the rail. */
+@media (orientation: landscape) and (max-height: 560px) {
+  #app .sidebar .sidebar-bottom .nav-link.pm-counter {
+    position: fixed !important;
+    left: calc(104px + env(safe-area-inset-left, 0px)); /* clear of the Settings gear */
+    top: calc(8px + env(safe-area-inset-top, 0px));
+    z-index: 40;
+    gap: 4px;
+    width: auto !important;
+    height: 28px !important;
+    min-height: 0 !important;
+    padding: 0 7px !important;
+    border-radius: 999px;
+    background: rgba(17, 18, 20, 0.88) !important;
+    border: 1px solid rgba(216, 173, 85, 0.45);
+  }
+  /* Away from the table there's page content at the top: float at the bottom right instead. */
+  #app .app-shell:not(:has(.training-grid)) > .sidebar .sidebar-bottom .nav-link.pm-counter {
+    left: auto;
+    top: auto;
+    right: calc(12px + env(safe-area-inset-right, 0px));
+    bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
+  }
+  /* The rail hides every nav label; the count and multiplier are the point here, so keep them. */
+  #app .sidebar .nav-link.pm-counter span.pm-counter-text,
+  #app .sidebar .nav-link.pm-counter span.pm-mult { display: inline-block !important; }
   .pm-counter .pm-counter-text { font-size: 0; }
-  .pm-counter .pm-counter-text strong { font-size: 11px; }
-  .pm-counter .pm-mult { margin: 2px 0 0; font-size: 9px; padding: 0 4px; }
+  .pm-counter .pm-counter-text strong { font-size: 12px; }
+  .pm-counter .pm-coin { width: 14px; height: 14px; }
+  .pm-counter .pm-mult { margin: 0; font-size: 10px; padding: 0 4px; }
 }
 
 /* Phone: the sidebar becomes a tab bar, so the counter floats at the top right instead. */
@@ -60,6 +86,7 @@
     z-index: 40;
     width: auto !important;
     height: 30px !important;
+    min-height: 0 !important;
     padding: 0 10px !important;
     gap: 6px;
     border-radius: 999px;
@@ -70,21 +97,27 @@
   }
   .pm-counter .pm-counter-text { display: inline !important; }
   .pm-counter .pm-mult { margin-left: 0; }
-  /* At the table the gear sits top left and the table controls top right: sit beside the gear. */
+  /* At the table the top row is full (gear, deal toggle, table size, New hand): sit just under
+     it at the left, where the felt leaves a corner free. */
   #app .app-shell:has(.training-grid) > .sidebar .sidebar-bottom .nav-link.pm-counter {
-    left: 40px;
+    left: 8px;
     right: auto;
-    top: calc(8px + env(safe-area-inset-top, 0px));
+    top: calc(46px + env(safe-area-inset-top, 0px));
     height: 28px !important;
-    padding: 0 7px !important;
-    gap: 4px;
+    min-height: 0 !important;
+    padding: 0 6px !important;
+    gap: 3px;
   }
+  #app .app-shell:has(.training-grid) .pm-counter .pm-coin { width: 14px; height: 14px; }
+  #app .app-shell:has(.training-grid) .pm-counter .pm-mult { padding: 0 4px; font-size: 10px; }
   #app .app-shell:has(.training-grid) .pm-counter .pm-counter-text { font-size: 0; }
   #app .app-shell:has(.training-grid) .pm-counter .pm-counter-text strong { font-size: 12px; }
 }
 
 /* ---------- Premium screen ---------- */
 .pm-dialog { width: min(640px, calc(100vw - 24px)); max-height: min(92vh, 900px); }
+/* iPhone: dvh leaves room for Safari's and the Claude app's bars, so the dialog's bottom isn't cut off. */
+@supports (height: 100dvh) { .pm-dialog { max-height: min(calc(100dvh - 24px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)), 900px); } }
 .pm-dialog h2 { display: flex; align-items: center; gap: 8px; }
 .pm-dialog h2 .pm-coin { color: var(--pm-gold); }
 .pm-preview-tag {
@@ -143,10 +176,10 @@
   min-height: 44px;
   font-size: 15px;
   font-weight: 700;
-  color: #1a1305;
-  background: linear-gradient(180deg, var(--pm-gold-bright), var(--pm-gold));
-  border: 1px solid var(--pm-gold-deep);
-  box-shadow: 0 6px 18px rgba(216, 173, 85, 0.25);
+  color: #1a1305 !important;
+  background: linear-gradient(180deg, var(--pm-gold-bright), var(--pm-gold)) !important;
+  border: 1px solid var(--pm-gold-deep) !important;
+  box-shadow: 0 6px 18px rgba(216, 173, 85, 0.25) !important;
 }
 #app .pm-dialog .button.pm-cta.pm-cta:hover { filter: brightness(1.06); }
 .pm-hero.is-member h3 { margin-bottom: 4px; }
