@@ -80,7 +80,8 @@ test('the strategy engine names the hero hand by what the hole cards add', () =>
   const base = createSpot('flop-paired-cbet');
   const name = (heroCards, board) => calculateStrategy({ ...base, heroCards, board }).factors.find((f) => f.label === 'Hero hand').value;
   assert.match(name(['As', 'Kd'], ['8s', '8d', '3c']), /· high card$/);
-  assert.match(name(['Ac', '3d'], ['8s', '8d', '3c']), /· a pair below top pair$/);
+  // Pairing a card on a paired board is two pair (the weird-spots audit's A-5 on 3-Q-Q-5).
+  assert.match(name(['Ac', '3d'], ['8s', '8d', '3c']), /· two pair, eights and threes \(the eights are on the board\)$/);
   assert.match(name(['Ac', 'Ad'], ['8s', '8d', '3c']), /· an overpair$/);
   assert.match(name(['Ac', '8h'], ['8s', '8d', '3c']), /· trips$/);
 });

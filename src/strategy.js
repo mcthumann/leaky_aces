@@ -9,9 +9,9 @@
 import { getBoardTexture, isInPosition, legalActions, minimumRaiseSize, preflopCommitted, reraiseTo, positionsFor, rangeMatrix } from './game.js';
 import { solvePostflopCfr } from './cfr-solver.js';
 import { solvePreflopGto } from './preflop-gto.js';
-import { matchesSolverActions, solverConfidence, validSolverActions } from './solver-routing.js';
+import { coherentFrequencies, matchesSolverActions, solverConfidence, validSolverActions } from './solver-routing.js';
 import { potSizedWager } from './sizing-stops.js';
-import { heroMadeHand, MADE_HAND_WORDS } from './simulation.js';
+import { heroMadeHand, MADE_HAND_WORDS, pairedBoardTwoPair } from './simulation.js';
 
 // Extra equity an open needs, by how many players are still to act behind the opener.
 // Five behind (6-max UTG) keeps the original 0.11; each extra player behind tightens it.
@@ -34,7 +34,7 @@ function ownHandName(heroCards, board) {
   if (kind === 'no pair') return 'high card';
   if (category === 8) return 'a straight flush';
   if (category === 7) return 'four of a kind';
-  return MADE_HAND_WORDS[kind];
+  return pairedBoardTwoPair(heroCards, board) ?? MADE_HAND_WORDS[kind];
 }
 const handRankUnit = 15 ** 5;
 const equityCache = new Map();
@@ -498,6 +498,8 @@ function describeFactors(state, context, comparisons = {}, evidence) {
   });
 }
 
+export const NOT_EVALUATED_WARNING = 'Not evaluated: every option here reads 0.00 BB because this decision was not evaluated, so it is not graded.';
+
 export function leadingAction(actions) {
   return actions.reduce((leader, action) => !leader || action.frequency > leader.frequency ? action : leader, null);
 }
@@ -608,7 +610,7 @@ function analyzeComparisons(state, context, actions, provider, exact, group) {
     const imported = readExact(candidate.state, provider, legal);
     if (!legal.length || Boolean(imported) !== Boolean(exact) || (exact && imported.source !== exact.source)) continue;
     const data = context.preflop && candidate.state.heroCards !== state.heroCards ? equityData(candidate.state) : context;
-    const comparison = studyActions(imported?.actions ?? solveTrusted(candidate.state, data, legal).actions, context, group);
+    const comparison = studyActions(coherent(imported ?? solveTrusted(candidate.state, data, legal), candidate.state).actions, context, group);
     const next = leadingAction(comparison);
     if (!next) continue;
     tested = true;
@@ -715,12 +717,23 @@ export function exactBenchmark(state, solverProvider, legal = legalActions(state
   return record ? { ...record, exact: true } : null;
 }
 
+/**
+ * Postflop, the frequencies shown and graded follow the EVs shown beside them (coherentFrequencies):
+ * a solve that leaves weight on an action clearly worse than its best one, or almost none on the
+ * best one, is read by its EVs. Preflop packs carry their own disagreement check (gradeWarning).
+ */
+function coherent(record, state) {
+  if (!record?.actions?.length || state.street === 'preflop' || !state.board?.length) return record;
+  const actions = coherentFrequencies(record.actions, state.pot);
+  return actions === record.actions ? record : { ...record, actions, frequencyAdjusted: true };
+}
+
 export function decisionBenchmark(state, solverProvider) {
   const legal = legalActions(state);
   const exact = exactBenchmark(state, solverProvider, legal);
-  if (exact) return exact;
+  if (exact) return coherent(exact, state);
   const data = state.street === 'preflop' || !state.board.length ? equityData(state) : null;
-  return { ...solveTrusted(state, data, legal), exact: false };
+  return coherent({ ...solveTrusted(state, data, legal), exact: false }, state);
 }
 
 const EXPLOIT_META = Object.freeze({
@@ -891,6 +904,8 @@ export function calculateStrategy(state, solverProvider, { group, exploit = fals
     solverOrigin: exact?.solverOrigin,
     solverMeta: exact ? (exact.solverMeta ?? { algorithm: 'Imported-Solver' }) : evidence,
     exact: Boolean(exact),
+    // Postflop frequencies were re-read from their EVs (coherentFrequencies in solver-routing.js).
+    frequencyAdjusted: Boolean(solved.frequencyAdjusted),
     // Both ranges at this node from the solve (spot-facts.js), when the solver gave them.
     ...(exact?.picture ? { picture: exact.picture } : {}),
     grouped: group ?? null,
@@ -901,6 +916,15 @@ export function calculateStrategy(state, solverProvider, { group, exploit = fals
     potOdds: context.potOdds === null ? null : context.potOdds * 100,
     mdf: context.mdf === null ? null : context.mdf * 100,
   };
+  // A panel whose every EV is zero facing a bet was never evaluated (a line the solve's opponent
+  // never takes): say so and never grade it (weird-spots audit, fix 4). On a river with no bet, zero
+  // everywhere is a real answer: a hand that never wins at showdown, whose bluff breaks even.
+  const gradedRows = actions.filter((a) => !a.offTree && !a.evModel);
+  const allZero = gradedRows.length > 1 && gradedRows.every((a) => Number.isFinite(a.ev) && Math.abs(a.ev) < 0.005);
+  if (baseResult.solverMeta?.unreached || (allZero && state.toCall > 0)) {
+    baseResult.notEvaluated = true;
+    baseResult.solverMeta = { ...baseResult.solverMeta, gradeWarning: baseResult.solverMeta?.gradeWarning ?? NOT_EVALUATED_WARNING };
+  }
   baseResult.confidence = solverConfidence(baseResult);
   const exploitInfo = calculateExploitStrategy(state, baseResult);
   if (exploit && exploitInfo) {

@@ -4,12 +4,17 @@
 // This is a sampled, single-street model. Flop and turn continuations use approximate
 // equity realization, so close frequencies are sensitive to inputs and the action tree.
 import { isInPosition, legalActions, rangeMatrix } from './game.js';
+import { indifferenceBand } from './solver-routing.js';
 
 const RANKS = '23456789TJQKA';
 const SUITS = 'cdhs';
 const DECK = Array.from({ length: 52 }, (_, i) => i);
 const RANK_UNIT = 15 ** 5;
 const SUBGAME_CACHE = new Map();
+// Share of a half-pot bet per later street that each player is assumed to put in and get called
+// (buildPostflopTree's showdown()).
+const FUTURE_SHARE = 0.3;
+const ONE_PAIR_PAYS = 0.25;
 
 const rankOf = (c) => Math.floor(c / 4) + 2;
 const suitOf = (c) => c % 4;
@@ -38,6 +43,14 @@ function straightHigh(mask) {
     if ((mask & run) === run) return h;
   }
   return 0;
+}
+
+const category = (rank) => Math.floor(rank / RANK_UNIT);
+// How much of a later-street bet the loser of a runout pays, by its final hand against the board's.
+function pays(rank, boardCategory) {
+  const cat = category(rank);
+  if (cat <= boardCategory) return 0;
+  return cat >= 2 ? 1 : ONE_PAIR_PAYS;
 }
 
 // Fast 5/6/7-card poker hand evaluator
@@ -199,6 +212,12 @@ function buildEquityMatrix(boardCards, heroCombos, villainCombos, playersInPot =
   const nv = villainCombos.length;
   const eq = new Float64Array(nh * nv);
   const compat = new Uint8Array(nh * nv);
+  // Later-street money (buildPostflopTree's showdown()): per matchup, the share of a future bet the
+  // hero wins minus the share it pays, averaged over runouts. The loser of a runout pays only with a
+  // hand worth calling: a full bet with two pair or better, half with one pair, nothing with a hand
+  // that only plays the board (a missed draw folds). Zero on the river.
+  const future = new Float64Array(nh * nv);
+  eq.future = future;
 
   for (let i = 0; i < nh; i += 1) {
     const hi = heroCombos[i];
@@ -234,9 +253,11 @@ function buildEquityMatrix(boardCards, heroCombos, villainCombos, playersInPot =
     const vTable = new Float64Array(nv * nr);
     const tmp = [0, 0, boardCards[0], boardCards[1], boardCards[2], boardCards[3], 0];
 
+    const bCat = new Uint8Array(nr);
     for (let r = 0; r < nr; r += 1) {
       const rc = remainingDeck[r];
       tmp[6] = rc;
+      bCat[r] = category(evaluateCards([boardCards[0], boardCards[1], boardCards[2], boardCards[3], rc]));
       for (let i = 0; i < nh; i += 1) {
         const hi = heroCombos[i];
         if (hi.a === rc || hi.b === rc) { hTable[i * nr + r] = -1; continue; }
@@ -259,15 +280,18 @@ function buildEquityMatrix(boardCards, heroCombos, villainCombos, playersInPot =
         const vOff = j * nr;
         let wins = 0;
         let cnt = 0;
+        let net = 0;
         for (let r = 0; r < nr; r += 1) {
           const hr = hTable[hOff + r];
           const vr = vTable[vOff + r];
           if (hr < 0 || vr < 0) continue;
           cnt += 1;
-          if (hr > vr) wins += 1;
+          if (hr > vr) { wins += 1; net += pays(vr, bCat[r]); }
           else if (hr === vr) wins += 0.5;
+          else net -= pays(hr, bCat[r]);
         }
         eq[row + j] = cnt > 0 ? wins / cnt : 0.5;
+        future[row + j] = cnt > 0 ? net / cnt : 0;
       }
     }
   } else {
@@ -287,9 +311,11 @@ function buildEquityMatrix(boardCards, heroCombos, villainCombos, playersInPot =
     const vTable = new Float64Array(nv * numRunouts);
     const tmp = [0, 0, boardCards[0], boardCards[1], boardCards[2], 0, 0];
 
+    const bCat = new Uint8Array(numRunouts);
     for (let r = 0; r < numRunouts; r += 1) {
       const [tc, rc] = runouts[r];
       tmp[5] = tc; tmp[6] = rc;
+      bCat[r] = category(evaluateCards([boardCards[0], boardCards[1], boardCards[2], tc, rc]));
       for (let i = 0; i < nh; i += 1) {
         const hi = heroCombos[i];
         if (hi.a === tc || hi.b === tc || hi.a === rc || hi.b === rc) { hTable[i * numRunouts + r] = -1; continue; }
@@ -312,15 +338,18 @@ function buildEquityMatrix(boardCards, heroCombos, villainCombos, playersInPot =
         const vOff = j * numRunouts;
         let wins = 0;
         let cnt = 0;
+        let net = 0;
         for (let r = 0; r < numRunouts; r += 1) {
           const hr = hTable[hOff + r];
           const vr = vTable[vOff + r];
           if (hr < 0 || vr < 0) continue;
           cnt += 1;
-          if (hr > vr) wins += 1;
+          if (hr > vr) { wins += 1; net += pays(vr, bCat[r]); }
           else if (hr === vr) wins += 0.5;
+          else net -= pays(hr, bCat[r]);
         }
         eq[row + j] = cnt > 0 ? wins / cnt : 0.5;
+        future[row + j] = cnt > 0 ? net / cnt : 0;
       }
     }
   }
@@ -349,9 +378,9 @@ function makeFold(heroPayoff) {
   return { terminal: true, kind: 'fold', heroPayoff };
 }
 
-function makeShowdown(finalPot, heroAdded, eqFactor = 1.0) {
-  // Hero net EV = (eq * eqFactor) * finalPot - heroAdded
-  return { terminal: true, kind: 'showdown', finalPot, heroAdded, eqFactor };
+function makeShowdown(finalPot, heroAdded, eqFactor = 1.0, future = 0) {
+  // Hero net EV = (eq * eqFactor) * finalPot - heroAdded + future * (later-street share won, eq.future)
+  return { terminal: true, kind: 'showdown', finalPot, heroAdded, eqFactor, future };
 }
 
 function buildPostflopTree(state, rootActions) {
@@ -365,6 +394,20 @@ function buildPostflopTree(state, rootActions) {
   // IP realizes slightly more than raw equity, OOP realizes slightly less (on river it is strictly 1.0!).
   const checkEqFactor = isRiver ? 1.0 : (inPos ? 1.03 : 0.94);
   const callEqFactor = isRiver ? 1.0 : (inPos ? 1.02 : 0.93);
+  // Later streets. A showdown that is not all-in before the river is not the end of the betting:
+  // the money still behind gets bet on the turn and river, and the hand that wins at showdown wins
+  // it. Without this, a small flop bet ends at a small pot while an all-in wins the whole stack, so
+  // strong hands shoved tiny pots, and more often the deeper the stacks (weird-spots audit, fix 2).
+  // The future bet is FUTURE_SHARE of half-pot bets on each remaining street (capped at the stack
+  // behind); who wins it, and whether the loser had a hand to pay it with, comes per runout from
+  // the equity matrix (eq.future), so draws keep their implied odds and weak pairs pay off.
+  const streetsLeft = isRiver ? 0 : state.street === 'turn' ? 1 : 2;
+  const growth = streetsLeft === 2 ? 2.2 : streetsLeft === 1 ? 0.67 : 0;
+  function showdown(finalPot, heroAdded, eqFactor) {
+    const behind = stack - heroAdded;
+    if (!streetsLeft || behind <= 0.05) return makeShowdown(finalPot, heroAdded, eqFactor);
+    return makeShowdown(finalPot, heroAdded, eqFactor, FUTURE_SHARE * Math.min(behind, finalPot * growth));
+  }
 
   function villainResponseToHeroWager(wagerSize, isRaise) {
     const extraToCall = Math.max(0.01, wagerSize - (isRaise ? toCall : 0));
@@ -375,7 +418,7 @@ function buildPostflopTree(state, rootActions) {
     const vActions = ['fold', 'call'];
     const vChildren = [
       makeFold(pot), // Villain folds -> Hero wins current pot!
-      makeShowdown(finalPotOnCall, wagerSize, wagerSize >= stack - 0.05 ? 1.0 : callEqFactor),
+      showdown(finalPotOnCall, wagerSize, wagerSize >= stack - 0.05 ? 1.0 : callEqFactor),
     ];
 
     // If Hero isn't all-in and stack remains, Villain can re-raise / jam back!
@@ -388,7 +431,7 @@ function buildPostflopTree(state, rootActions) {
       // Hero responds to Villain's jam: Fold (lose wagerSize) or Call (all-in showdown for full stack!)
       const heroVsJam = makeNode(0, ['fold', 'call'], [
         makeFold(-wagerSize),
-        makeShowdown(jamPot + heroCallExtra, stack, 1.0),
+        showdown(jamPot + heroCallExtra, stack, 1.0),
       ]);
       vActions.push('raise');
       vChildren.push(heroVsJam);
@@ -402,22 +445,22 @@ function buildPostflopTree(state, rootActions) {
       return makeFold(0);
     }
     if (act.id === 'call') {
-      return makeShowdown(pot + act.size, act.size, act.size >= stack - 0.05 ? 1.0 : callEqFactor);
+      return showdown(pot + act.size, act.size, act.size >= stack - 0.05 ? 1.0 : callEqFactor);
     }
     if (act.id === 'check') {
       if (inPos) {
         // Acting last on street: check closes the action on this street
-        return makeShowdown(pot, 0, checkEqFactor);
+        return showdown(pot, 0, checkEqFactor);
       }
       // OOP Hero checks -> Villain can Check back OR Stab (66% pot / All-in)
       const vActions = ['check'];
-      const vChildren = [makeShowdown(pot, 0, checkEqFactor)];
+      const vChildren = [showdown(pot, 0, checkEqFactor)];
       const stabSize = round2(Math.min(stack, Math.max(1, pot * (multiway ? 0.5 : 0.66))));
       if (stabSize >= 0.5 && stabSize <= stack) {
         const hActions = ['fold', 'call'];
         const hChildren = [
           makeFold(0),
-          makeShowdown(pot + stabSize * 2, stabSize, stabSize >= stack - 0.05 ? 1.0 : callEqFactor),
+          showdown(pot + stabSize * 2, stabSize, stabSize >= stack - 0.05 ? 1.0 : callEqFactor),
         ];
         // Allow Hero check-raise when checking OOP!
         const xrSize = round2(Math.min(stack, stabSize + Math.max(stabSize, (pot + stabSize) * 0.65)));
@@ -427,7 +470,7 @@ function buildPostflopTree(state, rootActions) {
           hActions.push('raise');
           hChildren.push(makeNode(1, ['fold', 'call'], [
             makeFold(pot + stabSize),
-            makeShowdown(potAfterXr + vCallExtra, xrSize, xrSize >= stack - 0.05 ? 1.0 : 1.0),
+            showdown(potAfterXr + vCallExtra, xrSize, xrSize >= stack - 0.05 ? 1.0 : 1.0),
           ]));
         }
         vActions.push('bet');
@@ -512,7 +555,8 @@ function cfrTraverse(node, traverser, reachH, reachV, nh, nv, eq, compat, iterWe
           cfv[i] = oppMass * payoff;
         }
       } else {
-        const { finalPot, heroAdded, eqFactor } = node;
+        const { finalPot, heroAdded, eqFactor, future } = node;
+        const fut = eq.future;
         for (let i = 0; i < nh; i += 1) {
           const row = i * nv;
           let sum = 0;
@@ -521,7 +565,7 @@ function cfrTraverse(node, traverser, reachH, reachV, nh, nv, eq, compat, iterWe
             const rv = reachV[j];
             if (rv === 0) continue;
             const realized = Math.min(1, eq[row + j] * eqFactor);
-            sum += rv * (realized * finalPot - heroAdded);
+            sum += rv * (realized * finalPot - heroAdded + (future && fut ? future * fut[row + j] : 0));
           }
           cfv[i] = sum;
         }
@@ -539,7 +583,8 @@ function cfrTraverse(node, traverser, reachH, reachV, nh, nv, eq, compat, iterWe
         cfv[j] = heroMass * vPayoff;
       }
     } else {
-      const { finalPot, heroAdded, eqFactor } = node;
+      const { finalPot, heroAdded, eqFactor, future } = node;
+      const fut = eq.future;
       for (let j = 0; j < nv; j += 1) {
         let sum = 0;
         for (let i = 0; i < nh; i += 1) {
@@ -548,7 +593,7 @@ function cfrTraverse(node, traverser, reachH, reachV, nh, nv, eq, compat, iterWe
           const rh = reachH[i];
           if (rh === 0) continue;
           const realized = Math.min(1, eq[idx] * eqFactor);
-          sum += rh * (heroAdded - realized * finalPot);
+          sum += rh * (heroAdded - realized * finalPot - (future && fut ? future * fut[idx] : 0));
         }
         cfv[j] = sum;
       }
@@ -661,14 +706,8 @@ function weightsMap(profile, pos, overrides, players) {
   return new Map(rangeMatrix(profile, pos, overrides, players).flat().map(({ hand, weight }) => [hand, weight]));
 }
 
-function rangeCheckFlop(state) {
-  if (state.street !== 'flop' || state.spotType !== 'defense' || state.heroPosition !== 'BB'
-    || state.toCall > 0 || isInPosition(state) || state.streetStartedMultiway
-    || (state.playersInPot ?? state.activePositions?.length ?? 2) !== 2) return false;
-  const fullRaiseCount = state.preflopRaises;
-  const singleRaised = Number.isFinite(fullRaiseCount) ? fullRaiseCount === 1 : state.pot >= 4 && state.pot <= 8;
-  return singleRaised && state.board.every((card) => card[1] === state.board[0][1] && 'TJQKA'.includes(card[0]));
-}
+export const MULTIWAY_WARNING = 'Multiway pot: this estimate plays you against one opponent and does not price the other players still in the hand, so it is a heads-up approximation, not a grade.';
+const multiwayPot = (state) => (state.playersInPot ?? state.activePositions?.length ?? 2) > 2;
 
 function riverResponse(child, strategy, reachV, villainCombos, heroRank, compat, action, evNorm) {
   const sides = { worse: new Map(), better: new Map(), ties: new Map() };
@@ -698,19 +737,9 @@ export function solvePostflopCfr(state, customActions = null, options = {}) {
   const actions = customActions ?? legalActions(state);
   if (!actions.length || !state.board || state.board.length < 3) return null;
 
-  const check = actions.find(({ id }) => id === 'check');
-  if (check && actions.length > 1 && rangeCheckFlop(state)) {
-    const result = solvePostflopCfr(state, [check], options);
-    const checkAction = result.actions[0];
-    return {
-      ...result,
-      source: 'Flop estimate · Range-check reference',
-      actions: actions.map((action) => action.id === 'check' ? checkAction
-        : { ...action, frequency: 0, ev: checkAction.ev, offTree: true }),
-      solverMeta: { ...result.solverMeta, rangeCheckOnly: true },
-    };
-  }
-
+  // One rule for leads into the preflop raiser (weird-spots audit, fix 7): this estimate prices them
+  // on every board. (High monotone flops used to refuse them as "outside the modeled tree" while
+  // other boards priced them.) The solved flop library has no leads, so they always come here.
   const iterations = options.iterations ?? (state.street === 'river' ? 110 : 85);
   const maxCombos = options.maxCombos ?? 38;
 
@@ -810,8 +839,9 @@ export function solvePostflopCfr(state, customActions = null, options = {}) {
   }
 
   // Prune dominated actions strictly below Nash equilibrium EV (prevents residual exploration dust)
+  // Same band the trainer grades with, so a mix never sits at clearly unequal EVs.
   const maxEv = Math.max(...rawEvs);
-  const evTol = Math.max(0.08, state.pot * 0.015);
+  const evTol = indifferenceBand(state.pot);
   const cleaned = rawFreqs.map((f, a) => {
     if (rawEvs[a] < maxEv - evTol) return 0;
     if (f < 1.5 && rawEvs[a] < maxEv - 0.02) return 0;
@@ -876,6 +906,10 @@ export function solvePostflopCfr(state, customActions = null, options = {}) {
     source: `${streetLabel} · Tree estimate`,
     solverMeta: {
       algorithm: 'DCFR',
+      // Multiway pots are solved as hero against one opponent (equity squeezed for the others), so
+      // a player still to act behind, a squeeze, or two callers are never priced. Shown for study,
+      // never graded (weird-spots audit, fix 3).
+      ...(multiwayPot(state) ? { headsUpOnly: true, gradeWarning: MULTIWAY_WARNING } : {}),
       iterations,
       treeNodes,
       heroCombos: nh,

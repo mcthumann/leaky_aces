@@ -221,8 +221,20 @@ function solverKey([kind, to], startStack) {
  * EVs are additional BB from this decision for the hero's exact hand. The native solver
  * already sets fold to zero, including when Hero put chips in earlier on this street.
  */
+/**
+ * True when the solve's opponent never takes the line that leads to the hero's decision: the solver
+ * then has no opponent range there, reports every EV as exactly 0 and leaves an untrained strategy.
+ */
+export function unreachedLine(response) {
+  const villain = response?.picture?.villain;
+  if (villain && Array.isArray(villain.hands)) return villain.hands.length === 0;
+  return Array.isArray(response?.ev) && response.ev.length > 1 && response.ev.every((ev) => ev === 0) && !response.equity;
+}
+export const UNREACHED_WARNING = 'Not evaluated: the solver\'s opponent never takes this line, so it has no range here and every EV reads 0. The decision is not graded.';
+
 export function readSolveResponse(state, request, legal, response) {
   if (!response?.ok) return null;
+  const unreached = unreachedLine(response);
   const startStack = request.stack;
   const heroStreet = chips(Math.max(0, state.heroCommitted ?? 0));
   const solved = response.actions.map((act, i) => ({
@@ -286,6 +298,7 @@ export function readSolveResponse(state, request, legal, response) {
       projectedWagers: extraSizes.some(({ frequency }) => frequency >= 0.05),
       narrowedRanges: Boolean(state.narrowedRanges || Object.keys(state.heroRangeWeights || {}).length || Object.keys(state.opponentRangeWeights || {}).length),
       street: state.street,
+      ...(unreached ? { unreached: true, gradeWarning: UNREACHED_WARNING } : {}),
     },
   };
 }

@@ -13,7 +13,7 @@ const solve = (spot) => solveWith(wasmRunner(instance), spot);
 const action = (result, id) => result.actions.find((entry) => entry.id === id);
 const plain = (insight) => [insight.key, ...insight.paragraphs].join(' ').replace(/<[^>]+>/g, '');
 
-test('a live spot and faithfully rebuilt editor spot share the high monotone range-check reference', () => {
+test('leads into the raiser follow one rule: priced on a high monotone flop and on a low wet one, live or rebuilt', () => {
   const live = {
     ...updateSpot(defaultSpot(), { heroPosition: 'BB', opponentPosition: 'BTN',
       heroCards: ['Qs', '7s'], board: ['Kh', 'Qh', 'Jh'], pot: 5, toCall: 0, effectiveStack: 97.5 }),
@@ -24,10 +24,16 @@ test('a live spot and faithfully rebuilt editor spot share the high monotone ran
   const edited = calculateStrategy(rebuilt);
   assert.equal(decisionKey(rebuilt), decisionKey(live));
   assert.deepEqual(edited.actions, baseline.actions);
-  assert.equal(action(baseline, 'check').frequency, 100);
-  assert.equal(action(baseline, 'bet-small').offTree, true);
-  assert.equal(actionTone(action(baseline, 'bet-small'), baseline.actions).evComparable, false);
-  assert.equal(calculateStrategy(updateSpot(live, { board: ['8h', '7h', '6h'] })).solverMeta.rangeCheckOnly, undefined);
+  for (const board of [['Kh', 'Qh', 'Jh'], ['9h', '8c', '6h']]) {
+    const result = calculateStrategy(updateSpot(live, { heroCards: board[0] === 'Kh' ? ['Qs', '7s'] : ['7c', '2d'], board }));
+    const lead = action(result, 'bet-small');
+    assert.equal(lead.offTree, undefined, `a lead is priced on ${board.join('')}`);
+    assert.ok(Number.isFinite(lead.ev));
+    assert.equal(actionTone(lead, result.actions).evComparable, undefined);
+    assert.equal(result.solverMeta.rangeCheckOnly, undefined);
+  }
+  // Second pair on the high monotone flop still checks to the raiser: the price says so.
+  assert.ok(action(baseline, 'check').ev > action(baseline, 'bet-small').ev);
 });
 
 test('river thin value names worse hands that can call and river calling resolves the bet now', () => {

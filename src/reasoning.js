@@ -164,10 +164,20 @@ export function neighborCombos(spot, { max = 6 } = {}) {
  */
 export function blockerEffect(heroCards, board, oppCombos) {
   if ((board ?? []).length !== 5) return null;
-  const me = evaluateHand([...heroCards, ...board]).score;
+  const made = evaluateHand([...heroCards, ...board]);
+  const me = made.score;
+  // A flush made with a hole card of the flush suit: the combos that card removes would only be
+  // "better flushes" by sharing that very card, which no opponent can hold. They are left out, so the
+  // nut flush is never told it removes hands that beat it (weird-spots audit: A9s and A8s were named
+  // as beating the A♥ flush). A straight's card still blocks the straights above it (K-10 blocks J-10).
+  const counts = {};
+  for (const c of [...heroCards, ...board]) counts[c[1]] = (counts[c[1]] ?? 0) + 1;
+  const flushSuit = made.category === 5 || made.category === 8 ? Object.keys(counts).find((suit) => counts[suit] >= 5) : null;
+  const ownFlushCards = heroCards.filter((c) => c[1] === flushSuit);
   const group = { beats: { total: 0, removed: 0, hands: new Map() }, loses: { total: 0, removed: 0, hands: new Map() } };
   for (const { cards, weight, hand } of oppCombos) {
     if (cards.some((c) => board.includes(c))) continue;
+    if (cards.some((c) => ownFlushCards.includes(c))) continue;
     const them = evaluateHand([...cards, ...board]).score;
     if (them === me) continue;
     const g = them > me ? group.beats : group.loses;
@@ -274,7 +284,13 @@ export function contrastLines({ spot, result, neighbors, oppCombos = null }) {
       if (facing && board.length === 5 && myLead === 'call' && weaker && shares(n.actions).fold >= 30) {
         say(n, `${myName} is near the bottom of the hands that call: ${name}${eq}, a little weaker, already ${theirs}.`, 'threshold');
       } else if (!facing && m.kind === 'no pair' && myLead === 'aggressive' && nLead === 'check') {
-        say(n, `${name}${eq} has more showdown value and ${theirs}: it wins often enough without betting. ${myName} almost never wins at showdown, so betting is how it wins the pot.`, 'showdown');
+        // "Almost never wins" only when the measured equity says so: ace-high on a paired river can
+        // win a real share at showdown (weird-spots audit). Otherwise it has less showdown value.
+        const mineEq = Number.isFinite(mine.equity) ? mine.equity : null;
+        const mineWords = mineEq !== null && mineEq < 20
+          ? `${myName} (${round(mineEq)}% equity) almost never wins at showdown, so betting is how it wins the pot.`
+          : `${myName}${mineEq !== null ? ` (${round(mineEq)}% equity)` : ''} wins less often at showdown, so it gains more from betting: some better hands fold.`;
+        say(n, `${name}${eq} has more showdown value and ${theirs}: it wins often enough without betting. ${mineWords}`, 'showdown');
       } else if (!facing && myLead === 'aggressive' && nLead === 'check' && weaker && f.pairRank && f.pairRank === m.pairRank) {
         say(n, `${name}${eq}, the same kind of hand with a weaker kicker, ${theirs}. Your kicker is what makes the bet: it still beats enough of the hands that call.`, 'kicker');
       } else if (!facing && myLead === 'check' && nLead === 'aggressive' && !weaker && f.pairRank && f.pairRank === m.pairRank) {

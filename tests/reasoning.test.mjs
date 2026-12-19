@@ -60,7 +60,10 @@ test('turn probe: K♥Q♥ raises because of the heart draw, K♠Q♠ only calls
   assert.match(line, /heart flush draw is what lets K♥Q♥ raise/);
   const insight = decisionInsight({ spot, result, reasoning });
   assert.match(text(insight.support), /^K♠Q♠, the same hand without the heart flush draw/);
-  assert.match(text(insight.key), /a call needs about 30% equity .* and you have about \d+%/);
+  // Raising is worth more than calling, so the trainer shows the raise as the play (frequencies follow
+  // EVs) and the key line explains it.
+  assert.equal(result.actions.find(({ id }) => id === 'raise').frequency, 100);
+  assert.match(text(insight.key), /strong semi-bluff: a raise wins the pot when BB folds/);
   assert.ok(result.actions.find(({ id }) => id === 'raise').ev > result.actions.find(({ id }) => id === 'call').ev);
 });
 

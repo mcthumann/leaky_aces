@@ -21,9 +21,58 @@ export function matchesSolverActions(record, legal) {
   return legal.every(({ id, size }) => record.actions.some((a) => a.id === id && (a.size === undefined || a.size === size)));
 }
 
+/**
+ * How far below the best EV an action can sit and still count as part of an equal-EV mix:
+ * 0.05 BB, or 1% of the pot in bigger pots. At equilibrium every action a hand mixes has the
+ * same EV, so a wider gap means the frequency and the EV disagree (a finite solve, or a branch
+ * the opponent rarely reaches, leaves the strategy behind its own EVs).
+ */
+export function indifferenceBand(pot) {
+  return Math.max(0.05, 0.01 * (Number.isFinite(pot) ? pot : 0));
+}
+
+/**
+ * Frequencies that follow the EVs shown beside them (weird-spots audit, fix 5). Graded actions more
+ * than `indifferenceBand(pot)` below the best EV are dropped to 0%; the rest keep their solved
+ * proportions. If the solve put (almost) nothing on the actions within the band, the best-EV action
+ * takes it all. Off-tree rows and separate EV models keep their frequencies. Returns the same array
+ * when nothing moves by more than 0.05 percentage points; otherwise new rows, with the solved
+ * frequency kept as `solvedFrequency` on every row that changed.
+ */
+export function coherentFrequencies(actions, pot) {
+  if (!Array.isArray(actions)) return actions;
+  const graded = actions.filter((a) => !a.offTree && !a.evModel && Number.isFinite(a.ev) && Number.isFinite(a.frequency));
+  if (graded.length < 2) return actions;
+  const best = Math.max(...graded.map((a) => a.ev));
+  const floor = best - indifferenceBand(pot) - 1e-9;
+  const inBand = new Set(graded.filter((a) => a.ev >= floor));
+  const fixedTotal = actions.filter((a) => !graded.includes(a)).reduce((sum, a) => sum + (a.frequency || 0), 0);
+  const room = Math.max(0, 100 - fixedTotal);
+  const bandTotal = [...inBand].reduce((sum, a) => sum + a.frequency, 0);
+  const top = graded.reduce((m, a) => (a.ev > m.ev || (a.ev === m.ev && a.frequency > m.frequency) ? a : m));
+  const target = actions.map((a) => {
+    if (!graded.includes(a)) return a.frequency;
+    if (!inBand.has(a)) return 0;
+    if (bandTotal < 0.5) return a === top ? room : 0;
+    return (a.frequency / bandTotal) * room;
+  });
+  // Tenths that add up to exactly the room the graded rows had.
+  const tenths = target.map((t) => Math.floor(t * 10 + 1e-9));
+  const want = Math.round(target.reduce((sum, t) => sum + t, 0) * 10);
+  let rem = want - tenths.reduce((sum, t) => sum + t, 0);
+  const order = target.map((t, i) => ({ i, frac: t * 10 - tenths[i] })).sort((x, y) => y.frac - x.frac);
+  for (let k = 0; rem > 0 && k < order.length; k += 1, rem -= 1) tenths[order[k].i] += 1;
+  const next = tenths.map((t) => t / 10);
+  if (actions.every((a, i) => Math.abs(a.frequency - next[i]) <= 0.05)) return actions;
+  return actions.map((a, i) => (Math.abs(a.frequency - next[i]) <= 0.05 ? a
+    : { ...a, frequency: next[i], solvedFrequency: a.solvedFrequency ?? a.frequency }));
+}
+
 /** Confidence describes the benchmark for this decision and its configured inputs. */
 export function solverConfidence(result) {
   const meta = result.solverMeta;
+  if (result.notEvaluated || meta?.unreached) return { bars: 1, reason: 'Not evaluated: no EV was computed for this decision, so it is shown for study only.' };
+  if (meta?.headsUpOnly) return { bars: 1, reason: 'Heads-up approximation of a multiway pot: the other players still in the hand are not priced, so it is not graded.' };
   if (result.exploitActive) return { bars: 1, reason: 'Action values were adjusted using an opponent tendency model.' };
   if (result.solverOrigin === 'illustrative' || /illustrative/i.test(result.source ?? '')) {
     return { bars: 1, reason: 'Example strategy with made-up frequencies and EVs.' };
