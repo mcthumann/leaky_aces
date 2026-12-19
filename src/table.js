@@ -42,6 +42,10 @@ function chipStack(amount, max = 4) {
   return `<span class="chips">${chips.reverse().map((tone, i) => `<span class="chip chip-${tone}" style="--i:${i}"></span>`).join('')}</span>`;
 }
 
+// Short-handed tables draw seats bigger (--seat-room in polish.css), so the hero's hole cards reach
+// further up the felt. The hero's bet moves up by this much (table-height %) to stay clear of them.
+const HERO_BET_LIFT = { 2: 7.5, 3: 6, 4: 4.5, 5: 2.5 };
+
 function seatGeometry(seats, heroPosition) {
   const order = SEATING.filter((p) => seats.some((s) => s.position === p));
   const start = Math.max(0, order.indexOf(heroPosition));
@@ -51,7 +55,8 @@ function seatGeometry(seats, heroPosition) {
     const angle = Math.PI / 2 + (i * 2 * Math.PI) / n;
     const x = 50 + 42 * Math.cos(angle);
     const y = 50 + 38.5 * Math.sin(angle);
-    return [position, { x, y, angle, bx: 50 + (x - 50) * 0.6, by: 50 + (y - 50) * 0.58, order: i }];
+    const lift = i === 0 ? HERO_BET_LIFT[n] ?? 0 : 0;
+    return [position, { x, y, angle, bx: 50 + (x - 50) * 0.6, by: 50 + (y - 50) * 0.58 - lift, order: i }];
   }));
 }
 
