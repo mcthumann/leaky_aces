@@ -928,4 +928,22 @@ details.ranges-collapsible { box-shadow: none; }
     font-size: 0 !important; gap: 0 !important; padding: 0 8px !important;
   }
   #app .workspace:has(> .training-grid) > .room-header .heading-actions:has(.deal-toggle) .mistake-bank-btn { padding: 2px 6px !important; }
+  /* The row used to run under the settings cog. It now keeps the cog's 6px gap; the players
+     dropdown shrinking to the size picked (polish.css, .seat-value) is what frees the room. */
+  #app .workspace:has(> .training-grid) > .room-header:has(.deal-toggle) { left: 40px !important; }
+  #app .workspace:has(> .training-grid) > .room-header .heading-actions:has(.deal-toggle) .unlock-chip { gap: 4px; padding: 0 8px; }
+}
+/* Big phones (iPhone Plus/Pro Max size) have room to spare: wider gaps between the controls. */
+@media (min-width: 401px) and (max-width: 760px) {
+  #app .workspace:has(> .training-grid) > .room-header .heading-actions:has(.deal-toggle) { gap: 6px !important; }
+}
+/* Narrow phones (390px and less): the lock icon steps aside and every control gives up a few
+   pixels of padding, so the row still clears the cog. */
+@media (max-width: 400px) {
+  #app .workspace:has(> .training-grid) > .room-header .heading-actions:has(.deal-toggle) { gap: 3px !important; }
+  #app .workspace:has(> .training-grid) > .room-header .heading-actions:has(.deal-toggle) .unlock-chip { padding: 0 6px; font-size: .72rem; }
+  #app .workspace:has(> .training-grid) > .room-header .heading-actions:has(.deal-toggle) .unlock-chip svg { display: none; }
+  #app .deal-toggle-opt { padding: 0 4px; font-size: .64rem; }
+  #app .workspace:has(> .training-grid) > .room-header .heading-actions .seat-picker { padding-left: 5px !important; }
+  #app .workspace:has(> .training-grid) > .room-header .heading-actions:has(.deal-toggle) .mistake-bank-btn { padding: 2px 5px !important; }
 }
