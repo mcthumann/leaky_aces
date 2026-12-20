@@ -41,6 +41,7 @@ import { createRealSolver, workerRunner } from './real-solver.js';
 import { buildFeatures } from './build-features.js';
 import { actionLabel, actionTones, coachingPanel, distributionPanel, icon, roomData, roomHeader, safe, scenarioButton, sidebar, solverConfidenceBadge, strategyStudyContent, titleCase } from './ui.js';
 import { createSolverRouter } from './solver-routing.js';
+import { handSolverView, installHandSolver } from './hand-solver-ui.js';
 import { createGtopenPreflopProvider, GTOPEN_PACKS } from './gtopen-preflop.js';
 import { createFlopPackProvider, FLOP_PACK_URL } from './flop-packs.js';
 import { configureSolvedFlops, fetchSolvedFlopFile, prefetchSolvedFlops, solvedFlopRecord, solvedFlopsFor, solvedFlopsLoaded } from './solved-flops.js';
@@ -3592,6 +3593,7 @@ function workspace() {
     ${coachWorkspace()}
   </div>`;
   if (S.mode === 'fifty') return fiftyWorkspace();
+  if (S.mode === 'solve') return handSolverView();
   if (S.mode === 'graph') {
     const personal = buildPersonalGraph(S.drillHistory, [...S.profileHands, ...S.trainingHands]);
     // The map now opens from the Coach, which replaced the Graph tab; this leads back to it.
@@ -3730,6 +3732,10 @@ function settingsDialog() {
               <button type="button" class="btn btn-ghost" data-command="load-example">Load example</button>
               ${S.solver ? '<button type="button" class="btn btn-ghost" data-command="clear-solver">Reset</button>' : ''}
             </div>
+          </fieldset>
+          <fieldset class="explorer-fields"><legend>Hand solver</legend>
+            <p class="settings-copy">Enter any hand and the line it took, and see each of your decisions solved. Also brute-force tests the solvers.</p>
+            <div class="settings-row"><button type="button" class="btn btn-ghost" data-command="open-hand-solver">Solve your own hand</button></div>
           </fieldset>
           <p class="settings-copy">GNU AGPL v3${buildFeatures.liveSolver ? ' · Built on <a href="https://github.com/b-inary/postflop-solver" target="_blank" rel="noopener">postflop-solver</a>' : ''} · <a href="${SOURCE_CODE_URL}" download>Source</a></p>
         </div>
@@ -3923,6 +3929,7 @@ function syncUrl() {
       url.searchParams.delete('date');
     }
     if (S.replaySpeedOverride === null) url.searchParams.delete('speed');
+    if (S.mode !== 'solve') url.searchParams.delete('hand');
     window.history.replaceState(null, '', url);
   } catch { /* ignore */ }
 }
@@ -4417,6 +4424,7 @@ function onClick(event) {
     case 'skip-preact': skipPreAct(); break;
     case 'settings': S.settingsOpen = true; S.settingsNote = ''; render({ animate: false }); break;
     case 'close-settings': S.settingsOpen = false; document.getElementById('settings-dialog')?.close(); break;
+    case 'open-hand-solver': S.settingsOpen = false; document.getElementById('settings-dialog')?.close(); setRoom('solve'); window.scrollTo(0, 0); break;
     case 'open-glossary': S.settingsOpen = false; S.glossaryOpen = true; render({ animate: false }); break;
     case 'close-glossary': S.glossaryOpen = false; document.getElementById('glossary-dialog')?.close(); break;
     case 'open-course': {
@@ -4924,6 +4932,25 @@ function readChallenge(params) {
   }
 }
 
+// The hidden hand solver (hand-solver-ui.js): every source on its own, plus the router the trainer uses.
+installHandSolver({
+  sources: [
+    { name: 'River reference', lookup: (spot) => S.bundledReference?.(spot) ?? null },
+    { name: 'Live solver', lookup: (spot) => REAL?.provider(spot) ?? null },
+    { name: 'GTOpen preflop', lookup: (spot) => { loadGtopenPreflop(spot?.stackDepth).catch(() => {}); return S.gtopenPreflop?.(spot) ?? null; } },
+    { name: 'Flop pack', lookup: (spot) => { if (spot?.street === 'flop') loadFlopPack(); return S.flopPack?.(spot) ?? null; } },
+    { name: 'Solved flops', lookup: (spot) => solvedFlopRecord(spot) },
+    { name: 'Imported dataset', lookup: (spot) => S.solver?.(spot) ?? null },
+  ],
+  estimate: (spot) => calculateStrategy(spot, () => null).actions,
+  strategyContent: (spot) => strategyStudyContent(spot, SOLVERS.provider),
+  prepare: (spot) => SOLVERS.prepare(spot),
+  canPrepare: (spot) => SOLVERS.canPrepare(spot),
+  warm: (stackDepth) => Promise.allSettled([loadGtopenPreflop(stackDepth), loadFlopPack(), loadBundledReference()]),
+  prepareHand: (hand) => Promise.allSettled([loadGtopenPreflop(hand.stackDepth), loadFlopPack(), solvedFlopsFor(hand, 4000)]),
+  back: () => setRoom('preflop'),
+});
+
 function init() {
   const container = document.getElementById('app');
   if (!container) return;
@@ -5090,7 +5117,7 @@ function init() {
     S.room = 'preflop';
     if (dailyDateParam) openDaily(dailyDateParam === 'today' ? utcDateString() : dailyDateParam);
     else openBoards();
-  } else if (room === 'graph' || room === 'coach' || room === 'fifty' || room === 'profile' || !room) {
+  } else if (room === 'graph' || room === 'coach' || room === 'fifty' || room === 'profile' || room === 'solve' || !room) {
     S.mode = room || 'profile';
     S.room = 'preflop';
     compute(createSpot(getSpots()[0].id));

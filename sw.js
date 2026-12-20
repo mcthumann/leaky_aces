@@ -2,7 +2,7 @@
 // Uses network-first so live updates appear immediately, falling back to cache offline.
 const scopePath = new URL(self.registration.scope).pathname;
 const BUILD_REVISION = 'development';
-const CACHE_NAME = `rangelab-v49-${BUILD_REVISION}:${scopePath}`;
+const CACHE_NAME = `rangelab-v50-${BUILD_REVISION}:${scopePath}`;
 const ownsCache = (key) => key.startsWith('rangelab-v')
   && (key.endsWith(`:${scopePath}`) || (scopePath === '/' && /^rangelab-v\d+$/.test(key)));
 const PRECACHE_ASSETS = [
@@ -22,6 +22,7 @@ const PRECACHE_ASSETS = [
   './fifty.css',
   './leaks.css',
   './neon.css',
+  './hand-solver.css',
   './src/app.js',
   './src/ui.js',
   './src/verdict.js',
@@ -38,6 +39,8 @@ const PRECACHE_ASSETS = [
   './src/cfr-solver.js',
   './src/real-solver.js',
   './src/solver-routing.js',
+  './src/hand-solver.js',
+  './src/hand-solver-ui.js',
   './src/gtopen-preflop.js',
   './src/flop-packs.js',
   './src/solved-flops.js',

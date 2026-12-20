@@ -24,6 +24,7 @@ const files = [
   'fifty.css',
   'leaks.css',
   'neon.css',
+  'hand-solver.css',
   'src',
   'data',
   'LICENSE',
