@@ -5088,7 +5088,7 @@ function init() {
   }
   if (room === 'daily') {
     S.room = 'preflop';
-    if (dailyDateParam) openDaily(dailyDateParam);
+    if (dailyDateParam) openDaily(dailyDateParam === 'today' ? utcDateString() : dailyDateParam);
     else openBoards();
   } else if (room === 'graph' || room === 'coach' || room === 'fifty' || room === 'profile' || !room) {
     S.mode = room || 'profile';

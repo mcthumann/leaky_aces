@@ -183,6 +183,7 @@ export function renderOnboarding({ stage, preferences, account, preferencesPendi
     return `<section class="panel setup-panel setup-welcome" aria-labelledby="setup-heading">
       <div class="setup-intro">
         <span class="setup-hero-cards" aria-hidden="true">${face('A', 's')}${face('A', 'h')}</span>
+        ${globalThis.document?.querySelector?.('link[rel="sitemap"]') ? '<a class="study-link" href="./puzzles/">Poker puzzles &amp; guides</a>' : ''}
         <h1 id="setup-heading" tabindex="-1">Welcome to Leaky Aces</h1>
       </div>
       ${renderLookPicker()}
@@ -192,7 +193,7 @@ export function renderOnboarding({ stage, preferences, account, preferencesPendi
       </div>
       <div class="setup-step setup-jump">
         <h2>Or jump straight in</h2>
-        <button type="button" class="setup-quick" data-mode="fifty">${icon('split', 21)}<span><strong>Play 50/50</strong><small>Two tables, one small change. Spot why the answer moves.</small></span>${icon('chevron', 18)}</button>
+        <button type="button" class="setup-quick" data-mode="fifty">${icon('split', 21)}<span><strong>Play 50/50</strong><small>Two poker hands, one small change. Would you play both the same way?</small></span>${icon('chevron', 18)}</button>
       </div>
       ${accountPanel}
       <div class="setup-actions">${practice}</div>

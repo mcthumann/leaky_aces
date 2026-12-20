@@ -9,6 +9,7 @@ import { dealFiftyFifty, FIFTY_TEMPLATES } from '../src/fifty-fifty.js';
 import { pairCode, replayPair, pickTag, readPickTag } from '../src/pair-challenge.js';
 import { pairHistory } from '../src/hand-line.js';
 import { renderFifty } from '../src/fifty-ui.js';
+import { guides, puzzles } from '../scripts/study/content.mjs';
 
 const json = url => JSON.parse(readFileSync(new URL('../' + url, import.meta.url)));
 const provider = createGtopenPreflopProvider(GTOPEN_PACKS.map(({ url }) => json(url)));
@@ -78,4 +79,17 @@ test('friend picks are compared only after both tables are answered', () => {
   assert.equal(result.match(/class="ff-compare"/g).length, 2);
   assert.match(result, /Send back/);
   assert.match(renderFifty({ deal, picks: deal.plays }), /Share pair/);
+});
+
+test('published puzzle and guide links still replay against the shipped solver models', async () => {
+  const codes = new Set([...guides, ...puzzles].map(item => new URLSearchParams(item.route).get('pair')).filter(Boolean));
+  assert.ok(codes.size > 0);
+  for (const code of codes) {
+    const deal = await replayPair(code, {
+      solve, loadPreflop() {},
+      loadGroups: street => buildFiftyLibrary(json(street === 'flop' ? FLOP_PACK_URL : LATE_PACK_URL)),
+    });
+    assert.ok(deal, code);
+    assert.equal(pairCode(deal), code);
+  }
 });

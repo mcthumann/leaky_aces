@@ -27,6 +27,8 @@ jobs:
           node-version: 24
       - run: node --test
       - run: node scripts/build.mjs --pages
+        env:
+          GOOGLE_SITE_VERIFICATION: ${{ vars.GOOGLE_SITE_VERIFICATION }}
       - uses: actions/upload-pages-artifact@v4
         with:
           path: dist

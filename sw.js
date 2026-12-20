@@ -152,7 +152,10 @@ self.addEventListener('fetch', (event) => {
         const cache = await caches.open(CACHE_NAME);
         const asset = await cache.match(request);
         if (asset) return asset;
-        if (request.mode === 'navigate') return (await cache.match('./index.html')) ?? Response.error();
+        // A nested lesson cannot use the trainer shell's relative asset paths.
+        if (request.mode === 'navigate' && (url.pathname === scopePath || url.pathname === scopePath + 'index.html')) {
+          return (await cache.match('./index.html')) ?? Response.error();
+        }
         return Response.error();
       }),
   );

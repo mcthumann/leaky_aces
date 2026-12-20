@@ -20,3 +20,13 @@ The browser parses and stores hand histories on this device. The account databas
 ## Confirm a release
 
 Each Pages build stamps the Git commit into the page and its service worker. The build label at the bottom of Settings identifies the code loaded in that tab. An existing tab can continue running an earlier release after GitHub has published a new one. Once the new assets are ready, Leaky Aces shows **Leaky Aces update ready** and a **Reload** button. An older tab from before the notice was added can pick up the change on a normal reload. Imports stay in the browser across a reload.
+
+## Search and public poker puzzles
+
+The web build generates the puzzle library, individual lessons and sitemap from [the lesson list](../scripts/study/content.mjs). Keep published slugs stable. Share the clean puzzle URL so a player can try the decision before reading the answer. Personal hands, scores and challenge codes are excluded from the sitemap.
+
+1. Add the **URL prefix** property `https://mcthumann.github.io/leaky_aces/` in [Google Search Console](https://search.google.com/search-console/). Use **HTML tag** for ownership verification.
+2. Save the public tag or its content value in [Actions → Variables](https://github.com/mcthumann/leaky_aces/settings/variables/actions) as `GOOGLE_SITE_VERIFICATION`. Start a new [Publish Leaky Aces](https://github.com/mcthumann/leaky_aces/actions/workflows/pages.yml) run on main. After deployment, click **Verify** and leave the variable in place.
+3. Submit [sitemap.xml](https://mcthumann.github.io/leaky_aces/sitemap.xml) under **Sitemaps**. Use **URL inspection** to request indexing of the homepage and the puzzle library. Check coverage and search queries after Google crawls the pages. Only the host root can serve a robots.txt file for GitHub Pages.
+
+Before switching to a purchased domain, verify it in GitHub Pages, update the public APP_URL in src/share.js and the image URLs in index.html, and update the sign-in configuration above. Set up DNS and HTTPS, test old challenge links and verify the new property in Search Console. Players will need their original hand exports on the new origin.

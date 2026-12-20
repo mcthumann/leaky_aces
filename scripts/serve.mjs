@@ -7,6 +7,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', process.argv
 const port = Number(process.env.PORT || 4173);
 const types = {
   '.html': 'text/html',
+  '.xml': 'application/xml',
   '.js': 'text/javascript',
   '.css': 'text/css',
   '.json': 'application/json',
@@ -20,7 +21,7 @@ const types = {
 createServer(async (request, response) => {
   try {
     const pathname = decodeURIComponent(new URL(request.url, 'http://localhost').pathname);
-    const asset = pathname === '/' ? '/index.html'
+    const asset = pathname.endsWith('/') ? pathname + 'index.html'
       : pathname === '/leaky-aces-source.tar.gz' && !process.argv.includes('--dist')
         ? '/dist/leaky-aces-source.tar.gz' : pathname;
     const path = resolve(root, `.${asset}`);
