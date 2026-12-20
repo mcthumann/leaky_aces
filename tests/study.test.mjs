@@ -23,7 +23,10 @@ test('the homepage links to a crawlable library and the sitemap lists each canon
   const home = await read('index.html');
   assert.doesNotMatch(home, /google-site-verification/);
   const schema = JSON.parse(home.match(/<script type="application\/ld\+json">(.*?)<\/script>/)[1]);
+  assert.equal(APP_URL, 'https://leakyaces.com/');
   assert.equal(schema.url, APP_URL);
+  assert.ok(home.includes(`property="og:image" content="${APP_URL}challenge.png"`));
+  assert.ok((await read('robots.txt')).includes(`Sitemap: ${APP_URL}sitemap.xml`));
   assert.equal(schema.name, 'Leaky Aces');
   const sitemap = await read('sitemap.xml');
   const urls = Array.from(sitemap.matchAll(/<loc>(.*?)<\/loc>/g), m => m[1]);

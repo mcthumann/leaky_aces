@@ -115,6 +115,9 @@ export async function writeStudyPages(dist, token) {
     await mkdir(folder, { recursive: true });
     await writeFile(new URL('index.html', folder), renderPage(page));
   }
+  if (new URL(APP_URL).pathname === '/') {
+    await writeFile(new URL('robots.txt', dist), `User-agent: *\nAllow: /\nSitemap: ${APP_URL}sitemap.xml\n`);
+  }
   const urls = [APP_URL, ...pages.map(canonical)];
   await writeFile(new URL('sitemap.xml', dist), `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">

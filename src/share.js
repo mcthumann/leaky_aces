@@ -1,7 +1,7 @@
 // All links point at the public build, even when sharing from the offline app.
 // Only public puzzle IDs travel in the query. A voluntary comparison (two
 // button choices or a Daily score) stays in the fragment, outside HTTP requests.
-export const APP_URL = 'https://mcthumann.github.io/leaky_aces/';
+export const APP_URL = 'https://leakyaces.com/';
 
 export function dailyLink(date, points) {
   const when = /^\d{4}-\d{2}-\d{2}$/.test(date) ? `&date=${date}` : '';
