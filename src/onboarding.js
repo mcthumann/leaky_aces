@@ -4,6 +4,7 @@ import { actionLabel, actionTones, icon, safe } from './ui.js';
 import { renderTable } from './table.js';
 import { privacyNoteHtml } from './privacy.js';
 import { THEMES, THEME_LABELS, currentTheme } from './theme.js';
+import { deviceLogins } from './supabase-account.js';
 
 export const SKILL_LEVELS = Object.freeze([
   { id: 'new', label: 'New to Hold’em', hint: 'Learn the rules in 3 short lessons' },
@@ -146,14 +147,24 @@ export function renderAccountPanel({ account, preferencesPending = false, idPref
   </div>`;
 }
 
+// Sign-in only skips the password for a username this device created; say which, so the form
+// never promises "not needed" for an account it can't open.
+function signinNote(known) {
+  if (!known.length) return 'Enter your username and the password you set.';
+  const names = known.map((name) => `<strong>${safe(name)}</strong>`).join(', ');
+  return `This device remembers ${names}, so ${known.length === 1 ? 'that one needs' : 'those need'} no password. Any other username needs the password you set.`;
+}
+const passwordPlaceholder = (known, login) => (known.includes(String(login || '').trim().toLowerCase()) ? 'Not needed on this device' : 'Your password');
+
 function renderAccountForms(account, idPrefix) {
   const { authBusy, authNotice } = account;
+  const known = account.deviceLogins ?? deviceLogins();
   const signup = account.authMode !== 'signin';
   const tab = (mode, label) => `<button type="button" role="tab" class="account-tab ${account.authMode === mode || (mode === 'signup' && signup && account.authMode !== 'signin') ? 'active' : ''}" data-command="account-mode" data-auth-mode="${mode}" aria-selected="${mode === 'signup' ? signup : !signup}">${label}</button>`;
   return `<div class="account-strip account-signed-out">
     <div class="account-intro">
       <strong>${signup ? 'Pick a username' : 'Sign in to Leaky Aces'}</strong>
-      <span class="account-note">${signup ? 'That’s all it takes. Your settings and Daily scores are saved to it. Hand histories always stay on this device.' : 'On the device you signed up on, your username is enough. Anywhere else, use the password you set.'}</span>
+      <span class="account-note">${signup ? 'That’s all it takes. Your settings and Daily scores are saved to it. Hand histories always stay on this device.' : signinNote(known)}</span>
     </div>
     <div class="account-tabs" role="tablist" aria-label="Account">${tab('signup', 'Create account')}${tab('signin', 'Sign in')}</div>
     <form class="account-form" data-account-form="${signup ? 'signup' : 'signin'}">
@@ -162,7 +173,7 @@ function renderAccountForms(account, idPrefix) {
         ${signup ? 'minlength="3" maxlength="20" pattern="[A-Za-z0-9_\\-]{3,20}" title="3–20 letters, numbers, hyphens or underscores"' : ''}
         value="${safe(account.login || '')}" ${authBusy ? 'disabled' : ''}>
       ${signup ? '' : `<label for="${idPrefix}account-password">Password</label>
-      <input id="${idPrefix}account-password" name="password" type="password" autocomplete="current-password" placeholder="Not needed on this device" ${authBusy ? 'disabled' : ''}>`}
+      <input id="${idPrefix}account-password" name="password" type="password" autocomplete="current-password" placeholder="${passwordPlaceholder(known, account.login)}" data-device-logins="${safe(known.join(','))}" ${authBusy ? 'disabled' : ''}>`}
       ${signup ? '<span class="account-hint">3–20 letters, numbers, hyphens or underscores. It’s also your name on the leaderboards.</span>' : ''}
       <button type="submit" class="button button-primary" ${authBusy ? 'disabled' : ''}>${authBusy ? 'One moment…' : signup ? 'Create account' : 'Sign in'}</button>
     </form>
