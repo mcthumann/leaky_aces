@@ -35,6 +35,8 @@ const files = [
 const root = new URL('../', import.meta.url);
 const isSiteBuild = process.argv.includes('--site');
 const isPagesBuild = process.argv.includes('--pages');
+// Search Console looks for this exact file at the root of the Pages project.
+if (isPagesBuild) files.push('googleead45e2dd950a1e9.html');
 // --ios builds the files the App Store app bundles (see docs/IOS.md). They go to dist-ios/,
 // which Capacitor copies into the Xcode project, so the app never loads code from a website.
 const isIosBuild = process.argv.includes('--ios');

@@ -70,10 +70,22 @@ html {
   margin: 0;
 }
 
-.trainer-intro { max-width: 34rem; margin: 12vh auto; padding: 16px; color: var(--text); font: 1rem/1.5 var(--font-sans); }
-.trainer-intro h1 { margin: 0; }
-.trainer-intro a, .setup-intro .study-link { color: var(--accent-bright); text-underline-offset: 4px; }
-.setup-intro .study-link { grid-area: 1 / 1; justify-self: end; align-self: center; padding-block: 10px; font-size: .9rem; }
+/* What shows before the app script runs (and what search engines read): a centered splash
+   with two aces, the name, a short line and a loading note, instead of a bare page of text. */
+.trainer-intro { display: grid; justify-items: center; align-content: center; gap: 10px; box-sizing: border-box; min-height: 100vh; min-height: 100dvh; max-width: 30rem; margin: 0 auto; padding: 24px; text-align: center; color: var(--text); font: 1rem/1.5 var(--font-sans); }
+.trainer-intro h1 { margin: 6px 0 0; font-size: clamp(30px, 8vw, 40px); letter-spacing: -.01em; }
+.trainer-intro p { margin: 0; color: var(--text-muted); font-size: .9rem; }
+.trainer-intro p:first-of-type { color: var(--text); font-size: 1.05rem; font-weight: 600; }
+.trainer-intro a { color: var(--accent-bright); text-underline-offset: 4px; }
+.trainer-intro-cards { display: flex; gap: 6px; transform: rotate(-4deg); }
+.trainer-intro-cards span { display: grid; place-items: center; align-content: center; width: 46px; height: 64px; border-radius: 7px; background: #f6f7f9; color: #15181c; font: 800 22px/1 var(--font-sans); box-shadow: 0 4px 14px rgba(0, 0, 0, .45); }
+.trainer-intro-cards span + span { transform: rotate(8deg) translateY(3px); }
+.trainer-intro-cards .red { color: #c62f3a; }
+.trainer-intro-cards i { font-style: normal; font-size: 20px; }
+.trainer-intro-loading { margin-top: 10px !important; color: var(--accent-bright) !important; font-weight: 600; animation: trainer-intro-pulse 1.4s ease-in-out infinite; }
+@keyframes trainer-intro-pulse { 50% { opacity: .45; } }
+@media (prefers-reduced-motion: reduce) { .trainer-intro-loading { animation: none; } }
+.setup-actions .study-link { margin-left: auto; color: var(--text-muted); font-size: .9rem; text-underline-offset: 4px; }
 
 .setup-intro { display: grid; gap: 10px; }
 .setup-panel h1 { font-size: clamp(27px, 4vw, 38px); }
@@ -101,7 +113,7 @@ html {
    level. The previews reuse the Settings swatches (neon.css .theme-swatch-*). */
 .setup-welcome { gap: 22px; }
 .setup-welcome .setup-intro { justify-items: start; }
-.setup-hero-cards { grid-area: 1 / 1; display: inline-flex; gap: 4px; font-size: 20px; transform: rotate(-4deg); }
+.setup-hero-cards { display: inline-flex; gap: 4px; font-size: 20px; transform: rotate(-4deg); }
 .setup-hero-cards .ct { height: 2.1em; min-width: 1.6em; flex-direction: column; }
 .setup-hero-cards .ct + .ct { transform: rotate(8deg) translateY(2px); }
 .setup-step { display: grid; gap: 10px; }
