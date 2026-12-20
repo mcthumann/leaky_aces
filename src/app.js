@@ -5080,6 +5080,12 @@ function init() {
       updateRaiseSize(field);
       return;
     }
+    if (field.matches('[data-account-form="signin"] input[name="login"]')) {
+      // The password is only optional for a username this device created.
+      const password = field.form?.querySelector('[data-device-logins]');
+      const known = password?.dataset.deviceLogins.split(',').filter(Boolean) ?? [];
+      if (password) password.placeholder = known.includes(field.value.trim().toLowerCase()) ? 'Not needed on this device' : 'Your password';
+    }
     if (field.matches('[data-profile-hero-filter]')) S.heroFilter = field.value;
     if (field.matches('#scenario-editor input[type="number"][data-field]')) {
       clearTimeout(S.scenarioInputTimer);

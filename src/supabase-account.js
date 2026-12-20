@@ -41,6 +41,18 @@ export function deviceKeyStore(storage = globalThis.localStorage) {
   };
 }
 
+/** Usernames that made their account on this device, so they can sign back in without a password. */
+export function deviceLogins(storage = globalThis.localStorage) {
+  try {
+    const names = [];
+    for (let i = 0; i < (storage?.length ?? 0); i += 1) {
+      const key = storage.key(i);
+      if (key?.startsWith(DEVICE_KEY_PREFIX) && storage.getItem(key)) names.push(key.slice(DEVICE_KEY_PREFIX.length));
+    }
+    return names.sort();
+  } catch { return []; }
+}
+
 export function loginEmailFor(login) {
   const value = String(login || '').trim();
   if (value.includes('@')) return value.toLowerCase();
@@ -50,7 +62,7 @@ export function loginEmailFor(login) {
 export function accountErrorMessage(error, action = 'signin') {
   const text = `${error?.code || ''} ${error?.message || ''}`.toLowerCase();
   if (/already.*registered|already exists|user_already_exists/.test(text)) return 'That username is taken. Try another one.';
-  if (/no device key/.test(text)) return 'Enter your password. This account was made on another device.';
+  if (/no device key/.test(text)) return 'Enter your password. This username wasn’t created on this device.';
   if (/invalid.*credentials|invalid login/.test(text)) return 'That username and password don’t match.';
   if (/email.*not.*confirmed/.test(text)) return 'This account still needs its email confirmed before it can sign in.';
   if (/weak|password.*(short|least|characters)/.test(text)) return 'Use a password with at least 8 characters.';

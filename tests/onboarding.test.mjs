@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { onboardingSources, renderLookPreview, renderOnboarding, toggleOnboardingSource } from '../src/onboarding.js';
+import { onboardingSources, renderAccountPanel, renderLookPreview, renderOnboarding, toggleOnboardingSource } from '../src/onboarding.js';
 
 test('keeps legacy choices and lets players pick several rooms or replace them with no experience', () => {
   const legacy = { source: 'pokerstars' };
@@ -59,4 +59,17 @@ test('the look preview draws a real table and offers the other look', () => {
   assert.match(html, /class="poker-table seats-6/);
   assert.match(html, /data-command="look-preview-switch" data-look="classic"[^>]*>See Classic/);
   assert.match(html, /Use Neon/);
+});
+
+test('sign-in only says the password is optional for a username this device created', () => {
+  const base = { provider: 'supabase', status: 'ready', user: null, authMode: 'signin' };
+  const none = renderAccountPanel({ account: { ...base, deviceLogins: [], login: 'chris' } });
+  assert.match(none, /Enter your username and the password you set/);
+  assert.match(none, /placeholder="Your password"/);
+  assert.doesNotMatch(none, /Not needed on this device|username is enough/);
+  const known = renderAccountPanel({ account: { ...base, deviceLogins: ['chris'], login: 'Chris' } });
+  assert.match(known, /This device remembers <strong>chris<\/strong>/);
+  assert.match(known, /placeholder="Not needed on this device" data-device-logins="chris"/);
+  const other = renderAccountPanel({ account: { ...base, deviceLogins: ['chris'], login: 'dana' } });
+  assert.match(other, /placeholder="Your password"/);
 });
