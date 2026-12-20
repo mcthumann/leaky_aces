@@ -73,11 +73,16 @@ export function fiftyBase(id) {
 }
 // Public links select a known decision. Never take a deck, actions or a grade from the URL.
 // Keep the pack's ranges for that first decision, then let the live hand play out normally.
+const linkedDeals = {
+  '65cc': { id: 'flop-monotone-cbet', heroCards: ['6c', '5c'], seed: 3 },
+  as8c: { id: 'river-bet-after-cbet', heroCards: ['As', '8c'], seed: 25 },
+};
+
 export function linkedFullHand(key) {
-  if (key !== '65cc') return null;
-  const id = 'flop-monotone-cbet';
-  const spot = updateSpot(fiftyBase(id), { heroCards: ['6c', '5c'] });
-  const hand = playLine({ ...spot, actions: parseLine(FIFTY_LINES[id].line), seed: 3 });
+  if (!Object.hasOwn(linkedDeals, key)) return null;
+  const { id, heroCards, seed } = linkedDeals[key];
+  const spot = updateSpot(fiftyBase(id), { heroCards: [...heroCards] });
+  const hand = playLine({ ...spot, actions: parseLine(FIFTY_LINES[id].line), seed });
   hand.linkedSpot = { ...spot, mode: 'hand', handLog: [...hand.log] };
   hand.linkedKey = key;
   return hand;

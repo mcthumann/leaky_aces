@@ -2748,7 +2748,7 @@ function seatPicker() {
 
 // Full Hand: which deals you get, Playable (hands you play at your first decision) or Random.
 function dealToggle() {
-  if (playingLinkedHand()) return '<div class="deal-toggle"><button type="button" class="deal-toggle-opt" data-command="copy-hand" title="Copy this unranked hand from the flop">Copy hand link</button></div>';
+  if (playingLinkedHand()) return '<div class="deal-toggle"><button type="button" class="deal-toggle-opt" data-command="copy-hand" title="Copy the starting decision for this unranked hand">Copy hand link</button></div>';
   if (S.mode !== 'hand') return '';
   const opt = (value, label, title) => `<button type="button" class="deal-toggle-opt" data-command="deal-mode" data-deal-mode="${value}" aria-pressed="${S.dealMode === value}" title="${title}">${label}</button>`;
   return `<div class="deal-toggle" role="group" aria-label="Deals">${opt('playable', 'Playable', 'Deal only hands worth playing from your seat')}${opt('random', 'Random', 'Deal any hand, folds included')}</div>${unlockChip()}`;
@@ -4974,19 +4974,26 @@ installHandSolver({
   back: () => setRoom('preflop'),
 });
 
+// The shared flop uses a bundled solve. The shared river needs the live solver
+// with its full set of raise sizes, just like Full Hand analysis.
+async function prepareLinkedSpot(spot) {
+  if (spot.street === 'flop') {
+    await loadFlopPack();
+    return S.flopPack?.(spot);
+  }
+  const result = await REAL?.solve(spot, { curve: true, timeoutMs: 15000 });
+  return result?.solverMeta?.converged;
+}
+
 async function init() {
   const container = document.getElementById('app');
   if (!container) return;
   const params = new URLSearchParams(window.location.search);
   const room = params.get('room');
   const linked = room === 'hand' && linkedFullHand(params.get('spot'));
-  if (linked) {
-    // Wait on the existing splash, so even an immediate pick uses the published solve.
-    await loadFlopPack();
-    if (!S.flopPack?.(linked.linkedSpot)) {
-      container.innerHTML = '<main class="trainer-intro"><p>Couldn’t load this hand’s solution.</p><a href="">Try again</a> · <a href="./?room=hand">Deal a different hand</a></main>';
-      return;
-    }
+  if (linked && !(await prepareLinkedSpot(linked.linkedSpot))) {
+    container.innerHTML = '<main class="trainer-intro"><p>Couldn’t load this hand’s solution.</p><a href="">Try again</a> · <a href="./?room=hand">Deal a different hand</a></main>';
+    return;
   }
   container.innerHTML = '<div id="app-root"></div>';
   container.addEventListener('click', onClick);
