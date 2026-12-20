@@ -122,7 +122,9 @@ export function renderAccountPanel({ account, preferencesPending = false, idPref
   if (!account) return '';
   const { user, status, provider, authBusy, authNotice } = account;
   if (status === 'loading') return '<p class="account-note" role="status">Loading your profile…</p>';
-  if (status === 'unavailable' || account.provider === 'guest') return '<p class="account-note">Guest mode · settings and hands stay on this device</p>';
+  // Guest mode is only for builds with no accounts at all. Where accounts exist, a guest always
+  // gets sign-up and sign-in, even if loading the account failed this visit (they can retry).
+  if (account.provider === 'guest' || (status === 'unavailable' && provider !== 'supabase')) return '<p class="account-note">Guest mode · settings and hands stay on this device</p>';
   if (!user && provider === 'supabase') return renderAccountForms(account, idPrefix);
   if (!user) return `<div class="account-strip"><span>Sign in to sync your settings across devices. Hand histories always stay on this device.</span><a class="button button-muted" href="${accountLink('signin')}" target="_top">Sign in with ChatGPT</a></div>`;
   const supabase = provider === 'supabase';

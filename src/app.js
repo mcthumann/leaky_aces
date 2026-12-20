@@ -394,8 +394,17 @@ function refreshSidebar() {
 
 function openAccount(mode) {
   if (S.account.provider !== 'supabase') return setRoom('profile');
+  // If the account failed to load earlier this visit, try again: the forms still show meanwhile.
+  if (S.account.status === 'unavailable') {
+    void accountClient.getAccount().then(({ user }) => {
+      if (user) return initializeAccount(S.mode).then(() => render({ animate: false }));
+      S.account.status = 'ready';
+      return undefined;
+    }).catch(() => {});
+  }
   S.account.dialogOpen = true;
-  if (mode) S.account.authMode = mode;
+  // A guest is always asked to sign up first, whichever button opened this; Sign in is one tap away.
+  S.account.authMode = S.account.user ? (mode || S.account.authMode) : 'signup';
   S.account.authNotice = null;
   render({ animate: false });
   document.querySelector('#account-dialog input:not([disabled])')?.focus();
@@ -3021,7 +3030,7 @@ function leaksHome() {
   const { uploaded, app, drills } = playSources(leakSources());
   const view = S.leaksView;
   const accountButton = S.account.provider === 'supabase' && S.account.status !== 'unavailable' && S.account.status !== 'loading'
-    ? `<button type="button" class="button button-muted leaks-account" data-command="account-open"${S.account.user ? '' : ' data-auth-mode="signin"'}>${icon('user', 16)} <span>${safe(S.account.user?.name || 'Sign in')}</span></button>`
+    ? `<button type="button" class="button button-muted leaks-account" data-command="account-open"${S.account.user ? '' : ' data-auth-mode="signup"'}>${icon('user', 16)} <span>${safe(S.account.user?.name || 'Sign up')}</span></button>`
     : '';
   return renderLeaksHome({
     counts: { app: app.length, uploaded: uploaded.length, decisions: drills.length },

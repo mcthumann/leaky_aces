@@ -126,7 +126,7 @@ function accountLinkButton(account) {
   const name = account.user?.name;
   return name
     ? `<button class="nav-link nav-account is-signed-in" data-command="account-open" aria-label="Your account: ${safe(name)}" title="Signed in as ${safe(name)}">${icon('user', 17)}<span class="nav-account-name">${safe(name)}</span></button>`
-    : `<button class="nav-link nav-account" data-command="account-open" data-auth-mode="signin" aria-label="Sign in or create an account">${icon('user', 17)}<span>Sign in</span></button>`;
+    : `<button class="nav-link nav-account" data-command="account-open" data-auth-mode="signup" aria-label="Sign up or sign in">${icon('user', 17)}<span>Sign up</span></button>`;
 }
 
 export function sidebar(mode, players = 9, account = null) {

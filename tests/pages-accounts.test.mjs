@@ -140,3 +140,17 @@ test('signed-out players see create-account and sign-in forms, signed-in players
   assert.match(deviceOnly, /Set a password/);
   assert.match(deviceOnly, /another phone or computer/);
 });
+
+test('a saved session the server rejects signs out locally instead of breaking the account', async () => {
+  const calls = [];
+  const db = {
+    auth: {
+      getSession: async () => ({ data: { session: { user: { id: 'gone' } } } }),
+      getUser: async () => ({ data: { user: null }, error: { status: 403, name: 'AuthApiError', message: 'User from sub claim in JWT does not exist' } }),
+      signOut: async (options) => { calls.push(['signout', options]); return { error: null }; },
+    },
+  };
+  const client = createSupabaseAccountClient(pagesAccountConfig(env), async () => () => db);
+  assert.deepEqual(await client.getAccount(), { user: null, preferences: {} });
+  assert.deepEqual(calls, [['signout', { scope: 'local' }]]);
+});
