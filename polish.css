@@ -2127,6 +2127,22 @@ html, body {
   #app .seat-picker { height: 30px; padding-left: 7px; }
   #app .seat-picker select { font-size: .78rem; max-width: 92px; }
 }
+/* Phones: the pick shows as text with the arrow, and the real select lies invisibly on top of the
+   whole pill (it still opens the native list). A select is always as wide as its longest choice,
+   so "6-max" used to sit in a pill sized for "9-handed". Phones use the short names, "9-max" and "HU". */
+#app .seat-picker .seat-value { display: none; }
+@media (max-width: 760px) {
+  #app .seat-picker { position: relative; }
+  #app .seat-picker .seat-value {
+    display: inline-block; padding: 0 19px 0 2px; color: #fff; font-size: .72rem; font-weight: 700; line-height: 1; white-space: nowrap;
+    background-image: linear-gradient(45deg, transparent 50%, #c4b2ff 50%), linear-gradient(135deg, #c4b2ff 50%, transparent 50%);
+    background-position: calc(100% - 10px) 55%, calc(100% - 5px) 55%; background-size: 5px 5px; background-repeat: no-repeat;
+  }
+  #app .seat-picker select {
+    position: absolute !important; inset: 0; width: 100% !important; max-width: none !important; height: 100%; opacity: 0; padding: 0 !important;
+  }
+  #app .seat-picker:has(select:focus-visible) { outline: 2px solid #a88cff; outline-offset: 2px; }
+}
 
 /* ---------- Leaks dialog (Claude) ----------
    The Mistake Bank as leaks: costly misses grouped by situation, each with a Practice button. */

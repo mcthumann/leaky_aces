@@ -2726,8 +2726,11 @@ function showWinSparks() {
 // [data-setting="players"] change handler as the Settings dialog (saves and deals a new hand).
 const SEAT_CHOICES = [2, 3, 4, 5, 6, 7, 8, 9];
 const seatLabel = (n) => (n === 2 ? 'Heads-up' : n === 6 ? '6-max' : n === 9 ? '9-handed' : `${n}-handed`);
+// Phones show the pick as text over an invisible select (a native select is as wide as its longest
+// choice, which crowded the Full hand header), in the short poker form: "9-max", "HU".
+const seatShort = (n) => (n === 2 ? 'HU' : `${n}-max`);
 function seatPicker() {
-  return `<label class="seat-picker" title="Players at the table (2 to 9). Changing it deals a new hand.">${icon('user', 15)}<span class="sr-only">Players</span><select data-setting="players" aria-label="Players at the table">${SEAT_CHOICES.map((n) => `<option value="${n}" ${n === S.players ? 'selected' : ''}>${seatLabel(n)}</option>`).join('')}</select></label>`;
+  return `<label class="seat-picker" title="Players at the table (2 to 9). Changing it deals a new hand.">${icon('user', 15)}<span class="sr-only">Players</span><span class="seat-value" aria-hidden="true">${seatShort(S.players)}</span><select data-setting="players" aria-label="Players at the table">${SEAT_CHOICES.map((n) => `<option value="${n}" ${n === S.players ? 'selected' : ''}>${seatLabel(n)}</option>`).join('')}</select></label>`;
 }
 
 // Full Hand: which deals you get, Playable (hands you play at your first decision) or Random.
