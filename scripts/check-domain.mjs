@@ -9,7 +9,7 @@ const www = 'https://www.leakyaces.com/';
 const sample = puzzles.find(item => item.slug === 'puzzles/monotone-flop');
 const cases = [
   [APP_URL, ''], [previous, ''], [www, ''],
-  [previous, sample.slug + '/'], [previous, sample.route],
+  [previous, sample.slug + '/'], [previous, sample.route], [APP_URL, sample.fullHand],
   [previous, '?room=daily&date=2027-01-11'], [APP_URL, 'sitemap.xml'],
 ];
 

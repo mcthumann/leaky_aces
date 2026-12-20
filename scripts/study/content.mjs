@@ -100,6 +100,7 @@ export const puzzles = [
     lesson: 'What does six-high have going for it?',
     text: ['You can fold out hands that beat you, including some unpaired high cards. A non-spade four or seven would give you an open-ended straight draw. Checking leaves you with very little showdown value.',
       'Replace the 5♣ with the 10♠. Now you can make a flush, and the model prefers the smaller bet. These results come from a no-rake flop solve with fixed ranges that leave premium hands in the big blind. The sizing gap is small enough to be sensitive to those assumptions.'],
+    fullHand: '?room=hand&spot=65cc',
     cta: 'Play both hands in 50/50', route: '?room=fifty&pair=1.flop.gqnghvjn.gqnghvjQ.13.bfcpge',
   },
   {

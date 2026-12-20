@@ -77,7 +77,7 @@ import { renderImportArea } from './profile-ui.js';
 import { gradeHand, gtoTrend, handKey as gradeKey, highLevelLeaks, leakLessonNodes, playSources, spotForHand, uploadedReviews } from './leak-report.js';
 import { gtoChartHover, renderLeaksHome } from './leaks-ui.js';
 import { pairCode, pickTag, readPickTag, replayPair } from './pair-challenge.js';
-import { copyText, shareChallenge } from './share.js';
+import { APP_URL, copyText, shareChallenge } from './share.js';
 import { isSampleHand, nextProfileDrill, profileDrillSpot } from './profile-practice.js';
 import { buildProfileSummary, generateProfileSummary, onDeviceAiAvailability } from './profile-summary.js';
 import { createAccountClient } from './account.js';
@@ -91,7 +91,7 @@ import { leakDecisions, planStatus, startPlan } from './leak-plan.js';
 import { coachPages, renderCoach, renderQuickCoach, quickPlays, renderPlan } from './coach-ui.js';
 import { chromeVoice } from './coach-voice.js';
 import { dealFiftyFifty, gradeFiftyFifty, FIFTY_TEMPLATES } from './fifty-fifty.js';
-import { buildFiftyLibrary, dealPostflop, LATE_PACK_URL, postflopTopic } from './fifty-postflop.js';
+import { buildFiftyLibrary, dealPostflop, LATE_PACK_URL, linkedFullHand, postflopTopic } from './fifty-postflop.js';
 import { renderFifty } from './fifty-ui.js';
 import {
   DAILY_COUNT, DAILY_EPOCH, MAX_DAILY_POINTS, dailySetForDate, formatDailyShareText,
@@ -180,6 +180,7 @@ function beginnerWarmup() {
   return S.preferences?.skillLevel === 'new' && readStoredJson(STORAGE_BEGINNER_DECISIONS, 0) < BEGINNER_WARMUP;
 }
 function countBeginnerDecision() {
+  if (playingLinkedHand()) return;
   if (S.preferences?.skillLevel !== 'new') return;
   writeStoredJson(STORAGE_BEGINNER_DECISIONS, readStoredJson(STORAGE_BEGINNER_DECISIONS, 0) + 1);
 }
@@ -955,6 +956,7 @@ function dealSeed(room, options, profiles, late, attempt) {
 }
 
 function startHand() {
+  if (S.hand?.linkedSpot) syncUrl();
   S.awaitingSolve = null;
   S.raiseOpen = false;
   S.raiseSize = null;
@@ -998,6 +1000,7 @@ function beginHand(dealt) {
   S.spot = null;
   S.result = null;
   S.previous = null;
+  if (S.hand.linkedSpot) return toDecision();
   // Show the table before any action, then play the opponents' actions back.
   const startSnap = dealt.frames.length ? { ...dealt.frames[0].snap } : snapshot(S.hand);
   S.view = initialView(startSnap);
@@ -1045,7 +1048,7 @@ function withLineRange(hand, spot) {
 }
 
 function recordTrainingHand(hand) {
-  if (!hand.complete || hand._profileRecorded) return '';
+  if (hand.linkedSpot || !hand.complete || hand._profileRecorded) return '';
   hand._profileRecorded = true;
   // Win rate counts full hands only (the preflop and postflop drills stop early or start late).
   const hero = hand.seats.find((s) => s.isHero);
@@ -1087,7 +1090,8 @@ function toDecision(reason) {
     document.querySelector('.decision-bar [data-command="next-spot"]')?.focus({ preventScroll: true });
     return;
   }
-  const spot = withLineRange(hand, toSpot(hand, S.room));
+  const spot = hand.linkedSpot?.handLog.length === hand.log.length
+    ? hand.linkedSpot : withLineRange(hand, toSpot(hand, S.room));
   compute(spot, reason || `${spot.street[0].toUpperCase()}${spot.street.slice(1)} decision`);
   const checkedToHero = hand.log.some((entry) => entry.street === hand.street && !entry.isHero && entry.type === 'check');
   const prompt = hand.street === 'preflop' && hand.raises === 0 && !hand.limpers
@@ -1137,7 +1141,7 @@ function queuePreAct(hand, delay = 30) {
   // A question that gates the decision opens itself (FB-06): the player never faces a hand with no
   // action panel and no visible question. "View table" and Escape only hide it for a look.
   S.preActDismissed = false;
-  if (!Object.values(S.questions).some(Boolean) || beginnerWarmup() || !headsUpOpponent(hand)) return;
+  if (hand.linkedSpot || !Object.values(S.questions).some(Boolean) || beginnerWarmup() || !headsUpOpponent(hand)) return;
   const pending = { hand, logIndex: hand.log.length, status: 'loading', list: [] };
   S.preAct = pending;
   // Rebuilding the opponent's range can take a few tenths of a second: draw the table first.
@@ -1569,7 +1573,7 @@ function grade(action, result = S.realResult, spot = S.realSpot, evBenchmark = n
   if (result.solverMeta?.gradeWarning) {
     return { tone: 'ungraded', verdict: 'Study only', loss: 0, spot, result, action, best: leadingAction(result.actions), previous: S.previous, deltaReason: S.deltaReason };
   }
-  if (S.hand && !S.practice && !S.hand._hasGradedDecision && !action.offTree) {
+  if (S.hand && !playingLinkedHand() && !S.practice && !S.hand._hasGradedDecision && !action.offTree) {
     S.hand._hasGradedDecision = true;
     S.session.handsWithDecisions += 1;
   }
@@ -1579,6 +1583,7 @@ function grade(action, result = S.realResult, spot = S.realSpot, evBenchmark = n
   }
   const { tone, loss, best } = actionTone(action, result.actions, evBenchmark);
   const verdict = VERDICT_WORD[tone];
+  if (playingLinkedHand()) return { tone, verdict, loss, spot, result, action, best, previous: S.previous, deltaReason: S.deltaReason };
   const mistakeProgress = recordMistakeOutcome(spot, tone, loss);
   S.session.decisions += 1;
   if (tone !== 'miss') S.session.matched += 1;
@@ -1683,14 +1688,15 @@ function withSizeGrade(feedback, raw) {
   if (feedback.tone === 'miss' || feedback.tone === 'ungraded') return { ...feedback, sizeGraded: false, sizeLoss: 0 };
   const graded = sizeGrade(raw.sizingMeta, raw.sizingGuide);
   const sizeLoss = graded?.loss ?? 0;
-  if (sizeLoss > 0) S.session.evLoss = round2(S.session.evLoss + sizeLoss);
-  const mistakeProgress = graded?.tone === 'miss' && sizeLoss >= 0.35 ? recordMistakeOutcome(feedback.spot, 'miss', sizeLoss) : feedback.mistakeProgress;
+  if (!playingLinkedHand() && sizeLoss > 0) S.session.evLoss = round2(S.session.evLoss + sizeLoss);
+  const mistakeProgress = !playingLinkedHand() && graded?.tone === 'miss' && sizeLoss >= 0.35 ? recordMistakeOutcome(feedback.spot, 'miss', sizeLoss) : feedback.mistakeProgress;
   return { ...feedback, sizeGraded: true, sizeLoss, sizeWord: graded?.word, sizeTone: graded?.tone, bestSize: graded?.bestSize, mistakeProgress };
 }
 
 // ---------- ranked streaks and leaderboards ----------
 // Counts a graded decision toward the preflop or postflop ranked streak, and sends a new best.
 function rankStreak(feedback) {
+  if (playingLinkedHand()) return feedback;
   const step = applyStreak(S.streaks, feedback);
   if (!step) return feedback;
   S.streaks = step.streaks;
@@ -1872,7 +1878,7 @@ function openDaily(requestedDate = S.daily.date) {
 // they already finished it. Onboarding and the basics course come first; the prompt waits for them.
 function maybePromptDaily() {
   const today = utcDateString();
-  if (S.mode === 'daily' || S.mode === 'fifty' || S.daily.promptOpen || S.onboardingStage || S.basicsCourse || beginnerWarmup() || today < DAILY_EPOCH) return;
+  if (playingLinkedHand() || S.mode === 'daily' || S.mode === 'fifty' || S.daily.promptOpen || S.onboardingStage || S.basicsCourse || beginnerWarmup() || today < DAILY_EPOCH) return;
   if (readStoredJson(STORAGE_DAILY_PROMPT_KEY, null) === today) return;
   const run = S.daily.runs[today];
   if (run?.completed || (Array.isArray(run?.entries) && run.entries.length && run.entries.every(Boolean))) return;
@@ -2655,7 +2661,7 @@ function tableMarkup() {
   const view = preview ? spotView(S.spot) : S.view;
   // Live frames are drawn against the last frame shown, so only what changed animates (deal, chips, pot, muck).
   const prev = preview ? view : S.tablePrev;
-  const markup = renderTable(view, { openSeat: preview ? null : S.openSeat, caption: tableCaption(), showSeatTags: !preview && S.showSeatTags, preview, prev, hud: preview ? '' : hudHtml(), startStack: S.mode === 'daily' ? (S.spot?.stackDepth ?? 100) : S.stackDepth, playbackPosition: S.playbackPosition });
+  const markup = renderTable(view, { openSeat: preview ? null : S.openSeat, caption: tableCaption(), showSeatTags: !preview && S.showSeatTags, preview, prev, hud: preview ? '' : hudHtml(), startStack: S.mode === 'daily' ? (S.spot?.stackDepth ?? 100) : (S.hand?.stackDepth ?? S.stackDepth), playbackPosition: S.playbackPosition });
   S.renderedBoard = view.board;
   if (!preview) {
     if (prev !== view) tableSounds(prev, view);
@@ -2692,6 +2698,7 @@ function rankedPill() {
 
 // Streak, best streak and session accuracy in the table's corner.
 function hudHtml() {
+  if (playingLinkedHand()) return '';
   const { decisions, matched, streak } = S.session;
   S.hudStreak = streak;
   const accuracy = decisions >= 3 ? Math.round((matched / decisions) * 100) : null;
@@ -2730,12 +2737,18 @@ const seatLabel = (n) => (n === 2 ? 'Heads-up' : n === 6 ? '6-max' : n === 9 ? '
 // Phones show the pick as text over an invisible select (a native select is as wide as its longest
 // choice, which crowded the Full hand header), in the short poker form: "9-max", "HU".
 const seatShort = (n) => (n === 2 ? 'HU' : `${n}-max`);
+function playingLinkedHand() {
+  return S.mode === 'hand' && !S.practice && Boolean(S.hand?.linkedSpot);
+}
+
 function seatPicker() {
-  return `<label class="seat-picker" title="Players at the table (2 to 9). Changing it deals a new hand.">${icon('user', 15)}<span class="sr-only">Players</span><span class="seat-value" aria-hidden="true">${seatShort(S.players)}</span><select data-setting="players" aria-label="Players at the table">${SEAT_CHOICES.map((n) => `<option value="${n}" ${n === S.players ? 'selected' : ''}>${seatLabel(n)}</option>`).join('')}</select></label>`;
+  const players = playingLinkedHand() ? S.hand.players : S.players;
+  return `<label class="seat-picker" title="Players at the table (2 to 9). Changing it deals a new hand.">${icon('user', 15)}<span class="sr-only">Players</span><span class="seat-value" aria-hidden="true">${seatShort(players)}</span><select data-setting="players" aria-label="Players at the table">${SEAT_CHOICES.map((n) => `<option value="${n}" ${n === players ? 'selected' : ''}>${seatLabel(n)}</option>`).join('')}</select></label>`;
 }
 
 // Full Hand: which deals you get, Playable (hands you play at your first decision) or Random.
 function dealToggle() {
+  if (playingLinkedHand()) return '<div class="deal-toggle"><button type="button" class="deal-toggle-opt" data-command="copy-hand" title="Copy this unranked hand from the flop">Copy hand link</button></div>';
   if (S.mode !== 'hand') return '';
   const opt = (value, label, title) => `<button type="button" class="deal-toggle-opt" data-command="deal-mode" data-deal-mode="${value}" aria-pressed="${S.dealMode === value}" title="${title}">${label}</button>`;
   return `<div class="deal-toggle" role="group" aria-label="Deals">${opt('playable', 'Playable', 'Deal only hands worth playing from your seat')}${opt('random', 'Random', 'Deal any hand, folds included')}</div>${unlockChip()}`;
@@ -3921,6 +3934,7 @@ function syncUrl() {
     const pair = S.mode === 'fifty' && S.fiftyPractice?.challenge;
     const daily = S.mode === 'daily' && S.daily.view !== 'board' && S.daily.date === S.daily.friend?.date;
     if (!pair) url.searchParams.delete('pair');
+    url.searchParams.delete('spot');
     if (!pair && !daily && /^#(vs|reply)=/.test(url.hash)) url.hash = '';
     if (!daily) S.daily.friend = null;
     if (S.mode === 'daily' && S.daily.date && (S.daily.date !== utcDateString() || daily)) {
@@ -4336,6 +4350,15 @@ function onClick(event) {
     case 'account-google': return standaloneAuth('google');
     case 'account-signout': return standaloneAuth('signout');
     case 'retry-account-save': return syncPreferences().then(refreshProfile);
+    case 'copy-hand': {
+      if (!playingLinkedHand()) return;
+      const button = el('[data-command]');
+      const link = APP_URL + '?room=hand&spot=' + S.hand.linkedKey;
+      return copyText(link).then(() => {
+        button.textContent = 'Link copied';
+        setTimeout(() => { button.textContent = 'Copy hand link'; }, 1800);
+      }).catch(() => window.prompt('Copy hand link', link));
+    }
     case 'next-spot': S.activePatternId = null; startHand(); break;
     case 'next-pattern':
       S.learnNodeId = getNextPatternId(S.activePatternId || S.learnNodeId || 'pf-rfi');
@@ -4951,9 +4974,20 @@ installHandSolver({
   back: () => setRoom('preflop'),
 });
 
-function init() {
+async function init() {
   const container = document.getElementById('app');
   if (!container) return;
+  const params = new URLSearchParams(window.location.search);
+  const room = params.get('room');
+  const linked = room === 'hand' && linkedFullHand(params.get('spot'));
+  if (linked) {
+    // Wait on the existing splash, so even an immediate pick uses the published solve.
+    await loadFlopPack();
+    if (!S.flopPack?.(linked.linkedSpot)) {
+      container.innerHTML = '<main class="trainer-intro"><p>Couldn’t load this hand’s solution.</p><a href="">Try again</a> · <a href="./?room=hand">Deal a different hand</a></main>';
+      return;
+    }
+  }
   container.innerHTML = '<div id="app-root"></div>';
   container.addEventListener('click', onClick);
   // The closeness-to-GTO chart's crosshair (leaks-ui.js).
@@ -5094,8 +5128,6 @@ function init() {
     clearTimeout(graphResizeTimer);
     graphResizeTimer = setTimeout(() => drawGraphEdges(root()), 80);
   });
-  const params = new URLSearchParams(window.location.search);
-  const room = params.get('room');
   const dailyDateParam = params.get('date');
   readChallenge(params);
   // Opening a reply in the original tab can change only the fragment.
@@ -5119,7 +5151,10 @@ function init() {
       if (text && !S.profileHands.length) { S.sampleHands = parseHandHistory(text).hands; if (S.mode === 'profile') render({ animate: false }); }
     }).catch(() => {});
   }
-  if (room === 'daily') {
+  if (linked) {
+    S.mode = S.room = 'hand';
+    beginHand({ hand: linked, frames: [] });
+  } else if (room === 'daily') {
     S.room = 'preflop';
     if (dailyDateParam) openDaily(dailyDateParam === 'today' ? utcDateString() : dailyDateParam);
     else openBoards();
