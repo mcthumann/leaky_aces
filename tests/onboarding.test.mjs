@@ -73,3 +73,10 @@ test('sign-in only says the password is optional for a username this device crea
   const other = renderAccountPanel({ account: { ...base, deviceLogins: ['chris'], login: 'dana' } });
   assert.match(other, /placeholder="Your password"/);
 });
+
+test('a guest on a build with accounts always gets sign-up, even if loading the account failed', () => {
+  const failed = renderAccountPanel({ account: { provider: 'supabase', status: 'unavailable', user: null, authMode: 'signup', deviceLogins: [] } });
+  assert.match(failed, /Pick a username[\s\S]+Create account/);
+  assert.doesNotMatch(failed, /Guest mode/);
+  assert.match(renderAccountPanel({ account: { provider: 'guest', status: 'ready', user: null } }), /Guest mode/);
+});

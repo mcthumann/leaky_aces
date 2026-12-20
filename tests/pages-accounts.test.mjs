@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { pagesAccountConfig } from '../scripts/pages-accounts.mjs';
-import { accountErrorMessage, createSupabaseAccountClient, loginEmailFor } from '../src/supabase-account.js';
+import { accountReturnUrl, accountErrorMessage, createSupabaseAccountClient, loginEmailFor } from '../src/supabase-account.js';
 import { renderAccountPanel } from '../src/onboarding.js';
 
 const url = 'https://rangelab-example.supabase.co';
@@ -16,6 +16,12 @@ test('Pages builds as a standalone guest site and only embeds publishable Supaba
   assert.throws(() => pagesAccountConfig({ ...env, RANGELAB_SUPABASE_PUBLISHABLE_KEY: 'sb_secret_example' }), /sb_publishable_/);
   assert.throws(() => pagesAccountConfig({ ...env, RANGELAB_SUPABASE_URL: `${url}/extra` }), /HTTPS project URL/);
   assert.throws(() => pagesAccountConfig({ ...env, RANGELAB_EMAIL_SIGN_IN: 'false' }), /sign-in method/);
+});
+
+test('profile returns stay on the original host and path for either public URL', () => {
+  for (const origin of ['https://mcthumann.github.io/leaky_aces/', 'https://leakyaces.com/']) {
+    assert.equal(accountReturnUrl(origin + 'index.html?room=daily#vs=500'), origin + '?room=profile');
+  }
 });
 
 test('accounts are a username and password, mapped to an address that never receives mail', async () => {
@@ -133,4 +139,18 @@ test('signed-out players see create-account and sign-in forms, signed-in players
   const deviceOnly = renderAccountPanel({ account: { ...base, user: { id: 'u1', name: 'RiverShark', username: 'RiverShark', deviceOnly: true } } });
   assert.match(deviceOnly, /Set a password/);
   assert.match(deviceOnly, /another phone or computer/);
+});
+
+test('a saved session the server rejects signs out locally instead of breaking the account', async () => {
+  const calls = [];
+  const db = {
+    auth: {
+      getSession: async () => ({ data: { session: { user: { id: 'gone' } } } }),
+      getUser: async () => ({ data: { user: null }, error: { status: 403, name: 'AuthApiError', message: 'User from sub claim in JWT does not exist' } }),
+      signOut: async (options) => { calls.push(['signout', options]); return { error: null }; },
+    },
+  };
+  const client = createSupabaseAccountClient(pagesAccountConfig(env), async () => () => db);
+  assert.deepEqual(await client.getAccount(), { user: null, preferences: {} });
+  assert.deepEqual(calls, [['signout', { scope: 'local' }]]);
 });

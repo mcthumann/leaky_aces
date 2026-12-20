@@ -2,7 +2,7 @@
 
 Leaky Aces teaches No-Limit Hold'em cash games at a **6-max table** by default, with support for 2 to 10 players. Its live action distribution shows how cards, bets, position, stack depth, and ranges change the strategy mix.
 
-Play [Leaky Aces, a free Texas Hold’em trainer](https://mcthumann.github.io/leaky_aces/), or start with a [poker puzzle](https://mcthumann.github.io/leaky_aces/puzzles/). See the [GitHub Pages and accounts setup](docs/github-pages.md) to deploy it or connect Supabase.
+Play [Leaky Aces, a free Texas Hold’em trainer](https://leakyaces.com/), or start with a [poker puzzle](https://leakyaces.com/puzzles/). See the [GitHub Pages and accounts setup](docs/github-pages.md) to deploy it or connect Supabase.
 
 > **About the numbers.** The strategy panel labels its source. Built-in play uses preflop chart estimates, a limited postflop DCFR subgame, and a live WebAssembly solver for eligible heads-up turn and river spots. Multiway postflop uses an approximation. Simulator opponents use separate rules. Matching PioSolver, GTO+, or TexasSolver data can be loaded through a [solver dataset](docs/SOLVER_DATA.md).
 

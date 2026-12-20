@@ -88,6 +88,7 @@ export const puzzles = [
     text: ['The cutoff can open K♣8♣, bet two pair on the flop, check back the turn and bet the river. Holding the 8♣ removes that strong hand. K♠8♠ is already impossible because the K♠ is on the board.',
       'When we tested more raise sizes and ran the solver longer, removing K♣8♣ from the cutoff’s range and letting both players adjust erased the shove’s advantage. That can happen even though you already block that hand. Your opponent plays against all the hands you could hold.',
       'This is a range experiment. The no-rake model comes from the Leaky Aces river drill. Removing AA, KK, QQ and AK from the big blind’s modeled range also made calling and shoving nearly equal in value.'],
+    fullHand: '?room=hand&spot=as8c',
     cta: 'Try another river decision', route: '?room=fifty&pair=1.river.arzescXH.1arocc3XH.02.1151o91',
   },
   {
@@ -100,6 +101,7 @@ export const puzzles = [
     lesson: 'What does six-high have going for it?',
     text: ['You can fold out hands that beat you, including some unpaired high cards. A non-spade four or seven would give you an open-ended straight draw. Checking leaves you with very little showdown value.',
       'Replace the 5♣ with the 10♠. Now you can make a flush, and the model prefers the smaller bet. These results come from a no-rake flop solve with fixed ranges that leave premium hands in the big blind. The sizing gap is small enough to be sensitive to those assumptions.'],
+    fullHand: '?room=hand&spot=65cc',
     cta: 'Play both hands in 50/50', route: '?room=fifty&pair=1.flop.gqnghvjn.gqnghvjQ.13.bfcpge',
   },
   {

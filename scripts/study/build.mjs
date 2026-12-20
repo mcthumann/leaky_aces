@@ -66,8 +66,9 @@ function exercise(page, root) {
       <div role="status"></div>
       <details><summary>Show answer</summary><p><strong>${escape(page.options[page.answer])}.</strong> ${escape(page.why)}</p></details>
     </section>
-    <div class="actions"><a class="cta" href="${root}${escape(page.route)}">${escape(page.cta)} →</a>
+    <div class="actions"><a class="cta" href="${root}${escape(page.fullHand ?? page.route)}">${page.fullHand ? 'Play in Full Hand' : escape(page.cta)} →</a>
       <button hidden id="share" type="button">Copy link</button></div>
+    ${page.fullHand ? `<a href="${root}${escape(page.route)}">${escape(page.cta)} →</a>` : ''}
     <h2>${escape(page.lesson)}</h2>${page.text.map(text => `<p>${escape(text)}</p>`).join('')}
     <a class="row" href="${root}${next.slug}/"><span><small>Up next</small>${escape(next.title)}</span><span aria-hidden="true">→</span></a>`;
 }
@@ -114,6 +115,9 @@ export async function writeStudyPages(dist, token) {
     const folder = new URL(page.slug + '/', dist);
     await mkdir(folder, { recursive: true });
     await writeFile(new URL('index.html', folder), renderPage(page));
+  }
+  if (new URL(APP_URL).pathname === '/') {
+    await writeFile(new URL('robots.txt', dist), `User-agent: *\nAllow: /\nSitemap: ${APP_URL}sitemap.xml\n`);
   }
   const urls = [APP_URL, ...pages.map(canonical)];
   await writeFile(new URL('sitemap.xml', dist), `<?xml version="1.0" encoding="UTF-8"?>

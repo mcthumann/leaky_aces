@@ -5,7 +5,8 @@ import { createFlopPackProvider } from './flop-packs.js';
 import { buildSolveRequest, readPicture } from './real-solver.js';
 import { matchesSolverActions, REVIEW_EXPLOITABILITY_TARGET } from './solver-routing.js';
 import { clearRead, orderPlays, pairKey, playLabel } from './fifty-fifty.js';
-import { buildDailySpot, DAILY_PUZZLE_BANK, withLine } from './daily-puzzles.js';
+import { buildDailySpot, DAILY_PUZZLE_BANK, parseLine, withLine } from './daily-puzzles.js';
+import { playLine } from './simulation.js';
 
 export const LATE_PACK_URL = './data/solver-packs/fifty-postflop.json';
 const TOPICS = {
@@ -70,6 +71,23 @@ export function fiftyBase(id) {
   const base = updateSpot(createSpot(drill?.base ?? id), { players: 6, ...drill?.patch });
   return drill ? { ...withLine(base, drill.line, drill.ranges), id } : base;
 }
+// Public links select a known decision. Never take a deck, actions or a grade from the URL.
+// Keep the pack's ranges for that first decision, then let the live hand play out normally.
+const linkedDeals = {
+  '65cc': { id: 'flop-monotone-cbet', heroCards: ['6c', '5c'], seed: 3 },
+  as8c: { id: 'river-bet-after-cbet', heroCards: ['As', '8c'], seed: 25 },
+};
+
+export function linkedFullHand(key) {
+  if (!Object.hasOwn(linkedDeals, key)) return null;
+  const { id, heroCards, seed } = linkedDeals[key];
+  const spot = updateSpot(fiftyBase(id), { heroCards: [...heroCards] });
+  const hand = playLine({ ...spot, actions: parseLine(FIFTY_LINES[id].line), seed });
+  hand.linkedSpot = { ...spot, mode: 'hand', handLog: [...hand.log] };
+  hand.linkedKey = key;
+  return hand;
+}
+
 const pick = (items, random) => items[Math.floor(random() * items.length)];
 
 function lateResult(record, cards, spot) {

@@ -109,7 +109,14 @@ export function createSupabaseAccountClient(config, makeClient = loadSupabaseSdk
       const db = await loadClient();
       const { session } = dataFrom(await db.auth.getSession());
       if (!session) return { user: null, preferences: {} };
-      const { user } = dataFrom(await db.auth.getUser());
+      // A saved session the server no longer accepts (expired, revoked or a removed account) is
+      // dropped, so the player lands signed out with sign-up and sign-in offered, not stuck.
+      const fetched = await db.auth.getUser();
+      if (fetched.error?.status === 401 || fetched.error?.status === 403 || fetched.error?.name === 'AuthSessionMissingError' || (!fetched.error && !fetched.data?.user)) {
+        await db.auth.signOut({ scope: 'local' }).catch(() => {});
+        return { user: null, preferences: {} };
+      }
+      const { user } = dataFrom(fetched);
       accountId = user.id;
       const row = dataFrom(await db.from('rangelab_profiles').select('preferences').eq('account_id', accountId).maybeSingle());
       const username = user.user_metadata?.username || '';
