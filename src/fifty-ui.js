@@ -97,13 +97,14 @@ function table(t, i, deal, view) {
 const isAnswered = (picks) => Boolean(picks?.length === 2 && picks.every(Boolean));
 
 /** The answers stay in table order. Expanding the review adds the EV comparison. */
-function answers(deal, picks, why, expanded) {
+function answers(deal, picks, why, expanded, friend) {
   return `<ul class="ff-why-tables" aria-label="Solver plays">${why.tables.map((t, i) => {
     const right = picks[i] === deal.tables[i].family;
     return `<li class="${right ? 'is-right' : 'is-miss'}">
       <span class="ff-why-mark" role="img" aria-label="Table ${i + 1}, ${right ? 'correct' : 'missed'}">${icon(right ? 'check' : 'close', 13)}</span>
       <span class="ff-why-spot"><b>${safe(t.cards)}</b> ${safe(t.seat)}${t.versus ? ` <small>vs ${safe(t.versus)}</small>` : ''}${['line', 'stack', 'players'].includes(deal.change?.kind) ? ` <small>${safe(t.tag)}</small>` : ''}</span>
       <span class="ff-why-play"><b>${safe(t.play)}</b> ${amount(deal.tables[i].rate)}%</span>
+      ${friend ? `<small class="ff-compare">You · ${safe(deal.labels[picks[i]])} &nbsp; Friend · ${safe(deal.labels[friend[i]])}</small>` : ''}
       ${expanded ? `<span class="ff-why-ev">${safe(t.gap)} BB over ${safe(t.over)}</span>` : ''}
     </li>`;
   }).join('')}</ul>`;
@@ -120,14 +121,17 @@ function roundPop(view) {
   const all = right.every(Boolean);
   if (view.peek) return '';
   const lesson = explainFiftyFifty(deal);
+  const friend = view.friend && [...view.friend].map(index => deal.plays[index]);
+  const points = right.filter(Boolean).length;
+  const theirs = friend?.filter((pick, i) => deal.tables[i].family === pick).length;
   return `<div class="ff-pop${view.fresh ? ' is-fresh' : ''}">
     <button type="button" class="ff-pop-scrim" data-command="fifty-peek" aria-label="See the tables"></button>
     <div class="ff-pop-card${view.why ? ' is-open' : ''}${all ? ' is-right' : ' is-miss'}" role="dialog" aria-label="Round result">
       <div class="ff-result-head">
-        <strong role="status">${deal.same ? 'Same play' : 'Different plays'} · ${right.filter(Boolean).length}/2</strong>
+        <strong role="status">${friend ? `You ${points}/2 · Friend ${theirs}/2` : `${deal.same ? 'Same play' : 'Different plays'} · ${points}/2`}</strong>
         <button type="button" class="ff-view" data-command="fifty-peek">View tables</button>
       </div>
-      ${answers(deal, picks, lesson, view.why)}
+      ${answers(deal, picks, lesson, view.why, friend)}
       ${view.why ? `<div class="ff-why-body" id="ff-why-body">
         <p class="ff-why-head">${safe(lesson.takeaway)}</p>
         ${lesson.history ? `<p class="ff-why-line">${safe(lesson.history)}</p>` : ''}
@@ -137,11 +141,15 @@ function roundPop(view) {
         ${lesson.history ? `<p class="ff-why-line">${safe(lesson.history)}</p>` : ''}`}
       ${view.goal ? `<p class="ff-why-text">${scoreLine(view)}</p>` : ''}
       ${view.newBest ? `<button type="button" class="ff-record" data-command="open-boards" data-board-tab="fifty">${icon('trophy', 15)} New best · ${view.score.streak} ${view.score.streak === 1 ? 'pair' : 'in a row'} ${icon('chevron', 14)}</button>` : ''}
-      <div class="ff-controls">
+      <div class="ff-details">
         ${historyControl(pairHistory(deal))}
         <button type="button" class="ff-why" data-command="fifty-why" aria-expanded="${Boolean(view.why)}">${view.why ? 'Less' : 'Say more'}</button>
+      </div>
+      <div class="ff-controls">
+        <button type="button" class="ff-why ff-share" data-command="send-pair" aria-describedby="share-note">${icon('share', 16)} ${friend ? 'Send back' : 'Share pair'}</button>
         <button type="button" class="ff-next-big" data-command="fifty-next">${nextLabel(view)}</button>
       </div>
+      <small id="share-note">Friends see your picks after they play.</small>
     </div>
   </div>`;
 }
@@ -167,14 +175,17 @@ export function renderFifty(view) {
     <h1>50/50 ${deal ? `<small>${safe(deal.tables[0].spot.street)}</small>` : ''}</h1>
     <div class="ff-score" aria-label="Score">
       <span class="ff-stack" title="Stack depth">${amount(stackDepth)} BB</span>
-      <span class="ff-tally" title="Perfect pairs / pairs played">${icon('check', 14)} ${score.right ?? 0}<small>/${score.played ?? 0}</small></span>
+      ${view.challenge ? '<span>Challenge · Unranked</span>' : `<span class="ff-tally" title="Perfect pairs / pairs played">${icon('check', 14)} ${score.right ?? 0}<small>/${score.played ?? 0}</small></span>
       ${view.goal ? '<button type="button" class="ff-rank" data-mode="profile">My game</button>' : `<button type="button" class="ff-rank" data-command="open-boards" data-board-tab="fifty" aria-label="50/50 leaderboard. Current streak ${score.streak ?? 0}, personal best ${score.best ?? 0}">
         ${score.streak ? `<span>🔥 ${score.streak}</span>` : ''}${icon('trophy', 15)} Best ${score.best ?? 0}
-      </button>`}
+      </button>`}`}
     </div>
   </header>`;
   if (!deal) {
     return `<div class="ff-page">${head}<div class="ff-empty" role="status">${view.loading ? '<span class="ff-spinner" aria-label="Dealing"></span>'
+      : view.challenge ? `<div class="ff-missing"><p>This pair couldn’t load. The link may be outdated or you may be offline.</p>
+        <button class="ff-why" data-command="fifty-next">Retry</button>
+        <button class="ff-next-big" data-command="leave-challenge">Play a fresh pair</button></div>`
       : `<button type="button" class="ff-next" data-command="fifty-next">${icon('shuffle', 16)} Retry deal</button>`}</div></div>`;
   }
   return `<div class="ff-page${answered ? ' is-answered' : ''}">

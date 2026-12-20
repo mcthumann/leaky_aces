@@ -94,7 +94,7 @@ export function playLabel(result, fam, spot) {
   return base;
 }
 
-function withSeats(spot, { hero = spot.heroPosition, opener = spot.opponentPosition }) {
+export function withSeats(spot, { hero = spot.heroPosition, opener = spot.opponentPosition }) {
   if (hero === opener) return null;
   const next = { ...spot, heroPosition: hero, opponentPosition: opener, activePositions: [hero, opener] };
   return next;
@@ -127,7 +127,7 @@ function shuffle(out, random) {
 }
 
 /** The detail that differs between two spots, for the tables to point at. */
-function changeOf(a, b) {
+export function changeOf(a, b) {
   if ((a.players ?? 6) !== (b.players ?? 6)) return { kind: 'players' };
   if (a.stackDepth !== b.stackDepth) return { kind: 'stack' };
   if (a.heroPosition !== b.heroPosition) return { kind: 'hero-seat' };

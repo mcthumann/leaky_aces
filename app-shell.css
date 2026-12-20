@@ -1429,13 +1429,12 @@ body {
 
 /* Challenge a friend: desktop share panel (phones use the native share sheet). See src/share.js. */
 .challenge-btn { display: inline-flex; align-items: center; gap: 6px; }
-.share-sheet-backdrop {
-  position: fixed; inset: 0; z-index: 1000;
-  display: grid; place-items: center; padding: 16px;
-  background: rgba(8, 9, 11, 0.62);
-}
+.share-sheet::backdrop { background: rgba(8, 9, 11, 0.72); }
+.share-sheet-preview { white-space: pre-line; overflow-wrap: anywhere; user-select: text; }
+.share-sheet-preview textarea { width: 100%; min-height: 5rem; }
+.share-sheet-option.is-copy { color: #84ebba; border-color: #32654e; }
 .share-sheet {
-  position: relative; width: min(100%, 380px);
+  margin: auto; width: min(calc(100% - 28px), 380px); max-height: 90dvh; overflow: auto;
   padding: 20px 18px 18px; border-radius: 14px;
   background: #1e2125; border: 1px solid rgba(255, 255, 255, 0.08);
   box-shadow: 0 18px 48px rgba(0, 0, 0, 0.45); color: #eceef0;
@@ -1445,7 +1444,13 @@ body {
   margin: 0 0 14px; padding: 10px 12px; border-radius: 10px;
   background: #24282d; color: #c9ced6; font-size: 0.86rem; line-height: 1.4;
 }
-.share-sheet-options { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.share-sheet-options { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
+.share-sheet-options .is-copy { grid-column: span 3; }
+.share-sheet-options .is-more { grid-column: span 6; }
+.share-sheet-option { grid-column: span 2; min-width: 0; }
+@media (max-width: 380px) {
+  .share-sheet-options .share-sheet-option { font-size: .8rem; padding-inline: 2px; }
+}
 .share-sheet-option {
   display: flex; align-items: center; justify-content: center; min-height: 42px;
   padding: 8px 10px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, 0.1);

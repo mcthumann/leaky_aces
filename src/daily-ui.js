@@ -2,7 +2,7 @@
  * @module daily-ui
  * HTML renderers for the Daily puzzle tab (`?room=daily`).
  * Play view: the normal table with a compact header (progress, date arrows, sound).
- * Results view: today's player leaderboard first, then your score and each puzzle's answer.
+ * Results view: your score, sharing, puzzle review, then the leaderboard.
  */
 import { icon, safe } from './ui.js';
 import { boardListHtml } from './leaderboards-ui.js';
@@ -97,13 +97,14 @@ function leaderboardHtml({ leaderboard, account }) {
   return `${rank}${boardListHtml(leaderboard, { canSignIn })}`;
 }
 
-/** Results page: the leaderboard, your score, and each puzzle's answer. */
+/** Results page: your score, sharing, each puzzle’s answer and the leaderboard. */
 export function renderDailyScorecard({
   dailySet,
   today,
   run,
   summary,
   shareCopied = false,
+  friendScore = null,
   leaderboard = null,
   account = null,
 }) {
@@ -123,20 +124,20 @@ export function renderDailyScorecard({
   }).join('');
 
   return `<div class="daily-summary-page">
-    <section class="panel daily-board-panel" aria-labelledby="daily-board-heading">
-      <h2 id="daily-board-heading">${isToday ? 'Today’s leaderboard' : `Leaderboard · ${safe(formatDatePretty(dailySet.date))}`}</h2>
-      ${leaderboardHtml({ leaderboard, account })}
-    </section>
-
     <section class="panel daily-result-panel" aria-labelledby="daily-result-heading">
       <div class="daily-result-head">
         <h2 id="daily-result-heading">Your score <strong>${summary.totalPoints}</strong><small>/${MAX_DAILY_POINTS}</small></h2>
+        ${friendScore != null ? `<span class="daily-vs">Friend <b>${safe(friendScore)}</b></span>` : ''}
         <div class="daily-share-actions">
+          <button type="button" class="btn btn-primary challenge-btn" data-command="share-challenge">${icon('share', 16)} ${friendScore != null ? 'Send score back' : 'Challenge a friend'}</button>
           <button type="button" class="btn btn-ghost daily-share-btn" data-command="daily-copy-share">${icon('copy', 15)} ${shareCopied ? 'Copied ✓' : 'Copy result'}</button>
-          <button type="button" class="btn btn-ghost challenge-btn" data-command="share-challenge">${icon('share', 15)} Challenge a friend</button>
         </div>
       </div>
       <ol class="daily-rows">${rows}</ol>
+    </section>
+    <section class="panel daily-board-panel" aria-labelledby="daily-board-heading">
+      <h2 id="daily-board-heading">${isToday ? 'Today’s leaderboard' : `Leaderboard · ${safe(formatDatePretty(dailySet.date))}`}</h2>
+      ${leaderboardHtml({ leaderboard, account })}
     </section>
   </div>`;
 }

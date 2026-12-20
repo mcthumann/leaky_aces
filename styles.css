@@ -70,6 +70,11 @@ html {
   margin: 0;
 }
 
+.trainer-intro { max-width: 34rem; margin: 12vh auto; padding: 16px; color: var(--text); font: 1rem/1.5 var(--font-sans); }
+.trainer-intro h1 { margin: 0; }
+.trainer-intro a, .setup-intro .study-link { color: var(--accent-bright); text-underline-offset: 4px; }
+.setup-intro .study-link { grid-area: 1 / 1; justify-self: end; align-self: center; padding-block: 10px; font-size: .9rem; }
+
 .setup-intro { display: grid; gap: 10px; }
 .setup-panel h1 { font-size: clamp(27px, 4vw, 38px); }
 .setup-panel h2 { font-size: 16px; }
@@ -96,7 +101,7 @@ html {
    level. The previews reuse the Settings swatches (neon.css .theme-swatch-*). */
 .setup-welcome { gap: 22px; }
 .setup-welcome .setup-intro { justify-items: start; }
-.setup-hero-cards { display: inline-flex; gap: 4px; font-size: 20px; transform: rotate(-4deg); }
+.setup-hero-cards { grid-area: 1 / 1; display: inline-flex; gap: 4px; font-size: 20px; transform: rotate(-4deg); }
 .setup-hero-cards .ct { height: 2.1em; min-width: 1.6em; flex-direction: column; }
 .setup-hero-cards .ct + .ct { transform: rotate(8deg) translateY(2px); }
 .setup-step { display: grid; gap: 10px; }

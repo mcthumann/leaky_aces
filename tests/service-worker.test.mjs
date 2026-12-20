@@ -48,6 +48,8 @@ test('offline navigation uses the cached shell and missing modules receive a fet
   });
   request('?room=preflop', 'navigate');
   assert.equal(await (await result).text(), 'RangeLab shell');
+  request('puzzles/second-pair/', 'navigate');
+  assert.equal((await result).type, 'error');
   request('src/app.js', 'cors');
   assert.equal((await result).type, 'error');
 });

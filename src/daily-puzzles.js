@@ -11,6 +11,7 @@
  *   4. River Bet Sizing Lab (Live WASM postflop-solver with full 25%–150% size curve)
  *   5. Boss River Decision (Precomputed river drills + live WASM postflop-solver)
  */
+import { dailyLink } from './share.js';
 import { createSpot, preflopCommitted, updateSpot } from './game.js';
 import { DECK, RANGE_HANDS } from './game.js';
 import { canonicalHand } from './preflop-gto.js';
@@ -858,7 +859,7 @@ export function dailyNumberForDate(dateStr) {
 }
 
 /** Deterministic unsigned 32-bit FNV-1a hash. */
-function hashString(input) {
+export function hashString(input) {
   let h = 0x811c9dc5;
   for (let i = 0; i < input.length; i += 1) {
     h ^= input.charCodeAt(i);
@@ -1054,7 +1055,8 @@ export function formatDailyShareText({
   summary,
   rank = null,
   players = null,
-  url = 'https://mcthumann.github.io/leaky_aces/?room=daily',
+  date = shiftUtcDate(DAILY_EPOCH, number - 1),
+  url = dailyLink(date, summary.totalPoints),
 }) {
   return [
     `♠ Leaky Aces Daily #${number}`,

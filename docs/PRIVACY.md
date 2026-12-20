@@ -6,7 +6,9 @@ This applies to the website and to the iPhone and iPad app. The App Store app co
 
 The website can optionally offer an account (username and password). An account stores your settings, your Daily leaderboard name and your Daily score. It never stores hands; the account code has no way to send them (`src/account.js`, `src/supabase-account.js`).
 
-To delete everything, use **Clear uploads** in the Player Profile, or delete the app (or clear the site's data in your browser).
+If you choose to share a challenge, the link identifies a public drill or Daily date. A 50/50 link also lets anyone with it compare your two picks after playing. A Daily link includes your total score. Comparisons are informal, and the app keeps up to 20 recently shared pairs in local browser storage to recognize replies. The links contain no imported hands, account identifiers or private hand histories.
+
+Use **Clear uploads** to remove imported hands. To remove all local data, including recent pair comparisons, delete the app or clear the site’s data in your browser.
 
 ## How it is enforced
 

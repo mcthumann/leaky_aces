@@ -2,16 +2,15 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { APP_URL, challengeMessage, shareChallenge, shareLinks } from '../src/share.js';
 
-test('the default challenge is the taunt plus the app link', () => {
+test('generic invites open the 50/50 room directly', () => {
   const text = challengeMessage();
-  assert.match(text, /^You gotta work on your game\./);
-  assert.ok(text.endsWith(APP_URL));
+  assert.ok(text.endsWith(APP_URL + '?room=fifty'));
 });
 
-test('the Daily challenge carries only the day number and score', () => {
-  const text = challengeMessage({ daily: { number: 42, points: 31, maxPoints: 50, hands: ['AsKs'] } });
+test('the Daily challenge carries the date, day number and score without the hands', () => {
+  const text = challengeMessage({ daily: { date: '2027-01-11', number: 42, points: 31, maxPoints: 50, hands: ['AsKs'] } });
   assert.match(text, /31\/50 on Leaky Aces Daily #42/);
-  assert.match(text, /\?room=daily$/);
+  assert.match(text, /\?room=daily&date=2027-01-11#vs=31$/);
   assert.doesNotMatch(text, /AsKs|♠|♥|♦|♣/);
 });
 
@@ -26,10 +25,19 @@ test('phones use the native share sheet with the message text', async () => {
   let shared = null;
   const doc = { defaultView: { navigator: { share: async (data) => { shared = data; } }, matchMedia: () => ({ matches: true }) } };
   assert.equal(await shareChallenge({}, doc), 'shared');
-  assert.equal(shared.text, challengeMessage());
+  assert.equal(shared.text + '\n' + shared.url, challengeMessage());
 });
 
 test('closing the share sheet does not open the fallback panel', async () => {
   const doc = { defaultView: { navigator: { share: async () => { throw Object.assign(new Error('x'), { name: 'AbortError' }); } }, matchMedia: () => ({ matches: true }) } };
   assert.equal(await shareChallenge({}, doc), 'dismissed');
+});
+
+test('50/50 invites and replies point at the exact drill without attaching account or hand data', () => {
+  const pair = { code: '1.turn.first.second.13.pack', right: 2, tag: 'abc', hands: ['AsKs'], handle: 'Hero' };
+  const text = challengeMessage({ pair });
+  assert.ok(text.endsWith(APP_URL + '?room=fifty&pair=' + pair.code + '#vs=abc'));
+  assert.match(text, /2\/2/);
+  assert.doesNotMatch(text, /AsKs|Hero/);
+  assert.match(challengeMessage({ pair: { ...pair, reply: true } }), /#reply=abc$/);
 });

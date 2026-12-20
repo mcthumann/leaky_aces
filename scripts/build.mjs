@@ -2,6 +2,7 @@ import { cp, lstat, mkdir, readFile, readdir, realpath, rm, writeFile } from 'no
 import { execFileSync } from 'node:child_process';
 import { extname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { writeStudyPages } from './study/build.mjs';
 import { pagesAccountConfig, writePagesAccounts } from './pages-accounts.mjs';
 import { iosAccountConfig, iosBuildFeatures, iosRelease } from './ios-config.mjs';
 
@@ -10,6 +11,7 @@ const files = [
   'manifest.webmanifest',
   'sw.js',
   'favicon.svg',
+  'challenge.png',
   'icon-maskable.svg',
   'styles.css',
   'explorer.css',
@@ -23,6 +25,7 @@ const files = [
   'leaks.css',
   'neon.css',
   'premium.css',
+  'hand-solver.css',
   'src',
   'data',
   'LICENSE',
@@ -145,6 +148,7 @@ if (isSiteBuild) {
     writeFile(new URL('leaky-aces-source.tar.gz', dist), archive),
   ]);
   if (pagesConfig) await writePagesAccounts(dist, pagesConfig);
+  if (!isIosBuild) await writeStudyPages(dist, isPagesBuild ? process.env.GOOGLE_SITE_VERIFICATION : '');
   if (isIosBuild) await writeFile(new URL('src/build-features.js', dist), iosBuildFeatures());
   console.log(`Static build is ready in ${outName}/.`);
 }

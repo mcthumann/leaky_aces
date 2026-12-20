@@ -23,6 +23,7 @@ const PRECACHE_ASSETS = [
   './leaks.css',
   './neon.css',
   './premium.css',
+  './hand-solver.css',
   './src/app.js',
   './src/ui.js',
   './src/verdict.js',
@@ -41,6 +42,8 @@ const PRECACHE_ASSETS = [
   './src/cfr-solver.js',
   './src/real-solver.js',
   './src/solver-routing.js',
+  './src/hand-solver.js',
+  './src/hand-solver-ui.js',
   './src/gtopen-preflop.js',
   './src/flop-packs.js',
   './src/solved-flops.js',
@@ -83,6 +86,7 @@ const PRECACHE_ASSETS = [
   './src/coach-ideas.js',
   './src/coach-ui.js',
   './src/fifty-fifty.js',
+  './src/pair-challenge.js',
   './src/fifty-ui.js',
   './src/fifty-postflop.js',
   './src/leak-report.js',
@@ -154,7 +158,10 @@ self.addEventListener('fetch', (event) => {
         const cache = await caches.open(CACHE_NAME);
         const asset = await cache.match(request);
         if (asset) return asset;
-        if (request.mode === 'navigate') return (await cache.match('./index.html')) ?? Response.error();
+        // A nested lesson cannot use the trainer shell's relative asset paths.
+        if (request.mode === 'navigate' && (url.pathname === scopePath || url.pathname === scopePath + 'index.html')) {
+          return (await cache.match('./index.html')) ?? Response.error();
+        }
         return Response.error();
       }),
   );

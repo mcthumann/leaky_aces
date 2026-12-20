@@ -64,9 +64,12 @@
 }
 #app .daily-handle-note { font-size: .82rem; color: #b4becb; }
 
-#app .daily-result-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+#app .daily-result-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
 #app .daily-result-head h2 { margin: 0; }
-#app .daily-share-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+#app .daily-share-actions { display: flex; flex-wrap: wrap; gap: 8px; width: 100%; }
+#app .daily-share-actions .btn { min-height: 44px; flex: 1 0 auto; justify-content: center; }
+#app .daily-vs { color: var(--text-muted); }
+#app .daily-vs b { color: var(--text); font-size: 1.1rem; }
 #app .daily-result-head h2 strong { margin-left: 6px; font-size: 1.3rem; }
 #app .daily-result-head h2 small { color: #9aa4b2; font-weight: 500; }
 #app .daily-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
