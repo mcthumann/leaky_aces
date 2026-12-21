@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Leaky Aces poker trainer</title>
-<meta name="claude:search" content="Product page for Leaky Aces, a free Texas Hold'em trainer built on open-source poker solvers. Visitors play four solver-checked 50/50 hands on the page, see which solver answers each street, read four checkable promises on price, privacy, solvers and honesty, and learn about leak finding, the Coach and the Daily 5. Black, violet and gold, with dripping aces.">
+<meta name="claude:search" content="Product page for Leaky Aces, a free Texas Hold'em trainer built on open-source poker solvers. Visitors play four solver-checked 50/50 hands on the page, see which solver answers each street, read four checkable promises on price, privacy, solvers and honesty, and learn about leak finding, the Coach and the Daily 5. Green felt, white cards, deep purple and gold, with dripping aces.">
 <meta name="description" content="A Texas Hold’em trainer built on the best open-source poker solvers, free forever. Play a decision in your browser, see the solver’s answer and learn why in plain English.">
 <meta name="theme-color" content="#0a0615">
 <meta property="og:title" content="Leaky Aces: the best open-source solvers, free forever">
@@ -20,7 +20,7 @@
   <nav aria-label="Page">
     <a href="#try">Try a hand</a><a href="#answers">The solvers</a><a href="#trust">Our promises</a><a href="#features">Features</a><a href="#questions">Questions</a>
   </nav>
-  <a class="btn small" href="https://leakyaces.com/?room=fifty">Play free</a>
+  <a class="btn small" href="https://leakyaces.com/?room=hand">Play free</a>
 </header>
 
 <main id="top">
@@ -28,7 +28,7 @@
   <div class="hero-copy">
     <h1>The best <span class="keep">open-source</span> solvers. Free forever.</h1>
     <p>Leaky Aces is a poker trainer with open-source solvers behind the table. Make your decision, see what the solver would do, and find out why in plain English.</p>
-    <div class="row"><a class="btn" href="https://leakyaces.com/?room=fifty">Play free</a><a class="btn ghost" href="#try">Try a hand here</a></div>
+    <div class="row"><a class="btn" href="https://leakyaces.com/?room=hand">Play free</a><a class="btn ghost" href="#try">Try a hand here</a></div>
     <p class="fine">No ads, no trial, no account needed. It opens in your browser.</p>
   </div>
   <div class="hero-art">
@@ -73,7 +73,7 @@
     <h2>Don’t take our word for it</h2>
     <p class="lead">You’re letting us tell you how to play. Here’s what we promise, and how you can check most of it yourself.</p>
     <div class="vows">
-      <article><h3>It’s free, and it stays free</h3><p>Every table, every solver answer, every explanation. There’s no paid tier waiting behind them.</p><p class="check"><b>Check it:</b> the code is open source under the AGPL. <a href="https://leakyaces.com/leaky-aces-source.tar.gz">Download it</a> and it’s yours to keep and run.</p></article>
+      <article><h3>It’s free, and it stays free</h3><p>Every table, every solver answer, every explanation. There’s no paid tier waiting behind them, and the code is open source.</p><p class="check"><b>Check it:</b> open a full hand and play. You won’t be asked for a card.</p></article>
       <article><h3>Your poker stays private</h3><p>Play as a guest and we don’t collect your hands, your results or your mistakes. They stay in your browser. There are no ads and no trackers.</p><p class="check"><b>Check it:</b> open the app, turn on airplane mode and import a session. It still works, because nothing gets sent.</p></article>
       <article><h3>We keep looking for better solvers</h3><p>Every week we search for new open-source solvers and compare them with ours. When a better one turns up, we’ll move to it.</p><p class="check"><b>So far:</b> we ran two solvers on the same five turn and river spots. How often they chose each action never differed by more than 2.4 points.</p></article>
       <article><h3>We tell you when we’re not sure</h3><p>Advice comes with the numbers behind it, so you build a feel for the spot instead of memorizing an answer. If it’s an estimate, it’s labeled as one.</p><p class="check"><b>Check it:</b> tap the confidence badge on any hand to see the source.</p></article>
@@ -111,7 +111,7 @@
       <p class="sites"><span>PokerStars</span><span>GGPoker</span><span>ACR</span><span>Ignition</span><span>888poker</span><span>PartyPoker</span><span>PokerNow</span></p>
       <p class="lock"><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M7 10V7a5 5 0 0 1 10 0v3h2v12H5V10zm2.500 0h5V7a2.500 2.500 0 0 0-5 0z" fill="currentColor"/></svg><span><b>Your hands stay on your device.</b> They’re read in your browser and never uploaded to us.</span></p>
     </div>
-    <figure><img loading="lazy" src="img/leaks.webp" width="1200" height="971" alt="My game: the biggest leak is defending the big blind, with a button to start a plan with Coach"><figcaption>My game, shown with a sample session</figcaption></figure>
+    <figure><img loading="lazy" src="img/leaks.webp" width="1200" height="970" alt="My game: the biggest leak is defending the big blind, with a button to start a plan with Coach"><figcaption>My game, shown with a sample session</figcaption></figure>
   </div>
 </section>
 
@@ -136,9 +136,9 @@
   <div class="wrap">
     <div class="look-head">
       <h2>Pick your table</h2>
-      <div class="switch" role="group" aria-label="Table look"><button type="button" id="look-classic" aria-pressed="false">Classic</button><button type="button" id="look-neon" aria-pressed="true">Neon</button></div>
+      <div class="switch" role="group" aria-label="Table look"><button type="button" id="look-classic" aria-pressed="true">Classic</button><button type="button" id="look-neon" aria-pressed="false">Neon</button></div>
     </div>
-    <div class="looks" data-look="neon">
+    <div class="looks" data-look="classic">
       <img loading="lazy" class="neon" src="img/look-neon.webp" width="1400" height="1010" alt="The Neon table: violet felt in a gold rail with dripping black cards">
       <img loading="lazy" class="classic" src="img/look-classic.webp" width="1400" height="1010" alt="The Classic table: green felt with white cards">
     </div>
@@ -165,15 +165,15 @@
 
 <section class="last">
   <div class="wrap">
-    <h2>Your next hand is on us</h2>
-    <a class="btn gold" href="https://leakyaces.com/?room=fifty">Play free</a>
+    <h2>Free forever. Take a seat.</h2>
+    <a class="btn gold" href="https://leakyaces.com/?room=hand">Play free</a>
   </div>
 </section>
 </main>
 
 <footer><div class="wrap">
   <a class="brand" href="#top"><img src="img/aces.webp" alt="" width="34" height="34">Leaky Aces</a>
-  <nav aria-label="Footer"><a href="https://leakyaces.com/">Open the trainer</a><a href="https://leakyaces.com/puzzles/">Puzzles and guides</a><a href="https://leakyaces.com/?room=daily&amp;date=today">Today’s Daily 5</a><a href="https://leakyaces.com/leaky-aces-source.tar.gz">Source code</a></nav>
+  <nav aria-label="Footer"><a href="https://leakyaces.com/?room=hand">Open the trainer</a><a href="https://leakyaces.com/puzzles/">Puzzles and guides</a><a href="https://leakyaces.com/?room=daily&amp;date=today">Today’s Daily 5</a></nav>
   <p>A study tool. No real-money play. Poker site names belong to their owners, who don’t endorse Leaky Aces.</p>
 </div></footer>
 <script src="promo.js"></script>

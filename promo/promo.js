@@ -37,7 +37,7 @@
         ${done ? `<p class="why">${t.why}</p>` : ''}</div>`).join('')}</div>
       <div class="after"><p role="status">${done ? `${['Neither one this time.', 'One right.', 'Both right.'][hits]} ${same ? 'Same play at both tables.' : 'That one card changed the play.'}`
         : picks.some((x) => x !== null) ? 'Now the other table.' : 'Pick a play at each table.'}</p>
-        ${done ? at < pairs.length - 1 ? '<button type="button" class="btn gold" id="next">Next pair</button>' : '<a class="btn gold" id="next" href="https://leakyaces.com/?room=fifty">Keep playing free</a>' : ''}</div>
+        ${done ? at < pairs.length - 1 ? '<button type="button" class="btn gold" id="next">Next pair</button>' : '<a class="btn gold" id="next" href="https://leakyaces.com/?room=hand">Keep playing free</a>' : ''}</div>
       <p class="src">The percentage is how often the solver makes that play. BB means big blinds. Six players, 100 BB stacks, no rake, modeled ranges.</p>`;
   };
   game.addEventListener('click', (e) => {
