@@ -27,6 +27,7 @@ const files = [
   'hand-solver.css',
   'src',
   'data',
+  'promo',
   'LICENSE',
   'solver/rangelab_solver.wasm',
   'solver/LICENSE',
@@ -60,7 +61,9 @@ async function readBuildAsset(name) {
 
 // The App Store app leaves out the AGPL postflop-solver (binary and wrapper source); see docs/IOS.md.
 const solverFiles = ['solver/rangelab_solver.wasm', 'solver/LICENSE'];
-const shippedFiles = isIosBuild ? files.filter((file) => !solverFiles.includes(file)) : files;
+// The promo page (promo/, served at /promo/) is for the website only.
+const webOnlyFiles = [...solverFiles, 'promo'];
+const shippedFiles = isIosBuild ? files.filter((file) => !webOnlyFiles.includes(file)) : files;
 const sources = [
   ...shippedFiles.filter((file) => !file.endsWith('.wasm')),
   'README.md', 'package.json', 'scripts', 'tools', 'tests', 'docs', 'worker', 'drizzle', 'supabase', '.github/workflows/pages.yml',
@@ -82,7 +85,7 @@ const archive = execFileSync('tar', ['-czf', '-', ...[...generated, ...dataOnly]
 
 const mimeTypes = {
   '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json',
-  '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.png': 'image/png',
+  '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.woff2': 'font/woff2',
   '.txt': 'text/plain', '.wasm': 'application/wasm', '.gz': 'application/gzip',
 };
 

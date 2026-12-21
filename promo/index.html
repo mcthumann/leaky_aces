@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Leaky Aces poker trainer</title>
+<meta name="claude:search" content="Product page for Leaky Aces, a free Texas Hold'em trainer built on open-source poker solvers. Visitors play four solver-checked 50/50 hands on the page, see which solver answers each street, and read about leak finding, the Coach and the Daily 5. Black, violet and gold, with dripping aces.">
+<meta name="description" content="A free Texas Hold’em trainer built on open-source poker solvers. Play a decision in your browser, see the solver’s answer and learn why in plain English.">
+<meta name="theme-color" content="#0a0615">
+<meta property="og:title" content="Leaky Aces: open-source solvers, one free poker trainer">
+<meta property="og:description" content="Play Texas Hold’em decisions against open-source solver answers, explained in plain English.">
+<meta property="og:image" content="https://leakyaces.com/challenge.png">
+<link rel="icon" href="img/aces.webp">
+<link rel="stylesheet" href="promo.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="#top"><img src="img/aces.webp" alt="" width="40" height="40">Leaky Aces</a>
+  <nav aria-label="Page">
+    <a href="#try">Try a hand</a><a href="#answers">The solvers</a><a href="#features">Features</a><a href="#questions">Questions</a>
+  </nav>
+  <a class="btn small" href="https://leakyaces.com/?room=fifty">Play free</a>
+</header>
+
+<main id="top">
+<section class="hero">
+  <div class="hero-copy">
+    <h1>Open-source solvers. One free poker trainer.</h1>
+    <p>Leaky Aces puts open-source poker solvers behind a table you can play at. Make your decision, see what the solver would do, and find out why in plain English.</p>
+    <div class="row"><a class="btn" href="https://leakyaces.com/?room=fifty">Play free</a><a class="btn ghost" href="#try">Try a hand here</a></div>
+    <p class="fine">Opens in your browser. No download, and no account needed to play.</p>
+  </div>
+  <div class="hero-art">
+    <img src="img/aces.webp" width="1024" height="1024" alt="Two black and gold aces of spades with violet liquid dripping from them">
+    <i class="drop d1"></i><i class="drop d2"></i>
+  </div>
+</section>
+
+<section class="try" id="try">
+  <div class="wrap">
+    <div class="try-head">
+      <h2>One detail changes. Does your play?</h2>
+      <p>This is 50/50, one of the ways to practice in Leaky Aces. Pick a play at each table. The right answer can be the same at both.</p>
+    </div>
+    <div id="game"></div>
+    <noscript><p>Turn on JavaScript to play here, or <a href="https://leakyaces.com/puzzles/">try a written puzzle</a>.</p></noscript>
+  </div>
+</section>
+
+<section class="answers" id="answers">
+  <div class="wrap">
+    <div class="look-head">
+      <h2>The right solver for each street</h2>
+      <p>Open-source solvers are strong, but most are built for studying, not playing. We connect them, check them against each other, and turn the output into a hand you can play.</p>
+    </div>
+    <ol class="streets">
+      <li><div class="cards" data-cards="As Ah"></div><h3>Preflop</h3><p><a href="https://github.com/MatthewPDingle/GTOpen">GTOpen</a> solved six-player games at 40, 100 and 200 big blinds.</p></li>
+      <li><div class="cards" data-cards="Kd 8h 3c"></div><h3>Flop</h3><p><a href="https://github.com/bupticybee/TexasSolver">TexasSolver</a> answers come from thousands of flops solved ahead of time by <a href="https://github.com/RazHadas/rangelab">Raz Hadas</a>.</p></li>
+      <li><div class="cards" data-cards="Kd 8h 3c 6d 2s"></div><h3>Turn and river</h3><p><a href="https://github.com/b-inary/postflop-solver">postflop-solver</a> runs live in your browser when two players are left.</p></li>
+    </ol>
+    <h3 class="badge-title">Every answer shows how far to trust it</h3>
+    <ul class="bars">
+      <li><span class="bar" data-n="3"><i></i><i></i><i></i></span><b>Full solve</b><p>A solver worked through this exact spot and bet sizes.</p></li>
+      <li><span class="bar" data-n="2"><i></i><i></i><i></i></span><b>Simplified solve</b><p>Solved with modeled ranges or grouped sizes. Trust the play more than the last few percent.</p></li>
+      <li><span class="bar" data-n="1"><i></i><i></i><i></i></span><b>Estimate</b><p>No solve covers this spot yet, so it comes from charts or a rough model.</p></li>
+    </ul>
+  </div>
+</section>
+
+<section class="answer" id="features">
+  <div class="wrap split">
+    <div class="copy">
+      <h2>See what each choice is worth</h2>
+      <p>The river comes and you hold a pair of eights. Calling feels fine, and it does make money: about half a big blind. Moving all-in makes a full one.</p>
+      <p>You get that comparison right after you act, with a short reason. Want the math behind it? Tap “Say more”.</p>
+      <dl class="ev">
+        <div style="--v:0%"><dt>Fold</dt><dd>0.00 BB</dd></div>
+        <div style="--v:45.6%"><dt>Call</dt><dd>+0.47 BB</dd></div>
+        <div style="--v:44.7%"><dt>Raise</dt><dd>+0.46 BB</dd></div>
+        <div style="--v:100%" class="best"><dt>All-in</dt><dd>+1.03 BB</dd></div>
+      </dl>
+      <a class="more" href="https://leakyaces.com/?room=hand&amp;spot=as8c">Play this exact hand</a>
+    </div>
+    <div class="phones">
+      <img loading="lazy" src="img/table-phone.webp" width="640" height="1385" alt="A Leaky Aces table on a phone: ace-eight in the big blind facing a 7.15 big blind river bet">
+      <img loading="lazy" src="img/answer-phone.webp" width="640" height="1385" alt="The analysis after calling: all-in is the solver's play, worth 1.03 big blinds against 0.47 for the call">
+    </div>
+  </div>
+</section>
+
+<section class="leaks">
+  <div class="wrap split flip">
+    <div class="copy">
+      <h2>What’s your leak?</h2>
+      <p>A leak is a mistake you keep making without noticing. Upload your hand histories, or play full hands in the app. At 300 hands, Leaky Aces names your biggest leak and lines up practice for it.</p>
+      <p>Why 300? A few dozen hands can make anyone look like a maniac.</p>
+      <p class="sites"><span>PokerStars</span><span>GGPoker</span><span>ACR</span><span>Ignition</span><span>888poker</span><span>PartyPoker</span><span>PokerNow</span></p>
+      <p class="lock"><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M7 10V7a5 5 0 0 1 10 0v3h2v12H5V10zm2.500 0h5V7a2.500 2.500 0 0 0-5 0z" fill="currentColor"/></svg><span><b>Your hands stay on your device.</b> They’re read in your browser and never uploaded to us.</span></p>
+    </div>
+    <figure><img loading="lazy" src="img/leaks.webp" width="1200" height="971" alt="My game: the biggest leak is defending the big blind, with a button to start a plan with Coach"><figcaption>My game, shown with a sample session</figcaption></figure>
+  </div>
+</section>
+
+<section class="coach">
+  <div class="wrap">
+    <div class="coach-head">
+      <h2>A coach that asks before it tells</h2>
+      <p>Coach picks a hand, asks what you were thinking, and works through the price and the odds with you. Stuck? Ask for a hint, or have it do the math.</p>
+    </div>
+    <picture><source media="(max-width:680px)" srcset="img/coach-phone.webp" width="780" height="1688"><img class="wide" loading="lazy" src="img/coach.webp" width="1400" height="902" alt="Coach asking how often players need to fold for a raise to profit, beside the poker table"></picture>
+  </div>
+</section>
+
+<section class="ways" id="ways">
+  <div class="wrap">
+    <h2>Five ways to practice</h2>
+    <div class="hand" id="ways-list"></div>
+  </div>
+</section>
+
+<section class="look">
+  <div class="wrap">
+    <div class="look-head">
+      <h2>Pick your table</h2>
+      <div class="switch" role="group" aria-label="Table look"><button type="button" id="look-classic" aria-pressed="false">Classic</button><button type="button" id="look-neon" aria-pressed="true">Neon</button></div>
+    </div>
+    <div class="looks" data-look="neon">
+      <img loading="lazy" class="neon" src="img/look-neon.webp" width="1400" height="1010" alt="The Neon table: violet felt in a gold rail with dripping black cards">
+      <img loading="lazy" class="classic" src="img/look-classic.webp" width="1400" height="1010" alt="The Classic table: green felt with white cards">
+    </div>
+    <p>Classic is on when you arrive. Switch any time in Settings.</p>
+  </div>
+</section>
+
+<section class="faq" id="questions">
+  <div class="wrap split">
+    <h2>Questions</h2>
+    <div>
+      <details open><summary>Is it free?</summary><p>Yes. All of the training on this page is free, and you don’t need a card to start.</p></details>
+      <details><summary>I’m new to poker. Is this for me?</summary><p>Yes. Three short lessons cover the rules, then you start making decisions. Your first hands skip the harder range questions.</p></details>
+      <details><summary>Does it work on my phone?</summary><p>Yes, in your phone’s browser. You can add it to your Home Screen and open it like an app.</p></details>
+      <details><summary>Do I need an account?</summary><p>No. You can play as a guest. An account adds your name to the leaderboards.</p></details>
+      <details><summary>Is it as good as a paid solver?</summary><p>It does a different job. A paid solver lets you set up and solve your own spots in depth. Leaky Aces gives you hands to play, grades your choice and explains it. When a spot is only an estimate, it says so.</p></details>
+      <details><summary>Which games does it cover?</summary><p>No-Limit Texas Hold’em cash games, from heads-up to nine players. It doesn’t cover tournaments or Omaha.</p></details>
+      <details><summary>Is there real money involved?</summary><p>No. Leaky Aces is a practice tool. There’s nothing to deposit, bet or win.</p></details>
+    </div>
+  </div>
+</section>
+
+<section class="last">
+  <div class="wrap">
+    <h2>Your next hand is ready</h2>
+    <a class="btn gold" href="https://leakyaces.com/?room=fifty">Play free</a>
+  </div>
+</section>
+</main>
+
+<footer><div class="wrap">
+  <a class="brand" href="#top"><img src="img/aces.webp" alt="" width="34" height="34">Leaky Aces</a>
+  <nav aria-label="Footer"><a href="https://leakyaces.com/">Open the trainer</a><a href="https://leakyaces.com/puzzles/">Puzzles and guides</a><a href="https://leakyaces.com/?room=daily&amp;date=today">Today’s Daily 5</a><a href="https://leakyaces.com/leaky-aces-source.tar.gz">Source code</a></nav>
+  <p>A study tool. No real-money play. Poker site names belong to their owners, who don’t endorse Leaky Aces.</p>
+</div></footer>
+<script src="promo.js"></script>
+</body>
+</html>
