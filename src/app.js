@@ -1926,6 +1926,38 @@ function dailyPromptDialog() {
   </dialog>`;
 }
 
+// The review of a Daily answer already locked in: the stored grade over the given strategy result.
+function showDailyReview(index, existing, spot, baseResult) {
+  let feedbackResult = baseResult;
+  let action = baseResult.actions.find((a) => a.id === existing.actionId) ?? baseResult.actions[0];
+  if (existing.chosenSize != null) {
+    const raw = evaluateCustomSizing(spot, existing.chosenSize, SOLVERS.provider);
+    if (raw?.sizingMeta) {
+      feedbackResult = { ...raw, ...raw.actionLevel, sizedActions: raw.actions };
+      feedbackResult.sizingGuide = sizingGuide(spot, SOLVERS.provider);
+      action = feedbackResult.actions.at(-1) ?? action;
+    }
+  }
+  const { tone, loss, best } = actionTone(action, feedbackResult.actions);
+  const feedback = {
+    tone: existing.tone ?? tone,
+    verdict: VERDICT_WORD[existing.tone ?? tone] ?? VERDICT_WORD.mixed,
+    loss: existing.score?.actionLoss ?? loss,
+    spot,
+    result: feedbackResult,
+    action,
+    best,
+    sizeGraded: Boolean(existing.sizeGraded),
+    sizeLoss: existing.score?.sizeLoss ?? 0,
+    sizeWord: existing.score?.sizeWord ?? null,
+    sizeTone: existing.score?.sizeTone ?? null,
+    bestSize: existing.bestSize ?? null,
+  };
+  S.daily.liveFeedback = { index, feedback, entry: existing };
+  S.result = feedbackResult;
+  S.realResult = baseResult;
+}
+
 function loadDailyPuzzle(index, { openReview = false } = {}) {
   const set = S.daily.set ?? dailySetForDate(S.daily.date);
   S.daily.set = set;
@@ -1955,34 +1987,20 @@ function loadDailyPuzzle(index, { openReview = false } = {}) {
   const run = dailyRunFor(set.date);
   const existing = run.entries[safeIdx];
   if (existing) {
-    let feedbackResult = baseResult;
-    let action = baseResult.actions.find((a) => a.id === existing.actionId) ?? baseResult.actions[0];
-    if (existing.chosenSize != null) {
-      const raw = evaluateCustomSizing(spot, existing.chosenSize, SOLVERS.provider);
-      if (raw?.sizingMeta) {
-        feedbackResult = { ...raw, ...raw.actionLevel, sizedActions: raw.actions };
-        feedbackResult.sizingGuide = sizingGuide(spot, SOLVERS.provider);
-        action = feedbackResult.actions.at(-1) ?? action;
-      }
-    }
-    const { tone, loss, best } = actionTone(action, feedbackResult.actions);
-    const feedback = {
-      tone: existing.tone ?? tone,
-      verdict: VERDICT_WORD[existing.tone ?? tone] ?? VERDICT_WORD.mixed,
-      loss: existing.score?.actionLoss ?? loss,
-      spot,
-      result: feedbackResult,
-      action,
-      best,
-      sizeGraded: Boolean(existing.sizeGraded),
-      sizeLoss: existing.score?.sizeLoss ?? 0,
-      sizeWord: existing.score?.sizeWord ?? null,
-      sizeTone: existing.score?.sizeTone ?? null,
-      bestSize: existing.bestSize ?? null,
-    };
-    S.daily.liveFeedback = { index: safeIdx, feedback, entry: existing };
-    S.result = feedbackResult;
+    showDailyReview(safeIdx, existing, spot, baseResult);
     S.analysisDismissed = !openReview;
+    // A review opened before the exact solve is in would keep the quick estimate (one confidence
+    // bar and the older, unmeasured write-up). Rebuild it from the solve once it lands, so the
+    // Daily reads like every other Hand Analysis.
+    if (SOLVERS.canPrepare(spot)) {
+      const before = SOLVERS.provider(spot);
+      SOLVERS.prepare(spot).then((record) => {
+        if (!record || record === before) return;
+        if (S.mode !== 'daily' || S.daily.liveFeedback?.entry !== existing) return;
+        showDailyReview(safeIdx, existing, spot, calculateStrategy(spot, SOLVERS.provider, { exploit: false }));
+        if (!S.playing) render({ animate: false });
+      }).catch(() => {});
+    }
   } else {
     S.daily.liveFeedback = null;
     S.analysisDismissed = true;
