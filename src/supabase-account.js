@@ -38,6 +38,7 @@ export function deviceKeyStore(storage = globalThis.localStorage) {
   return {
     get(login) { try { return storage?.getItem(key(login)) || ''; } catch { return ''; } },
     set(login, value) { try { storage?.setItem(key(login), value); } catch { /* private mode: the session still works */ } },
+    remove(login) { try { storage?.removeItem(key(login)); } catch { /* nothing was saved */ } },
   };
 }
 
@@ -53,6 +54,39 @@ export function deviceLogins(storage = globalThis.localStorage) {
   } catch { return []; }
 }
 
+// The username that last signed in here, so a returning player lands on Sign in with it filled in.
+const LAST_LOGIN_KEY = 'leakyaces.lastLogin';
+
+export function rememberLogin(username, storage = globalThis.localStorage) {
+  try { if (username) storage?.setItem(LAST_LOGIN_KEY, username); } catch { /* private mode */ }
+}
+
+export function rememberedLogin(storage = globalThis.localStorage) {
+  let last = '';
+  try { last = storage?.getItem(LAST_LOGIN_KEY) || ''; } catch { /* private mode */ }
+  return last || deviceLogins(storage)[0] || '';
+}
+
+// What a guest builds up while playing. Signing in switches to that account's own copy of each.
+const GUEST_PROGRESS_KEYS = ['trainingHands', 'unlockHands', 'drillHistory', 'mistakeBank', 'bookmarks', 'coachLog',
+  'profileAiSummary', 'focusResults', 'handGrades.v3', 'leakPlan'].map((name) => `rangelab.${name}`);
+
+/** Hands a guest's progress to the account they just made, so signing up never looks like a reset. */
+export function moveGuestProgress(userId, storage = globalThis.localStorage) {
+  for (const key of GUEST_PROGRESS_KEYS) {
+    let saved = null;
+    try {
+      saved = storage?.getItem(key) ?? null;
+      if (saved === null || storage.getItem(`${key}.${userId}`) !== null) continue;
+      // Remove first: a big hand list may not fit in storage twice.
+      storage.removeItem(key);
+      storage.setItem(`${key}.${userId}`, saved);
+    } catch {
+      try { if (saved !== null) storage.setItem(key, saved); } catch { /* storage is unavailable */ }
+    }
+  }
+}
+
 export function loginEmailFor(login) {
   const value = String(login || '').trim();
   if (value.includes('@')) return value.toLowerCase();
@@ -61,9 +95,9 @@ export function loginEmailFor(login) {
 
 export function accountErrorMessage(error, action = 'signin') {
   const text = `${error?.code || ''} ${error?.message || ''}`.toLowerCase();
-  if (/already.*registered|already exists|user_already_exists/.test(text)) return 'That username is taken. Try another one.';
-  if (/no device key/.test(text)) return 'Enter your password. This username wasn’t created on this device.';
-  if (/invalid.*credentials|invalid login/.test(text)) return 'That username and password don’t match.';
+  if (/already.*registered|already exists|user_already_exists/.test(text)) return 'That username is taken. Try another one, or sign in if it’s yours.';
+  if (/no device key/.test(text)) return 'Enter your password. This device has no saved sign-in for that username.';
+  if (/invalid.*credentials|invalid login/.test(text)) return 'That username and password don’t match. If you never set a password, set one on the device where you signed up.';
   if (/email.*not.*confirmed/.test(text)) return 'This account still needs its email confirmed before it can sign in.';
   if (/weak|password.*(short|least|characters)/.test(text)) return 'Use a password with at least 8 characters.';
   if (/rate|too many/.test(text)) return 'Too many attempts. Wait a minute and try again.';
@@ -133,6 +167,12 @@ export function createSupabaseAccountClient(config, makeClient = loadSupabaseSdk
       const name = String(username || '').trim();
       if (!USERNAME_PATTERN.test(name)) throw new Error('Use 3–20 letters, numbers, hyphens or underscores.');
       const db = await loadClient();
+      // Typing a username this device already made is a return visit, so sign in to it.
+      if (!password && keys.get(name)) {
+        try { await this.signInPassword(name); return { created: false }; } catch (error) {
+          if (!/no device key/i.test(error?.message || '')) throw error;
+        }
+      }
       const deviceKey = password ? '' : makeDeviceKey();
       const result = dataFrom(await db.auth.signUp({
         email: loginEmailFor(name),
@@ -147,17 +187,29 @@ export function createSupabaseAccountClient(config, makeClient = loadSupabaseSdk
       if (deviceKey) keys.set(name, deviceKey);
       // Use the username as the Daily leaderboard name from the start. A failure here is not fatal.
       try { await db.rpc('rangelab_save_daily_handle', { expected_account: result.user.id, next_handle: name }); } catch { /* keep going */ }
+      accountId = result.user.id;
+      return { created: true, id: accountId };
     },
     async signInPassword(login, password = '') {
       // A blank password signs back in with the key this device made at signup.
       const secret = password || keys.get(login);
       if (!secret) throw new Error('No device key');
       const { auth } = await loadClient();
-      dataFrom(await auth.signInWithPassword({ email: loginEmailFor(login), password: secret }));
+      const result = await auth.signInWithPassword({ email: loginEmailFor(login), password: secret });
+      if (!password && result.error?.code === 'invalid_credentials') {
+        // A password set on another device replaced this key, so stop offering to skip it.
+        keys.remove(login);
+        throw new Error('No device key');
+      }
+      dataFrom(result);
     },
+    /** False when signing out would lock the player out: no password, and no key saved here. */
+    canSignBackIn: (user) => !user?.deviceOnly || Boolean(keys.get(user.username)),
     async changePassword(password) {
       const db = await accountDatabase();
-      dataFrom(await db.auth.updateUser({ password, data: { device_key: false } }));
+      const { user } = dataFrom(await db.auth.updateUser({ password, data: { device_key: false } }));
+      // The new password replaced this device's key.
+      keys.remove(user?.user_metadata?.username);
     },
     async signInGoogle(href) {
       const { auth } = await loadClient();

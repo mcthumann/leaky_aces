@@ -83,7 +83,7 @@ import { buildProfileSummary, generateProfileSummary, onDeviceAiAvailability } f
 import { createAccountClient } from './account.js';
 import { createBasicsCourse, renderBasicsCourse, updateBasicsCourse } from './basics-course.js';
 import { renderAccountPanel, renderLookPreview, renderOnboarding, SKILL_LEVELS, toggleOnboardingSource } from './onboarding.js';
-import { accountErrorMessage } from './supabase-account.js';
+import { accountErrorMessage, moveGuestProgress, rememberLogin, rememberedLogin } from './supabase-account.js';
 import { buildCoachProfile, coachStreak } from './coach-profile.js';
 import { advanceLesson, lessonLogEntry, pickNextLesson, startLesson } from './coach-lessons.js';
 import { leakDecisions, planStatus, startPlan } from './leak-plan.js';
@@ -280,7 +280,8 @@ const S = {
   account: {
     provider: accountClient.provider, email: accountClient.email, google: accountClient.google,
     status: 'loading', user: null,
-    authMode: 'signup', login: '', passwordOpen: false, dialogOpen: false,
+    // Someone who has signed in here before starts on Sign in, with their username filled in.
+    returning: Boolean(rememberedLogin()), authMode: rememberedLogin() ? 'signin' : 'signup', login: rememberedLogin(), passwordOpen: false, dialogOpen: false,
     authBusy: false, authNotice: null,
   },
   preferences: readStoredJson(STORAGE_ONBOARDING_KEY, {}),
@@ -339,6 +340,19 @@ function refreshProfile() {
   if (S.mode === 'profile') render({ animate: false });
 }
 
+const ACCOUNT_PREFERENCES = ['skillLevel', 'source', 'sources', 'onboardingCompleted', 'basicsCompleted'];
+// Set for the one reload after making an account, so the app can confirm it worked.
+const NEW_ACCOUNT_KEY = 'leakyaces.newAccount';
+
+function welcomeNewAccount(user) {
+  let isNew = false;
+  try { isNew = sessionStorage.getItem(NEW_ACCOUNT_KEY) === '1'; sessionStorage.removeItem(NEW_ACCOUNT_KEY); } catch { /* nothing to show */ }
+  if (!isNew) return;
+  S.account.dialogOpen = true;
+  S.account.authNotice = { text: `You’re in, ${user.name}. Your account is ready.` };
+  render({ animate: false });
+}
+
 async function standaloneAuth(action, fields = {}) {
   const { account } = S;
   if (account.provider !== 'supabase' || account.authBusy) return;
@@ -347,6 +361,11 @@ async function standaloneAuth(action, fields = {}) {
   refreshAccountViews();
   try {
     if (action === 'signout') {
+      if (!accountClient.canSignBackIn(account.user)) {
+        account.passwordOpen = true;
+        account.authNotice = { error: true, text: 'Set a password before you sign out. Without one, you couldn’t get back into this account.' };
+        return;
+      }
       await accountClient.signOut();
       window.location.reload();
       return;
@@ -359,11 +378,19 @@ async function standaloneAuth(action, fields = {}) {
       await accountClient.changePassword(fields.password);
       account.passwordOpen = false;
       if (account.user) account.user.deviceOnly = false;
-      account.authNotice = { text: 'Password saved. Use it with your username or email to sign in.' };
+      account.authNotice = { text: 'Password saved. Use it with your username to sign in on any device.' };
       return;
     }
-    if (action === 'signup') await accountClient.signUp(fields.login, fields.password);
-    else await accountClient.signInPassword(fields.login, fields.password);
+    if (action === 'signup') {
+      const { created, id } = await accountClient.signUp(fields.login, fields.password);
+      if (created) {
+        // Bring along what they already did as a guest, so making an account never looks like a reset.
+        moveGuestProgress(id);
+        const chosen = Object.fromEntries(Object.entries(S.preferences).filter(([key]) => ACCOUNT_PREFERENCES.includes(key)));
+        if (Object.keys(chosen).length) await accountClient.savePreferences(chosen).catch(() => {});
+        try { sessionStorage.setItem(NEW_ACCOUNT_KEY, '1'); } catch { /* they still see their name in the menu */ }
+      }
+    } else await accountClient.signInPassword(fields.login, fields.password);
     // Reload so every room picks up this account's saved settings and scores.
     window.location.reload();
   } catch (error) {
@@ -401,12 +428,14 @@ function openAccount(mode) {
       return undefined;
     }).catch(() => {});
   }
+  S.settingsOpen = false;
   S.account.dialogOpen = true;
-  // A guest is always asked to sign up first, whichever button opened this; Sign in is one tap away.
-  S.account.authMode = S.account.user ? (mode || S.account.authMode) : 'signup';
+  // A new guest is always asked to sign up first; someone who has signed in here before gets Sign in.
+  S.account.authMode = S.account.user ? (mode || S.account.authMode) : S.account.returning ? 'signin' : 'signup';
   S.account.authNotice = null;
   render({ animate: false });
-  document.querySelector('#account-dialog input:not([disabled])')?.focus();
+  const fields = [...document.querySelectorAll('#account-dialog input:not([disabled])')];
+  (fields.find((field) => !field.value) ?? fields[0])?.focus();
 }
 
 async function syncPreferences() {
@@ -450,6 +479,7 @@ async function initializeAccount(room) {
       S.account.authNotice = { error: true, text: 'That sign-in link could not be used. Sign in with your username or email and password.' };
     }
     if (user) {
+      rememberLogin(user.username);
       S.preferences = preferences ?? {};
       S.trainingHands = readStoredJson(localProfileKey(STORAGE_TRAINING_HANDS_KEY), []);
       S.unlockHands = Number(readStoredJson(localProfileKey(STORAGE_UNLOCK_HANDS_KEY), 0)) || 0;
@@ -467,6 +497,7 @@ async function initializeAccount(room) {
     S.account.status = 'unavailable';
   }
   refreshSidebar();
+  if (S.account.user) welcomeNewAccount(S.account.user);
 
   if (S.mode !== 'profile') return;
   if ((!S.profileHands.length || S.preferences.skillLevel) && !S.preferences.onboardingCompleted
@@ -1880,7 +1911,7 @@ function openDaily(requestedDate = S.daily.date) {
 // they already finished it. Onboarding and the basics course come first; the prompt waits for them.
 function maybePromptDaily() {
   const today = utcDateString();
-  if (playingLinkedHand() || S.mode === 'daily' || S.mode === 'fifty' || S.daily.promptOpen || S.onboardingStage || S.basicsCourse || beginnerWarmup() || today < DAILY_EPOCH) return;
+  if (playingLinkedHand() || S.mode === 'daily' || S.mode === 'fifty' || S.daily.promptOpen || S.account.dialogOpen || S.onboardingStage || S.basicsCourse || beginnerWarmup() || today < DAILY_EPOCH) return;
   if (readStoredJson(STORAGE_DAILY_PROMPT_KEY, null) === today) return;
   const run = S.daily.runs[today];
   if (run?.completed || (Array.isArray(run?.entries) && run.entries.length && run.entries.every(Boolean))) return;
@@ -2997,7 +3028,7 @@ function leaksHome() {
   const { uploaded, app, drills } = playSources(leakSources());
   const view = S.leaksView;
   const accountButton = S.account.provider === 'supabase' && S.account.status !== 'unavailable' && S.account.status !== 'loading'
-    ? `<button type="button" class="button button-muted leaks-account" data-command="account-open"${S.account.user ? '' : ' data-auth-mode="signup"'}>${icon('user', 16)} <span>${safe(S.account.user?.name || 'Sign up')}</span></button>`
+    ? `<button type="button" class="button button-muted leaks-account" data-command="account-open">${icon('user', 16)} <span>${safe(S.account.user?.name || (S.account.returning ? 'Sign in' : 'Sign up'))}</span></button>`
     : '';
   return renderLeaksHome({
     counts: { app: app.length, uploaded: uploaded.length, decisions: drills.length },
@@ -3672,6 +3703,9 @@ function settingsDialog() {
       <button class="explorer-close" type="button" data-command="close-settings" aria-label="Close settings">×</button>
     </header>
     <div class="explorer-dialog-content">
+      ${S.account.provider === 'supabase' ? `<fieldset class="explorer-fields"><legend>Account</legend>
+        <div class="settings-row"><button type="button" class="btn btn-ghost" data-command="account-open">${icon('user', 15)} ${safe(S.account.user?.name || (S.account.returning ? 'Sign in' : 'Sign up or sign in'))}</button></div>
+      </fieldset>` : ''}
       <fieldset class="explorer-fields"><legend>Table</legend>
         <div class="explorer-field-grid settings-table-grid">
           <label class="explorer-field"><span>Seats</span><select data-setting="players">${SEAT_CHOICES.map((n) => `<option value="${n}" ${n === S.players ? 'selected' : ''}>${seatLabel(n)}</option>`).join('')}</select></label>
@@ -3794,7 +3828,13 @@ function render({ animate = true } = {}) {
   lastRenderedHtml = html;
   const coachField = el.querySelector('[data-coach-form] input');
   const coachDraft = coachField ? { value: coachField.value, focused: coachField === active, start: coachField.selectionStart, end: coachField.selectionEnd } : null;
+  // Nor what's typed in the account forms: a redraw, or a taken username, keeps the password.
+  const accountDrafts = [...el.querySelectorAll('[data-account-form] input:not([readonly])')].map((input) => [input.id, input.form.dataset.accountForm, input.value, input === active]);
   el.innerHTML = html;
+  for (const [id, form, value] of accountDrafts) {
+    const input = document.getElementById(id);
+    if (value && input?.form?.dataset.accountForm === form) input.value = value;
+  }
   // Under the Coach overlay the page stays still: scrolling it would move the keyboard's view.
   if (S.mode !== 'coach') window.scrollTo(0, y);
   if (S.mode === 'coach') {
@@ -3809,6 +3849,8 @@ function render({ animate = true } = {}) {
   if (S.account.dialogOpen) {
     const dialog = el.querySelector('#account-dialog');
     dialog?.showModal();
+    const typing = accountDrafts.find(([, , , focused]) => focused)?.[0];
+    if (typing) document.getElementById(typing)?.focus();
     dialog?.addEventListener('close', () => { S.account.dialogOpen = false; });
   }
   if (S.leaksOpen) el.querySelector('#leaks-dialog')?.showModal();
@@ -4054,6 +4096,8 @@ function onClick(event) {
   if (el('[data-onboarding-level]')) {
     const level = el('[data-onboarding-level]').dataset.onboardingLevel;
     setPreferences({ skillLevel: level });
+    // "Start making real decisions" means a hand, not a file chooser.
+    if (level === 'learning') return finishOnboarding(true);
     S.onboardingStage = 'source';
     // A new player goes straight to the course, not to a hand-history import screen.
     if (level === 'new' && !S.preferences.basicsCompleted) {
@@ -4311,10 +4355,21 @@ function onClick(event) {
       const mode = el('[data-command]').dataset.authMode === 'signin' ? 'signin' : 'signup';
       const login = root()?.querySelector('[data-account-form] input[name="login"]')?.value;
       if (login !== undefined) S.account.login = login;
+      // Making another account starts blank, not with the name they already have.
+      if (mode === 'signup' && S.account.login === rememberedLogin()) S.account.login = '';
       S.account.authMode = mode;
       S.account.authNotice = null;
       render({ animate: false });
       (S.account.dialogOpen ? document.querySelector('#account-dialog') : root())?.querySelector('input[name="login"]')?.focus();
+      return;
+    }
+    case 'account-show-password': {
+      const button = el('[data-command]');
+      const field = button.parentElement.querySelector('input');
+      const show = field.type === 'password';
+      field.type = show ? 'text' : 'password';
+      button.textContent = show ? 'Hide' : 'Show';
+      button.setAttribute('aria-pressed', String(show));
       return;
     }
     case 'account-password-toggle':

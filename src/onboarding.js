@@ -130,11 +130,11 @@ export function renderAccountPanel({ account, preferencesPending = false, idPref
   const supabase = provider === 'supabase';
   return `<div class="account-strip account-signed-in">
     <div>
+      ${authNotice ? `<p class="account-note account-notice${authNotice.error ? ' is-error' : ' is-good'}" role="${authNotice.error ? 'alert' : 'status'}">${safe(authNotice.text)}</p>` : ''}
       <span class="account-label">${supabase ? 'Your Leaky Aces account' : 'Your account'}</span>
       <strong>${safe(user.name || 'Your account')}</strong>
       <p class="account-note" role="status">${preferencesPending ? 'Some setup choices still need to be saved.' : `${supabase ? 'Signed in' : 'Signed in with ChatGPT'} · settings and Daily scores are saved to this account · hand histories stay on this device`}</p>
-      ${supabase && user.deviceOnly ? '<p class="account-note">This device keeps you signed in. Set a password if you want to sign in on another phone or computer.</p>' : ''}
-      ${authNotice ? `<p class="account-note" role="${authNotice.error ? 'alert' : 'status'}">${safe(authNotice.text)}</p>` : ''}
+      ${supabase && user.deviceOnly ? '<p class="account-note">Only this browser can open this account. Set a password so you can sign in on another phone or computer, or if this browser’s data is ever cleared.</p>' : ''}
     </div>
     <div class="setup-actions">
       ${preferencesPending ? '<button type="button" class="button button-muted" data-command="retry-account-save">Retry saving</button>' : ''}
@@ -143,11 +143,16 @@ export function renderAccountPanel({ account, preferencesPending = false, idPref
     </div>
     ${supabase && account.passwordOpen ? `<form class="account-form account-password-form" data-account-form="password">
       <label for="${idPrefix}new-password">New password</label>
-      <input id="${idPrefix}new-password" name="password" type="password" autocomplete="new-password" minlength="8" required ${authBusy ? 'disabled' : ''}>
+      <input class="sr-only" name="username" type="text" autocomplete="username" value="${safe(user.username || user.email || '')}" tabindex="-1" aria-hidden="true" readonly>
+      ${passwordField(`id="${idPrefix}new-password" autocomplete="new-password" minlength="8" required ${authBusy ? 'disabled' : ''}`)}
+      <span class="account-hint">${PASSWORD_HINT}</span>
       <button type="submit" class="button button-primary" ${authBusy ? 'disabled' : ''}>Save password</button>
     </form>` : ''}
   </div>`;
 }
+
+const PASSWORD_HINT = 'At least 8 characters. Save it somewhere safe, because we can’t reset it for you.';
+const passwordField = (attributes) => `<span class="account-password-field"><input name="password" type="password" ${attributes}><button type="button" class="account-show" data-command="account-show-password" aria-pressed="false">Show</button></span>`;
 
 // Sign-in only skips the password for a username this device created; say which, so the form
 // never promises "not needed" for an account it can't open.
@@ -165,8 +170,8 @@ function renderAccountForms(account, idPrefix) {
   const tab = (mode, label) => `<button type="button" role="tab" class="account-tab ${account.authMode === mode || (mode === 'signup' && signup && account.authMode !== 'signin') ? 'active' : ''}" data-command="account-mode" data-auth-mode="${mode}" aria-selected="${mode === 'signup' ? signup : !signup}">${label}</button>`;
   return `<div class="account-strip account-signed-out">
     <div class="account-intro">
-      <strong>${signup ? 'Pick a username' : 'Sign in to Leaky Aces'}</strong>
-      <span class="account-note">${signup ? 'That’s all it takes. Your settings and Daily scores are saved to it. Hand histories always stay on this device.' : signinNote(known)}</span>
+      <strong>${signup ? 'Pick a username' : account.returning ? 'Welcome back' : 'Sign in to Leaky Aces'}</strong>
+      <span class="account-note">${signup ? 'That’s all you need. Your settings and Daily scores are saved to it. Hand histories always stay on this device.' : signinNote(known)}</span>
     </div>
     <div class="account-tabs" role="tablist" aria-label="Account">${tab('signup', 'Create account')}${tab('signin', 'Sign in')}</div>
     <form class="account-form" data-account-form="${signup ? 'signup' : 'signin'}">
@@ -175,8 +180,11 @@ function renderAccountForms(account, idPrefix) {
         ${signup ? 'minlength="3" maxlength="20" pattern="[A-Za-z0-9_\\-]{3,20}" title="3–20 letters, numbers, hyphens or underscores"' : ''}
         value="${safe(account.login || '')}" ${authBusy ? 'disabled' : ''}>
       ${signup ? '' : `<label for="${idPrefix}account-password">Password</label>
-      <input id="${idPrefix}account-password" name="password" type="password" autocomplete="current-password" placeholder="${passwordPlaceholder(known, account.login)}" data-device-logins="${safe(known.join(','))}" ${authBusy ? 'disabled' : ''}>`}
-      ${signup ? '<span class="account-hint">3–20 letters, numbers, hyphens or underscores. It’s also your name on the leaderboards.</span>' : ''}
+      ${passwordField(`id="${idPrefix}account-password" autocomplete="current-password" placeholder="${passwordPlaceholder(known, account.login)}" data-device-logins="${safe(known.join(','))}" ${authBusy ? 'disabled' : ''}`)}`}
+      ${signup ? `<span class="account-hint">3–20 letters, numbers, hyphens or underscores. It’s also your name on the leaderboards.</span>
+      <label for="${idPrefix}account-password">Password (optional)</label>
+      ${passwordField(`id="${idPrefix}account-password" autocomplete="new-password" minlength="8" ${authBusy ? 'disabled' : ''}`)}
+      <span class="account-hint">Lets you sign in on your other devices. ${PASSWORD_HINT}</span>` : ''}
       <button type="submit" class="button button-primary" ${authBusy ? 'disabled' : ''}>${authBusy ? 'One moment…' : signup ? 'Create account' : 'Sign in'}</button>
     </form>
     ${account.google ? `<button type="button" class="button button-muted" data-command="account-google" ${authBusy ? 'disabled' : ''}>Continue with Google</button>` : ''}

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { pagesAccountConfig } from '../scripts/pages-accounts.mjs';
-import { accountReturnUrl, accountErrorMessage, createSupabaseAccountClient, loginEmailFor } from '../src/supabase-account.js';
+import { moveGuestProgress, rememberLogin, rememberedLogin, accountReturnUrl, accountErrorMessage, createSupabaseAccountClient, loginEmailFor } from '../src/supabase-account.js';
 import { renderAccountPanel } from '../src/onboarding.js';
 
 const url = 'https://rangelab-example.supabase.co';
@@ -65,14 +65,14 @@ test('a username alone makes an account, and this device signs back in without a
       signUp: async (options) => { calls.push(['signup', options]); return { data: { user: { id: 'u1', identities: [{}] }, session: {} } }; },
       signInWithPassword: async (options) => { calls.push(['signin', options]); return { data: {} }; },
       getSession: async () => ({ data: { session: { user: { id: 'u1' } } } }),
-      updateUser: async (options) => { calls.push(['update', options]); return { data: {} }; },
+      updateUser: async (options) => { calls.push(['update', options]); return { data: { user: { user_metadata: { username: 'RiverShark' } } } }; },
       getUser: async () => ({ data: { user: { id: 'u1', user_metadata: { username: 'RiverShark', device_key: true } } } }),
     },
     from: () => ({ select() { return this; }, eq() { return this; }, maybeSingle: async () => ({ data: null }) }),
     rpc: async (method, body) => ({ data: body.next_handle }),
   };
   const saved = new Map();
-  const keys = { get: (login) => saved.get(login.toLowerCase()) || '', set: (login, value) => saved.set(login.toLowerCase(), value) };
+  const keys = { get: (login) => saved.get(login.toLowerCase()) || '', set: (login, value) => saved.set(login.toLowerCase(), value), remove: (login) => saved.delete(login.toLowerCase()) };
   const client = createSupabaseAccountClient(pagesAccountConfig(env), async () => () => db, keys);
   await client.signUp('RiverShark');
   const [, signup] = calls[0];
@@ -87,6 +87,8 @@ test('a username alone makes an account, and this device signs back in without a
   assert.equal((await client.getAccount()).user.deviceOnly, true);
   await client.changePassword('my-own-password');
   assert.deepEqual(calls.at(-1), ['update', { password: 'my-own-password', data: { device_key: false } }]);
+  // The old device key no longer works, so the form stops saying no password is needed.
+  assert.equal(saved.has('rivershark'), false);
 });
 
 test('account errors read as plain advice', () => {
@@ -125,8 +127,9 @@ test('signed-out players see create-account and sign-in forms, signed-in players
   const base = { status: 'ready', user: null, provider: 'supabase', email: true };
   const signup = renderAccountPanel({ account: base });
   assert.match(signup, /Pick a username/);
-  // Signing up asks for a username and nothing else.
-  assert.doesNotMatch(signup, /type="password"/);
+  // Only the username is required. The password is offered, so a player can sign in on another device.
+  assert.match(signup, /Password \(optional\)/);
+  assert.doesNotMatch(signup.match(/<input name="password"[^>]*>/)[0], /required/);
   assert.doesNotMatch(signup, /Continue with Google|ChatGPT|sign-in link/);
   const signin = renderAccountPanel({ account: { ...base, authMode: 'signin', google: true } });
   assert.match(signin, /Username or email/);
@@ -139,6 +142,41 @@ test('signed-out players see create-account and sign-in forms, signed-in players
   const deviceOnly = renderAccountPanel({ account: { ...base, user: { id: 'u1', name: 'RiverShark', username: 'RiverShark', deviceOnly: true } } });
   assert.match(deviceOnly, /Set a password/);
   assert.match(deviceOnly, /another phone or computer/);
+});
+
+function memoryStorage(entries = {}) {
+  const map = new Map(Object.entries(entries));
+  return {
+    get length() { return map.size; }, key: (i) => [...map.keys()][i] ?? null,
+    getItem: (key) => map.get(key) ?? null, setItem: (key, value) => map.set(key, value), removeItem: (key) => map.delete(key),
+  };
+}
+
+test('a new account keeps the hands and mistakes the player built up as a guest', () => {
+  const storage = memoryStorage({ 'rangelab.unlockHands': '42', 'rangelab.mistakeBank': '["m"]', 'rangelab.mistakeBank.u1': '["mine"]' });
+  moveGuestProgress('u1', storage);
+  assert.equal(storage.getItem('rangelab.unlockHands.u1'), '42');
+  assert.equal(storage.getItem('rangelab.unlockHands'), null);
+  assert.equal(storage.getItem('rangelab.mistakeBank.u1'), '["mine"]');
+});
+
+test('a returning player lands on sign-in with their username', () => {
+  const storage = memoryStorage();
+  assert.equal(rememberedLogin(storage), '');
+  storage.setItem('rangelab.deviceKey.rivershark', 'k');
+  assert.equal(rememberedLogin(storage), 'rivershark');
+  rememberLogin('RiverShark', storage);
+  assert.equal(rememberedLogin(storage), 'RiverShark');
+});
+
+test('a device key replaced by a password elsewhere asks for the password and is forgotten', async () => {
+  let key = 'old';
+  const db = { auth: { signInWithPassword: async () => ({ data: {}, error: { code: 'invalid_credentials', message: 'Invalid login credentials' } }) } };
+  const client = createSupabaseAccountClient(pagesAccountConfig(env), async () => () => db, { get: () => key, set() {}, remove() { key = ''; } });
+  await assert.rejects(client.signInPassword('RiverShark'), /No device key/);
+  assert.equal(key, '');
+  assert.equal(client.canSignBackIn({ username: 'RiverShark', deviceOnly: true }), false);
+  assert.equal(client.canSignBackIn({ username: 'RiverShark', deviceOnly: false }), true);
 });
 
 test('a saved session the server rejects signs out locally instead of breaking the account', async () => {

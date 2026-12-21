@@ -52,7 +52,7 @@ export function boardListHtml(board, { canSignIn = false, climb = 0, empty = '' 
   }
   if (board.status !== 'ready') {
     return canSignIn
-      ? `<div class="lb-empty"><button type="button" class="btn btn-primary" data-command="account-open" data-auth-mode="signup">${icon('user', 15)} Join the leaderboard</button></div>`
+      ? `<div class="lb-empty"><button type="button" class="btn btn-primary" data-command="account-open">${icon('user', 15)} Join the leaderboard</button></div>`
       : `<div class="lb-empty" role="status">${icon('trophy', 26)}<span>Shared ranks unavailable</span><small>You can still play on this device.</small></div>`;
   }
   // The top 10, then your own row with your real place when you are further down.
