@@ -62,12 +62,6 @@ export function sizeFactsLine(spot, facts, action, { opp = 'their' } = {}) {
   return out.join(' ');
 }
 
-/** Before acting: the two numbers that decide sizing, without this hand's answer. */
-export function sizingHint(facts, opp = 'their') {
-  if (!facts) return '';
-  return `Here ${leadWords(facts, opp)}, and ${nutWords(facts, opp)}. Small bets suit a range that leads overall; big bets need more of the strongest hands.`;
-}
-
 /**
  * The hero's hand against the opponent's range at this decision, in one clause:
  * "38% of BB's range beats you, 21% are worse pairs and 35% have no pair".

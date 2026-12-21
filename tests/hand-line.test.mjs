@@ -4,7 +4,7 @@ import { buildSpotFromGraphNode } from '../src/knowledge-graph.js';
 import { createSpot } from '../src/game.js';
 import { dailyActionLog, buildDailySpot, DAILY_PUZZLE_BANK } from '../src/daily-puzzles.js';
 import { pairHistory, renderHandLine, studyLine } from '../src/hand-line.js';
-import { analysisVerdict, gradeReason } from '../src/verdict.js';
+import { analysisVerdict, gradeReason, sizeLine } from '../src/verdict.js';
 import { calculateStrategy, evaluateCustomSizing } from '../src/strategy.js';
 
 test('50/50 shows each opener and counts the posted BB once', () => {
@@ -56,8 +56,7 @@ test('analysis shows individual frequencies and EVs even when a slider grades al
   const result = calculateStrategy(spot, null, { group: 'bet' });
   const action = result.actions.at(-1);
   result.sizingMeta = { size: 4.77 };
-  const html = analysisVerdict({ spot, result, action, best: action, tone: 'good' }, 'You 4.77 BB · Best 4 BB');
-  assert.match(html, /You 4\.77 BB · Best 4 BB/);
+  const html = analysisVerdict({ spot, result, action, best: action, tone: 'good' });
   assert.equal(html.match(/class="action-row /g).length, result.sizeActions.length);
   assert.match(html, /Frequency.*EV \(BB\).*Check.*Bet [\d.]+ BB.*Bet [\d.]+ BB.*All-in/s);
   assert.doesNotMatch(html, /action-chosen/);
@@ -108,4 +107,17 @@ test('the brief verdict draws named cards as tiles and links poker terms, like S
   const text = named.match(/<p>(.*?)<\/p>\s*<\/section>/s)[1];
   assert.match(text, /aria-label="king of spades, seven of diamonds, two of clubs"/);
   assert.match(text, /data-gloss="top pair"/);
+});
+
+test('a bet\'s size is told in one sentence of the analysis text, only when the size was graded', () => {
+  const flop = { ...createSpot('flop-wet-cbet'), toCall: 0 };
+  const line = (size, over = {}) => sizeLine({ spot: flop, tone: 'good', sizeGraded: true, ...over,
+    result: { sizingMeta: { size, evDiffVsOptimal: -0.3 }, sizingGuide: { bestSize: 4, best: { min: 3.5, max: 4.5 }, fine: { min: 3, max: 6 } } } });
+  assert.equal(line(4), 'Your bet of 4 BB is the best size.');
+  assert.equal(line(4.4), 'Your bet of 4.4 BB is as good as the best size, about 4 BB.');
+  assert.equal(line(5.5), 'Your bet of 5.5 BB is a fine size and costs about 0.3 BB; the best is about 4 BB.');
+  assert.equal(line(12), 'Your bet of 12 BB is too big and costs about 0.3 BB; the best size is about 4 BB.');
+  assert.match(line(2), /too small/);
+  assert.equal(line(12, { tone: 'miss' }), '');
+  assert.equal(line(12, { sizeGraded: false }), '');
 });

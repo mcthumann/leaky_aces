@@ -1,5 +1,5 @@
 // Facts about a postflop decision, measured from both ranges at the decision rather than assumed.
-// The written reasons (lesson.js, insight.js, sizing-teach.js) say "your range leads", "their range
+// The written reasons (lesson.js, insight.js) say "your range leads", "their range
 // is capped", "worse hands call", "this size is polarized" only when these numbers say so.
 //
 // A picture is both ranges at the hero's node, from the solver (live solves, the 50/50 pack) or a

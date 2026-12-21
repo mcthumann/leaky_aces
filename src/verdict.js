@@ -4,6 +4,7 @@ import { actionMixTable, actionTones, safe } from './ui.js';
 import { handWords, holeWords, lessonFor, mixNote, priceOf } from './lesson.js';
 import { positionsFor, preflopCommitted } from './game.js';
 import { glossify } from './insight.js';
+import { sizeGrade } from './strategy.js';
 
 // The cue reads like the full write-up: poker terms are tappable glossary links and named cards are
 // drawn as card tiles (insight.js glossify, card-tiles.js).
@@ -189,8 +190,27 @@ function reviewMix({ spot, result, action }) {
   return actionMixTable({ ...result, actions }, { chosenId: selected?.id ?? '' });
 }
 
+/**
+ * What your bet or raise size was worth, in one sentence of the analysis text. Empty without a
+ * size grade: no slider was used, or betting itself was the wrong play.
+ */
+export function sizeLine({ spot, result, sizeGraded, tone }) {
+  const grade = sizeGraded && tone !== 'miss' ? sizeGrade(result?.sizingMeta, result?.sizingGuide) : null;
+  if (!grade) return '';
+  const raise = spot.street === 'preflop' || spot.toCall > 0;
+  const total = (size) => r2(preflopCommitted(spot) + size);
+  const mine = `${raise ? 'raise to' : 'bet of'} ${total(grade.size)} BB`;
+  const about = Math.round(total(grade.bestSize) * 10) / 10;
+  const best = `${about} BB`;
+  if (total(grade.size) === total(grade.bestSize) || (grade.tone === 'good' && total(grade.size) === about)) return `Your ${mine} is the best size.`;
+  if (grade.tone === 'good') return `Your ${mine} is as good as the best size, about ${best}.`;
+  const cost = grade.loss >= 0.05 ? ` and costs about ${r2(grade.loss)} BB` : '';
+  return grade.tone === 'mixed' ? `Your ${mine} is a fine size${cost}; the best is about ${best}.`
+    : `Your ${mine} is too ${grade.size > grade.bestSize ? 'big' : 'small'}${cost}; the best size is about ${best}.`;
+}
+
 /** The primary review keeps the numbers visible and longer coaching optional. */
-export function analysisVerdict(f, sizing = '') {
+export function analysisVerdict(f) {
   const { tone, best, result, spot, action, loss = 0 } = f;
   const family = result.grouped && (best.id === 'raise' || best.id.startsWith('bet'));
   const lead = family ? best.label : quickAction(spot, best);
@@ -203,8 +223,7 @@ export function analysisVerdict(f, sizing = '') {
       <strong>${differs ? `<small>You chose ${safe(action.label)}</small>` : ''}${VERDICT_WORD[tone]}</strong>
       <span>${differs ? '<small>Most used</small>' : ''}${safe(lead)} · ${r2(best.frequency)}%</span>
     </div>
-    ${sizing}
     ${reviewMix(f)}
-    <p>${richCue(cue)}</p>
+    <p>${richCue([cue, sizeLine(f)].filter(Boolean).join(' '))}</p>
   </section>`;
 }
