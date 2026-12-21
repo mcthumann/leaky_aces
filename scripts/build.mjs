@@ -1,5 +1,6 @@
 import { cp, lstat, mkdir, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { extname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { writeStudyPages } from './study/build.mjs';
@@ -105,6 +106,19 @@ async function addWorkerAsset(name, assets) {
   assets[`/${name}`] = [contentType, (await readBuildAsset(name)).toString('base64')];
 }
 
+// Browsers keep the promo page's files for ten minutes. Each address carries a short hash of the
+// file, so a new page never gets drawn with the last version's styles or pictures.
+async function stampPromoFiles() {
+  const page = new URL('promo/index.html', dist);
+  const html = await readFile(page, 'utf8');
+  const names = [...new Set([...html.matchAll(/(?:href|src|srcset)="((?:img\/)?[\w-]+\.(?:css|js|webp))"/g)].map((match) => match[1]))];
+  const hashes = new Map(await Promise.all(names.map(async (name) => [
+    name, createHash('sha256').update(await readFile(new URL(name, page))).digest('hex').slice(0, 10),
+  ])));
+  await writeFile(page, html.replace(/((?:href|src|srcset)=")([^"]+)"/g, (whole, start, name) => (
+    hashes.has(name) ? `${start}${name}?v=${hashes.get(name)}"` : whole)));
+}
+
 async function clearBuildOutput() {
   const outputPath = resolve(fileURLToPath(dist));
   if (outputPath !== resolve(fileURLToPath(root), outName)) throw new Error('Invalid build output path.');
@@ -153,6 +167,7 @@ if (isSiteBuild) {
   ]);
   if (pagesConfig) await writePagesAccounts(dist, pagesConfig);
   if (!isIosBuild) await writeStudyPages(dist, isPagesBuild ? process.env.GOOGLE_SITE_VERIFICATION : '');
+  if (!isIosBuild) await stampPromoFiles();
   if (isIosBuild) await writeFile(new URL('src/build-features.js', dist), iosBuildFeatures());
   console.log(`Static build is ready in ${outName}/.`);
 }
