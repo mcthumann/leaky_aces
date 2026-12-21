@@ -6,7 +6,6 @@ import { FLOP_PACK_URL } from '../src/flop-packs.js';
 import { actionFacts, advantages, factsFor } from '../src/spot-facts.js';
 import { sizeFactsLine } from '../src/fact-lines.js';
 import { lessonFor } from '../src/lesson.js';
-import { sizeReason } from '../src/sizing-teach.js';
 import { createSpot, updateSpot } from '../src/game.js';
 import { calculateStrategy } from '../src/strategy.js';
 
@@ -57,7 +56,7 @@ test('a bluff only calls their range capped when it has few of the strongest han
 test('a river size reason never mentions the next card, solved or not', () => {
   const spot = createSpot('river-thin-value');
   const result = calculateStrategy(spot);
-  for (const size of [3, 8, 16, 30]) assert.doesNotMatch(sizeReason(spot, size, 0, result), /next card|draws pay/);
+  for (const size of [3, 8, 16, 30]) assert.doesNotMatch(sizeFactsLine(spot, factsFor(spot, result), { id: 'bet', size }), /next card|draws pay/);
 });
 
 test('a preflop reraise bluff claims blockers only with an ace or a king', () => {

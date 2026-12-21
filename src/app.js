@@ -68,7 +68,7 @@ import { rangeRead, rangeSummary, decidingFactor, explanationNeed, handKind } fr
 import { decisionInsight, glossaryHtml, insightHtml, installGlossary } from './insight.js';
 import { createReasoner } from './reasoning.js';
 import { QUESTION_TYPES, allAnswered, answerQuestion, buildPreActQuestions, headsUpOpponent, opponentLine, perceivedRange, questionType, renderAsk as renderPreActAsk, renderRangeFeedback, renderReview as renderPreActReview } from './pre-act-questions.js';
-import { VERDICT_WORD, verdictCard, analysisVerdict } from './verdict.js';
+import { VERDICT_WORD, verdictCard, analysisVerdict, sizeLine } from './verdict.js';
 import { play as sfx, setSound, soundOn } from './sound.js';
 import { buzz, hapticsOn, hapticsSupported, installTapHaptics, setHaptics, verdictPattern } from './haptics.js';
 import { THEMES, THEME_LABELS, currentTheme, setTheme } from './theme.js';
@@ -81,7 +81,6 @@ import { APP_URL, copyText, shareChallenge } from './share.js';
 import { isSampleHand, nextProfileDrill, profileDrillSpot } from './profile-practice.js';
 import { buildProfileSummary, generateProfileSummary, onDeviceAiAvailability } from './profile-summary.js';
 import { createAccountClient } from './account.js';
-import { sizeConvention, sizeReason } from './sizing-teach.js';
 import { createBasicsCourse, renderBasicsCourse, updateBasicsCourse } from './basics-course.js';
 import { renderAccountPanel, renderLookPreview, renderOnboarding, SKILL_LEVELS, toggleOnboardingSource } from './onboarding.js';
 import { accountErrorMessage } from './supabase-account.js';
@@ -613,16 +612,15 @@ function refreshSolvedSpot(spot) {
 }
 
 // A live solve refines the first numbers shown for a spot. Until it lands they are marked
-// provisional, and when it replaces them the dialog says so (FB-04): nothing changes silently.
+// provisional (FB-04); the note goes away when the solve replaces them.
 function solveLive(spot) {
   if (isMixedPractice(spot) || !SOLVERS.canPrepare(spot)) { if (S.solveState?.spot === spot) S.solveState = null; return; }
   const previous = SOLVERS.provider(spot);
-  const before = S.spot === spot ? S.result?.confidence?.bars ?? null : null;
-  S.solveState = { spot, status: 'pending', from: before };
+  S.solveState = { spot };
   SOLVERS.prepare(spot).then((record) => {
     const state = S.solveState?.spot === spot ? S.solveState : null;
     if (record && record !== previous && refreshSolvedSpot(spot)) {
-      if (state) S.solveState = { spot, status: 'revised', from: state.from, to: S.result?.confidence?.bars ?? null };
+      if (state) S.solveState = null;
       render({ animate: false });
     } else if (state) {
       S.solveState = null;
@@ -632,13 +630,8 @@ function solveLive(spot) {
 }
 
 function solveNotice(spot) {
-  const state = S.solveState?.spot === spot ? S.solveState : null;
-  if (!state) return '';
-  if (state.status === 'pending') {
-    return '<p class="solve-notice is-pending" role="status"><b>Provisional</b> These figures are a quick estimate while the exact solve runs. They will be replaced in a few seconds, and this note will say when.</p>';
-  }
-  const bars = state.from != null && state.to != null && state.from !== state.to ? ` Confidence went from ${state.from} to ${state.to} of 3 bars.` : '';
-  return `<p class="solve-notice is-revised" role="status"><b>Updated</b> The exact solve finished and replaced the provisional figures, EVs and explanation.${bars}</p>`;
+  if (S.solveState?.spot !== spot) return '';
+  return '<p class="solve-notice is-pending" role="status"><b>Provisional</b> These figures are a quick estimate while the exact solve runs. They will be replaced in a few seconds.</p>';
 }
 
 function solveStudy(details) {
@@ -716,18 +709,18 @@ function activeRaiseBounds() {
   if (S.mode === 'daily') {
     if (!isDailyUnanswered()) return null;
     if (!S.result?.actions.some(({ id }) => ['raise', 'bet-small', 'bet-large'].includes(id))) return null;
-    return sliderBounds(S.spot, S.result);
+    return sliderBounds(S.spot);
   }
   const practice = S.practice && !S.practice.feedback;
   if (S.playing || (!practice && (S.reviewReplay || S.whatIf || !S.hand || S.hand.complete || !heroToAct(S.hand)))) return null;
   const spot = practice ? S.spot : S.realSpot;
   const result = practice ? S.result : S.realResult;
   if (!result?.actions.some(({ id }) => ['raise', 'bet-small', 'bet-large'].includes(id))) return null;
-  return sliderBounds(spot, result);
+  return sliderBounds(spot);
 }
 
-/** Bet/raise bounds plus the slider's snap stops, for the form, the Hint and the verdict ruler. */
-function sliderBounds(spot, result = null) {
+/** Bet/raise bounds plus the slider's snap stops, for the form. */
+function sliderBounds(spot) {
   const bounds = spot && betSizeBounds(spot);
   if (!bounds || bounds.minSize >= bounds.maxSize) return null;
   const committed = preflopCommitted(spot);
@@ -736,7 +729,7 @@ function sliderBounds(spot, result = null) {
   const track = sizingTrack(stops, marks);
   const rulerMarks = potRulerMarks(bounds, spot, stops, track);
   return { ...bounds, committed, pot: spot.pot, toCall: spot.toCall ?? 0,
-    showPotShare: spot.pot > 0, stops, marks, rulerMarks, track, spot, result };
+    showPotShare: spot.pot > 0, stops, marks, rulerMarks, track };
 }
 
 /** The action buttons: with a bet slider available, the fixed bet sizes become one "Bet" button that opens it. */
@@ -2249,7 +2242,7 @@ function submitRaise(skipWait = false) {
   const raw = evaluateCustomSizing(spot, size, solverForSpot(spot));
   if (!raw.sizingMeta) return;
   // Two grades: the action is judged with the raise at its best size (was raising right?), and the
-  // size gets its own grade in the ruler (Best / Fine / Too big / Too small). A wild size no longer
+  // size gets its own grade (Best / Fine / Too big / Too small), told in the analysis text. A wild size no longer
   // turns a correct raise into a "Poor choice"; its cost shows on the size grade instead.
   const evaluated = { ...raw, ...raw.actionLevel, sizedActions: raw.actions };
   evaluated.sizingGuide = sizingGuide(spot, solverForSpot(spot));
@@ -2378,18 +2371,6 @@ function sessionStats() {
   </details>`;
 }
 
-// The review ruler and the live thumb use the same scale, including for exact typed amounts.
-const sizePct = (size, range) => range?.stops ? stopPercent(range.stops, size, range.track)
-  : 100 * Math.pow(Math.max(0, Math.min(1, (size - range.minSize) / Math.max(0.01, range.maxSize - range.minSize))), 1 / 2.1);
-
-function zoneMarks(guide, range) {
-  const left = (x) => sizePct(x, range);
-  const span = (z, cls) => `<span class="sz-zone ${cls}" style="--p:${left(z.min)};--w:${Math.max(1.5, left(z.max) - left(z.min))}"></span>`;
-  return `${span(guide.fine, 'sz-fine')}${span(guide.best, 'sz-best')}
-    ${guide.solved.map((p) => `<span class="sz-solved" style="--p:${left(p.size)}" title="Solved size ${round2(guide.committed + p.size)} BB · ${p.frequency}%"></span>`).join('')}
-    <span class="sz-star" style="--p:${left(guide.bestSize)}">★</span>`;
-}
-
 function raiseSizingForm(bounds) {
   const { committed, minSize, maxSize } = bounds;
   const minimum = round2(committed + minSize);
@@ -2404,11 +2385,9 @@ function raiseSizingForm(bounds) {
   const potShare = sizingPotShare(activeSize, bounds);
   return `<form class="sizing-control" id="raise-sizing" data-raise-form aria-label="${verb} sizing">
     <div class="sizing-top-bar">
-      <p class="sizing-entry-copy" id="raise-entry-help"><span class="sizing-drag-copy">Drag or enter an amount.</span><span class="sizing-swipe-copy">Swipe anywhere or enter an amount.</span></p>
-      <label class="sizing-amount"><span class="sizing-verb">${sizingAction(bounds)}</span><input type="number" data-raise-amount inputmode="decimal" min="${minimum}" max="${maximum}" step="0.01" required value="${total ?? ''}" placeholder="—" aria-label="${sizingAction(bounds)} amount in big blinds" aria-describedby="raise-entry-help raise-size-limits"><span class="sizing-unit">BB</span></label>
+      <label class="sizing-amount"><span class="sizing-verb">${sizingAction(bounds)}</span><input type="number" data-raise-amount inputmode="decimal" min="${minimum}" max="${maximum}" step="0.01" required value="${total ?? ''}" placeholder="—" aria-label="${sizingAction(bounds)} amount in big blinds" aria-describedby="raise-size-limits"><span class="sizing-unit">BB</span></label>
       ${bounds.showPotShare ? `<output class="sizing-pct ${potShare ? '' : 'is-empty'}" data-raise-pct>${potShare || '—'}</output>` : ''}
     </div>
-    ${bounds.spot ? `<p class="sizing-hint">${safe(sizeConvention(bounds.spot, bounds.result))}</p>` : ''}
     <div class="sizing-scale">
       <div class="sizing-ruler${marks.length ? ' has-pot-marks' : ''}" style="--sizing-progress:${position / Math.max(1, last) * 100}%">
         <div class="sizing-rail" aria-hidden="true">
@@ -2419,7 +2398,7 @@ function raiseSizingForm(bounds) {
             return `<span class="sizing-pot-mark ${isPot ? 'is-pot' : ''} ${edge}" style="--mark:${mark.position}%" data-pot-multiple="${mark.multiple}">${mark.showLabel ? `<span class="sizing-mark-label">${mark.pct}%</span>` : ''}</span>`;
           }).join('')}
         </div>
-        <input type="range" class="sizing-slider ${activeSize === null ? 'is-unset' : ''}" data-raise-slider min="0" max="${last}" step="1" value="${position}" aria-label="Choose a ${verb.toLowerCase()} size" aria-describedby="raise-entry-help raise-size-limits${potMark ? ' raise-pot-reference' : ''}" aria-valuetext="${total === null ? 'No size selected' : `${total} big blinds`}">
+        <input type="range" class="sizing-slider ${activeSize === null ? 'is-unset' : ''}" data-raise-slider min="0" max="${last}" step="1" value="${position}" aria-label="Choose a ${verb.toLowerCase()} size" aria-describedby="raise-size-limits${potMark ? ' raise-pot-reference' : ''}" aria-valuetext="${total === null ? 'No size selected' : `${total} big blinds`}">
       </div>
       ${potMark ? `<span class="sr-only" id="raise-pot-reference">100% pot ${verb.toLowerCase()} ${bounds.isRaise ? 'to ' : ''}${round2(committed + potMark.size)} big blinds.</span>` : ''}
       <div class="sizing-limits" id="raise-size-limits">
@@ -2552,36 +2531,6 @@ function decisionBar() {
   </div>`;
 }
 
-function raiseSizingReview({ spot, result, sizeGraded, tone: actionTone }) {
-  const { sizingMeta: meta, sizingGuide: guide } = result;
-  if (!meta) return '';
-  const committed = preflopCommitted(spot);
-  const verb = spot.street === 'preflop' || spot.toCall > 0 ? 'Raise to' : 'Bet';
-  if (sizeGraded === false || actionTone === 'miss') {
-    // The size is not graded when betting itself was the wrong play, but the player still learns
-    // what the size would be and why.
-    const best = guide?.bestSize ?? meta.optimalSize;
-    const why = best > 0 ? sizeReason(spot, best, committed, result) : '';
-    return `<div class="sz-ungraded">You ${verb === 'Bet' ? 'bet' : 'raised to'} ${round2(committed + meta.size)} BB. The size isn't graded because ${verb === 'Bet' ? 'betting' : 'raising'} wasn't the better play here.${best > 0 ? ` When the strategy does ${verb === 'Bet' ? 'bet' : 'raise'} here, it uses about ${round2(committed + best)} BB.` : ''}${why ? `<p class="sz-why">${safe(why)}</p>` : ''}</div>`;
-  }
-  const bestSize = guide?.bestSize ?? meta.optimalSize;
-  const mine = round2(committed + meta.size);
-  const top = round2(committed + bestSize);
-  const { tone, word, loss: sizeLoss } = sizeGrade(meta, guide);
-  const solvedEv = ['solver-exact', 'solver-size-reference'].includes(meta.method) && !/illustrative/i.test(guide?.source ?? '');
-  const evGap = sizeLoss >= 0.05 ? `${solvedEv ? '' : '≈'}−${round2(sizeLoss)} BB` : '';
-  const benchmark = guide?.source ?? (meta.method === 'constrained-equilibrium' ? 'Training estimate' : 'Imported solver sizes');
-  const range = sliderBounds(spot) ?? { minSize: meta.minSize, maxSize: meta.maxSize };
-  const ruler = guide ? `<div class="sz-track sz-ruler" aria-hidden="true">${zoneMarks(guide, range)}
-      <span class="sz-you sz-you-${tone}" style="--p:${sizePct(meta.size, range)}"></span>
-    </div>` : '';
-  return `<div class="sz-review sz-review-${tone}" aria-label="${verb} · yours ${mine} BB, best ${top} BB" title="${safe([benchmark, meta.methodNote].filter(Boolean).join(' · '))}">
-    <div class="sz-review-head"><strong>${word}</strong><span class="sz-legend"><span class="sz-key-you sz-you-${tone}">You ${mine} BB</span><span class="sz-key-best">★ Best ${guide?.exact === false ? '≈' : ''}${top} BB</span></span>${evGap ? `<span class="v-ev">${evGap}</span>` : ''}</div>
-    ${ruler}
-    <p class="sz-why">${safe(sizeReason(spot, bestSize, committed, result))}</p>
-  </div>`;
-}
-
 function feedbackBox() {
   if (S.whatIf && !S.practice) return '';
   const f = visibleReview();
@@ -2593,9 +2542,8 @@ function feedbackBox() {
   const mixed = S.practice?.mode === 'mix';
   const mistakeMode = S.practice?.mode === 'mistakes';
   const round = mixed ? S.practice.round : null;
-  const sizeBlock = raiseSizingReview(f);
   if (S.mode === 'daily') {
-    return verdictCard(f, { history: [], review: sizeBlock });
+    return verdictCard(f);
   }
   const bookmarked = isBookmarked(f.spot);
   const mp = f.mistakeProgress;
@@ -2607,7 +2555,7 @@ function feedbackBox() {
         ? `<div class="review-context"><span class="practice-reveal">Leak practice${S.practice?.leak ? `: ${safe(S.practice.leak)}` : ''} · ${S.mistakeBank.length} saved</span></div>`
         : '';
   // The pre-act answers are reviewed after the action's explanation (see analysisModal).
-  const review = `${sizeBlock}<div class="decision-review-bar">
+  const review = `<div class="decision-review-bar">
       ${round ? `<div class="review-context"><span class="practice-reveal">${round.kind === 'same' ? `Similar spot${round.change ? ` · ${safe(round.change)}` : ''}` : `Lookalike · ${safe(round.change)}`}</span></div>` : mistakeBanner}
       <button type="button" class="review-bookmark ${bookmarked ? 'is-bookmarked' : ''}" data-command="toggle-bookmark" aria-pressed="${bookmarked}" title="${bookmarked ? 'Remove this hand from your bookmarks' : 'Bookmark this hand to My game'}">${icon('bookmark', 15)}<span>${bookmarked ? 'Bookmarked' : 'Bookmark'}</span></button>
       ${mistakeMode && S.mistakeBank.length ? `<div class="review-actions" role="group" aria-label="Practice again"><button type="button" class="btn btn-primary" data-command="next-mistake">Next lookalike →</button></div>` : ''}
@@ -2870,8 +2818,9 @@ function explanationHtml(result) {
     && !result.solverMeta.precomputed && !result.exploitActive ? REASON?.get(spot, result) ?? null : null;
   const takeaway = decisionInsight({ spot, result, read: f?.read ?? null, chosen: f?.tone === 'ungraded' ? null : f?.action ?? null, questions: f?.questions ?? null, tone: f?.tone ?? null, reasoning });
   const backup = f?.tone !== 'ungraded' && f?.best?.pro;
-  const insight = takeaway ? { heading: takeaway.heading, html: insightHtml(takeaway) }
-    : backup ? { heading: 'Why this strategy', html: insightHtml({ key: safe(backup), paragraphs: [] }) } : null;
+  const sizing = f ? safe(sizeLine(f)) : '';
+  const insight = takeaway ? { heading: takeaway.heading, html: insightHtml({ ...takeaway, paragraphs: [sizing, ...takeaway.paragraphs] }) }
+    : backup ? { heading: 'Why this strategy', html: insightHtml({ key: safe(backup), paragraphs: [sizing] }) } : null;
   if (!insight && f?.tone && f.tone !== 'miss' && !need.show) return '';
   return coachingPanel(result, S.coachStatus, { read: f?.read ?? null, reason: tagged ? need.reason : '', reasonFactor: tagged ? need.factor : '', insight, compact: !insight && !tagged });
 }
@@ -2929,7 +2878,7 @@ function analysisModal(revealed) {
       ${(() => {
         // The verdict carries the frequencies and EV. Preview and unsupported decisions use the standalone chart.
         if (brief) return `<div class="analysis-brief">
-          ${analysisVerdict(feedback, raiseSizingReview(feedback))}
+          ${analysisVerdict(feedback)}
           <div class="brief-tools">
             <button class="btn btn-ghost" type="button" data-command="analysis-more">Say more ${icon('down', 15)}</button>
             ${isDaily ? '' : `<button class="btn btn-ghost" type="button" data-command="toggle-bookmark" aria-pressed="${bookmark}">${icon('bookmark', 15)} ${bookmark ? 'Bookmarked' : 'Bookmark'}</button>`}

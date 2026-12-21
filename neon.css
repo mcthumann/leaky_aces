@@ -333,7 +333,6 @@ html[data-theme="neon"] #app :is(.analysis-modal, .raise-popup > .sizing-control
 }
 html[data-theme="neon"] #app .analysis-modal-actions,
 html[data-theme="neon"] #app .analysis-modal-head { border-color: rgba(216, 180, 106, .22) !important; }
-html[data-theme="neon"] #app .analysis-verdict .sz-review { background: rgba(255, 255, 255, .035); border-color: rgba(216, 180, 106, .22); }
 html[data-theme="neon"] #app .action-table-head { border-color: rgba(216, 180, 106, .2) !important; }
 /* Raise slider: violet fill and a gold-rimmed thumb instead of Classic green. */
 html[data-theme="neon"] .sizing-rail-track, html[data-theme="neon"] #app .raise-popup .sizing-rail-track { background: #2a2245 !important; }

@@ -56,7 +56,6 @@ const PRECACHE_ASSETS = [
   './src/reasoning.js',
   './src/solver-worker.js',
   './src/sizing-stops.js',
-  './src/sizing-teach.js',
   './src/spot-facts.js',
   './src/fact-lines.js',
   './src/strategy.js',
