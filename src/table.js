@@ -221,7 +221,7 @@ export function verdictBurst(burst) {
 // Wordmark printed into the felt: an arc of small caps under the board, with a spade.
 const FELT_MARK = `<svg class="felt-mark" viewBox="0 0 400 120" aria-hidden="true">
   <defs><path id="felt-arc" d="M70 62 Q200 120 330 62"/></defs>
-  <text><textPath href="#felt-arc" startOffset="50%" text-anchor="middle">RANGELAB</textPath></text>
+  <text><textPath href="#felt-arc" startOffset="50%" text-anchor="middle">LEAKY ACES</textPath></text>
   <path class="felt-spade" d="M200 22c-6 9-17 14-17 23 0 5 4 9 9 9 3 0 5-1 6-3-1 5-3 8-6 10h16c-3-2-5-5-6-10 1 2 3 3 6 3 5 0 9-4 9-9 0-9-11-14-17-23Z"/>
 </svg>`;
 
