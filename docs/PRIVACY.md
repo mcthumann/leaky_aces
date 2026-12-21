@@ -4,7 +4,7 @@
 
 This applies to the website and to the iPhone and iPad app. The App Store app collects no data at all: it has no account service and makes no network requests.
 
-The website can optionally offer an account (username and password). An account stores your settings, your Daily leaderboard name and your Daily score. It never stores hands; the account code has no way to send them (`src/account.js`, `src/supabase-account.js`).
+The website can optionally offer an account (username and password). An account stores your username (and email, if you sign in with one), your settings, your leaderboard name, your best streaks, and your Daily results: the score, bet sizing marks and time taken. It never stores hands; the account code has no way to send them (`src/account.js`, `src/supabase-account.js`).
 
 If you choose to share a challenge, the link identifies a public drill or Daily date. A 50/50 link also lets anyone with it compare your two picks after playing. A Daily link includes your total score. Comparisons are informal, and the app keeps up to 20 recently shared pairs in local browser storage to recognize replies. The links contain no imported hands, account identifiers or private hand histories.
 

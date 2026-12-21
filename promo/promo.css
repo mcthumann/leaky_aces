@@ -28,7 +28,7 @@ b{color:var(--ink)}
 .top{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:28px;padding:10px max(5vw,18px);background:#0a0615f2}
 .brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:1.12rem;text-decoration:none;white-space:nowrap}
 .brand img{border-radius:9px}
-.top nav{display:flex;gap:26px;margin-left:auto}
+.top nav{display:flex;gap:24px;margin-left:auto}
 .top nav a,footer nav a{color:var(--soft);text-decoration:none;padding:10px 0}
 .top nav a:hover,footer nav a:hover{color:#fff}
 
@@ -78,6 +78,15 @@ h2+p{margin-top:1.4rem}
 .after p{margin:0;font-weight:600}
 .after .btn{border:0;font-family:inherit;cursor:pointer}
 .src{font-size:.88rem;margin-top:14px;max-width:none}
+
+.trust{background:var(--gold);color:#1c0c02;padding:clamp(56px,7vw,100px) 0}
+.trust p{color:#3b2408}.trust b,.trust a{color:#1c0c02}.trust a{font-weight:700;text-underline-offset:.25em}
+.trust .lead{font-size:1.2rem}
+.trust :focus-visible{outline-color:#1c0c02}
+.vows{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(34px,4vw,56px) clamp(28px,6vw,90px);margin-top:clamp(34px,4vw,56px)}
+.vows article{display:grid;grid-template-rows:auto 1fr auto;border-top:3px solid #1c0c02;padding-top:18px}
+.vows h3{font:900 clamp(1.9rem,3vw,2.5rem)/1 "Big Shoulders",Impact,sans-serif}
+.vows .check{background:#ffe6a6;padding:14px 18px;margin-top:18px;max-width:none;clip-path:var(--cut)}
 
 .answer{background:var(--felt);padding:clamp(60px,8vw,110px) 0}
 .split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:clamp(32px,6vw,90px);align-items:center}
@@ -176,6 +185,7 @@ footer p{flex-basis:100%;max-width:none;font-size:.88rem}
   .answers{padding-top:140px}
   .wide{aspect-ratio:auto}
   .streets{grid-template-columns:minmax(0,1fr);gap:44px;margin-top:36px}.streets .cards{margin-bottom:32px}.streets .card{flex:0 0 52px;font-size:1.3rem}
+  .vows{grid-template-columns:minmax(0,1fr)}
   .bars{grid-template-columns:minmax(0,1fr)}
   .bars li{display:grid;grid-template-columns:78px minmax(0,1fr);column-gap:16px}.bar{grid-row:span 2;height:60px;margin:0}.bar i{width:20px}
   .look-head{grid-template-columns:minmax(0,1fr)}.switch{justify-self:start}
@@ -183,3 +193,4 @@ footer p{flex-basis:100%;max-width:none;font-size:.88rem}
   footer nav{margin-left:0}
 }
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.drop{animation:none}*{transition:none!important}}
+.keep{white-space:nowrap}
