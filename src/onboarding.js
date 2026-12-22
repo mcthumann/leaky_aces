@@ -1,3 +1,4 @@
+import { APP_URL } from './share.js';
 import { accountLink } from './account.js';
 import { SITE_GUIDES } from './hand-history.js';
 import { actionLabel, actionTones, icon, safe } from './ui.js';
@@ -216,7 +217,7 @@ export function renderOnboarding({ stage, preferences, account, preferencesPendi
         <button type="button" class="setup-quick" data-mode="fifty">${icon('split', 21)}<span><strong>Play 50/50</strong><small>Two poker hands, one small change. Would you play both the same way?</small></span>${icon('chevron', 18)}</button>
       </div>
       ${accountPanel}
-      <div class="setup-actions">${practice}${globalThis.document?.querySelector?.('link[rel="sitemap"]') ? '<a class="study-link" href="./promo/">How it works</a><a class="study-link" href="./puzzles/">Poker puzzles &amp; guides</a>' : ''}</div>
+      <div class="setup-actions">${practice}${globalThis.document?.querySelector?.('link[rel="sitemap"]') ? '<a class="study-link" href="${APP_URL}promo/">How it works</a><a class="study-link" href="./puzzles/">Poker puzzles &amp; guides</a>' : ''}</div>
     </section>`;
   }
 
