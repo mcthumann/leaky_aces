@@ -37,7 +37,8 @@ test('50/50 invites and replies point at the exact drill without attaching accou
   const pair = { code: '1.turn.first.second.13.pack', right: 2, tag: 'abc', hands: ['AsKs'], handle: 'Hero' };
   const text = challengeMessage({ pair });
   assert.ok(text.endsWith(APP_URL + '?room=fifty&pair=' + pair.code + '#vs=abc'));
-  assert.match(text, /2\/2/);
+  assert.doesNotMatch(text, /2 of 2|2\/2/, 'the first message asks the question and keeps the score hidden');
+  assert.match(challengeMessage({ pair: { ...pair, question: 'Would you defend K5o against both opens?' } }), /^Would you defend K5o against both opens\? My picks stay hidden/);
   assert.doesNotMatch(text, /AsKs|Hero/);
-  assert.match(challengeMessage({ pair: { ...pair, reply: true } }), /#reply=abc$/);
+  assert.match(challengeMessage({ pair: { ...pair, reply: true } }), /2 of 2 decisions[^]*#reply=abc$/);
 });

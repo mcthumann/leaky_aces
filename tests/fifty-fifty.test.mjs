@@ -133,7 +133,7 @@ test('ranked pairs agree on frequency and EV across every shipped stack and pay 
       if (deal.same) same++;
       const lesson = explainFiftyFifty(deal);
       assert.doesNotMatch(lesson.headline + lesson.why + lesson.takeaway, /NaN|undefined|null|dominated more often/);
-      if (deal.change.kind === 'opener-seat') assert.match(lesson.takeaway, /% of hands/);
+      if (deal.change.kind === 'opener-seat') { assert.match(lesson.takeaway, /opens (about|nearly|more)/); assert.doesNotMatch(lesson.lead + lesson.takeaway, /%/); assert.match(lesson.history, /\d+% of hands/); }
       for (const t of deal.tables) {
         assert.equal(t.result.solverMeta.gradeWarning, null);
         const ev = familyEv(t.result, t.family);

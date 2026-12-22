@@ -12,8 +12,8 @@ export function dailyLink(date, points) {
 export function challengeMessage({ daily, pair } = {}) {
   if (pair) {
     const link = `${APP_URL}?room=fifty&pair=${encodeURIComponent(pair.code)}#${pair.reply ? 'reply' : 'vs'}=${pair.tag}`;
-    if (pair.reply) return `I got ${pair.right}/2 on your Leaky Aces challenge. Compare our picks.\n${link}`;
-    return `I got ${pair.right}/2 on Leaky Aces. Play both tables to compare our picks.\n${link}`;
+    if (pair.reply) return `I got ${pair.right} of 2 decisions on your Leaky Aces pair. Compare our picks.\n${link}`;
+    return `${pair.question ?? 'One detail changes. Does your play?'} My picks stay hidden until you answer.\n${link}`;
   }
   if (daily && Number.isFinite(daily.number) && Number.isFinite(daily.points) && Number.isFinite(daily.maxPoints)) {
     const goal = daily.points === daily.maxPoints ? 'Can you match it?' : 'Can you beat it?';

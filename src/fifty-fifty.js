@@ -317,6 +317,79 @@ function sortedCards(cards) {
   return [...cards].sort((x, y) => RANKS_HIGH.indexOf(x[0]) - RANKS_HIGH.indexOf(y[0]));
 }
 
+const seatPlay = (spot) => {
+  const bet = amountText((spot.toCall ?? 0) + Math.max(0, preflopCommitted(spot)));
+  return spot.spotType === 'four-bet' ? `${spot.opponentPosition} 3-bets to ${bet}` : `${spot.opponentPosition} opens ${bet}`;
+};
+const amountText = (n) => String(Math.round(n * 100) / 100);
+
+/** Each earlier street in two or three words, from the action log: "You bet flop · Turn checked". */
+export function streetLine(spot) {
+  const log = dailyActionLog(spot);
+  return ['flop', 'turn'].filter((street) => street !== spot.street && log.some((e) => e.type === 'deal' && e.street === street)).map((street) => {
+    const bet = log.find((e) => e.street === street && e.type === 'bet');
+    return bet ? `${bet.isHero ? 'You' : bet.position} bet ${street}` : `${capital(street)} checked`;
+  }).join(' · ');
+}
+
+/**
+ * What stands above table `i` before the player answers: the one detail that differs (`change`)
+ * and, before the flop, who raised and how much (`context`). Only what the player could see at a
+ * real table: no range, no preferred play, nothing about whether the answers split.
+ */
+export function tableFact(deal, i) {
+  const { spot } = deal.tables[i];
+  const kind = deal.change?.kind;
+  const callers = callersOf(spot);
+  const context = spot.board?.length || spot.spotType === 'rfi' || kind === 'opener-seat' ? '' : seatPlay(spot);
+  const change = kind === 'line' ? streetLine(spot)
+    : kind === 'opener-seat' ? seatPlay(spot)
+      : kind === 'hero-seat' ? `You are ${spot.heroPosition}`
+        : kind === 'stack' ? `${amountText(spot.stackDepth)} BB deep`
+          : kind === 'players' ? `${spot.players ?? 6}-handed`
+            : kind === 'callers' || kind === 'caller-seat' ? (callers.length ? `${callers.join(' and ')} ${callers.length > 1 ? 'call' : 'calls'}` : 'No callers')
+              : spot.board?.length ? `You hold ${spot.heroCards.map(cardText).join(' ')}` : `You hold ${handClass(spot.heroCards)}`;
+  return { change, context };
+}
+
+/** The pair as a question for a friend. It names the detail and never the player's own picks. */
+export function pairQuestion(deal) {
+  const [a, b] = deal.tables.map((t) => t.spot);
+  const hand = handClass(a.heroCards);
+  switch (deal.change?.kind) {
+    case 'line': return `Same river, two different stories. Would you ${a.toCall > 0 ? 'call' : 'bet'} both?`;
+    case 'opener-seat': return `Would you ${a.heroPosition === 'BB' ? 'defend' : 'play'} ${hand} against both opens?`;
+    case 'hero-seat': return `Would you open ${hand} from both ${a.heroPosition} and ${b.heroPosition}?`;
+    case 'stack': return `Would you play ${hand} the same way at ${a.stackDepth} and ${b.stackDepth} BB?`;
+    case 'players': return `Would you open ${hand} from ${a.heroPosition} both ${a.players ?? 6}-handed and ${b.players ?? 6}-handed?`;
+    case 'callers': return `Would you play ${hand} the same way with one more caller?`;
+    case 'caller-seat': return `Would you play ${hand} the same way whichever seat calls?`;
+    default: {
+      const [x, y] = a.board?.length ? [a, b].map((s) => sortedCards(s.heroCards).map(cardText).join('')) : [hand, handClass(b.heroCards)];
+      return `${x} or ${y}${a.board?.length ? ` on ${a.board.map(cardText).join('')}` : ''}: would you play both the same way?`;
+    }
+  }
+}
+
+/** The answer in one line: "Call against BTN. Fold against UTG." */
+function leadLine(deal, tag) {
+  const play = (t) => deal.labels[t.family];
+  const [a, b] = deal.tables;
+  if (a.family === b.family) return `${play(a)} at both.`;
+  const where = deal.change?.kind === 'line' ? (t, i) => `at table ${i + 1}` : (t) => tag(t.spot);
+  return deal.tables.map((t, i) => `${play(t)} ${where(t, i)}.`).join(' ');
+}
+
+/** How much wider one opening range is than another, in words. The exact rates are in Say more. */
+function widerWords(ratio) {
+  if (ratio < 1.12) return 'about as many hands';
+  if (ratio < 1.35) return 'more hands';
+  if (ratio < 1.65) return 'about half again as many hands';
+  if (ratio < 1.88) return 'nearly twice as many hands';
+  if (ratio < 2.4) return 'about twice as many hands';
+  return `about ${Math.round(ratio)} times as many hands`;
+}
+
 /** What changed, in a few words, and the principle behind it. */
 function changeWords(deal) {
   const [a, b] = deal.tables.map((t) => t.spot);
@@ -346,8 +419,8 @@ function changeWords(deal) {
     return {
       what: 'the history',
       tag: (spot) => `after ${lineTag(spot)}`,
-      takeaway: `Same cards, board and price. Only the betting line changed.${strong.every(Number.isFinite)
-        ? ` That moves ${v}'s range from ${Math.round(strong[0] * 100)}% to ${Math.round(strong[1] * 100)}% two pair or better.` : ''}`,
+      takeaway: `${a.toCall > 0 ? `You need ${Math.round(100 * a.toCall / (a.pot + a.toCall))}% equity to call either way (${a.toCall} into ${amountText(a.pot + a.toCall)} BB). ` : 'Same cards, board and price. '}The earlier bet came on a different street, so ${v} reaches the river with different hands${strong.every(Number.isFinite) && Math.round(strong[0] * 100) !== Math.round(strong[1] * 100)
+        ? `: ${Math.round(strong[0] * 100)}% two pair or better at table 1, ${Math.round(strong[1] * 100)}% at table 2` : ''}.`,
       why: `Every bet, call and check narrows a range. A hand that bets or calls on one street and checks on another arrives with different hands than one that does it the other way round, so the same cards can face a different range of ${v}'s hands.`,
     };
   }
@@ -358,7 +431,7 @@ function changeWords(deal) {
     const right = describe(b);
     const takeaway = left !== right
       ? `${changed(a)} gives you ${left}. ${changed(b)} gives you ${right}.`
-      : `Both hands have ${left}. Swapping ${changed(a)} for ${changed(b)} ${deal.same ? 'keeps the same play' : 'changes the play'}.`;
+      : `Both hands have ${left}. Swapping ${changed(a)} for ${changed(b)} ${a.toCall ? 'changes which hands you block and beat' : 'changes which hands you beat and block'}.`;
     return {
       what: `${changed(a)} vs ${changed(b)}`, tag: (spot) => `with ${changed(spot)}`, takeaway,
       why: a.toCall ? `The price stays at ${a.toCall} BB into ${a.pot} BB, so only your hand changes: how many of the hands that bet it beats, and which of their value hands your cards remove.`
@@ -407,8 +480,7 @@ function changeWords(deal) {
     return {
       what: `${early} vs ${late} open`,
       tag: (spot) => `against ${spot.opponentPosition}`,
-      takeaway: [ra, rb].every(Number.isFinite)
-        ? `Same price. ${a.opponentPosition} opens about ${ra}% of hands in this solve and ${b.opponentPosition} opens ${rb}%.`
+      takeaway: [ra, rb].every(Number.isFinite) ? openerWords(deal, early, late)
         : `${early} opens into more players than ${late}. Expect a tighter range for the same price.`,
       why: 'An early opener has more players to get through. A later opener can include more weak hands, giving you more opportunities to call or 3-bet.',
     };
@@ -457,6 +529,27 @@ function changeWords(deal) {
   };
 }
 
+function openerWords(deal, early, late) {
+  const at = (seat) => deal.tables.find((t) => t.spot.opponentPosition === seat);
+  const [tight, wide] = [at(early), at(late)];
+  const ratio = wide.result.solverMeta.openerRate / tight.result.solverMeta.openerRate;
+  const clears = ratio >= 1.12 && tight.family === 'fold' && wide.family !== 'fold'
+    ? `, so ${handClass(wide.spot.heroCards)} is worth this price only against the wider range` : '';
+  return `${late} opens ${widerWords(ratio)}${ratio < 1.12 ? ` as ${early}` : ratio < 1.35 ? ` than ${early}` : ` as ${early}`}${clears}.`;
+}
+
+const DOING = { fold: 'folding', check: 'checking', call: 'calling', bet: 'betting', raise: 'raising', 'all-in': 'going all-in' };
+
+/** How far ahead the shared right play is at each table: the evidence when the detail did not matter. */
+function sameWords(deal, tag) {
+  if (deal.tables[0].family !== deal.tables[1].family) return '';
+  const other = deal.plays.find((p) => p !== deal.tables[0].family);
+  const gaps = deal.tables.map((t) => familyEv(t.result, t.family) - familyEv(t.result, other));
+  if (!gaps.every((g) => Number.isFinite(g) && g > 0)) return '';
+  const where = (i) => (deal.change?.kind === 'line' ? `at table ${i + 1}` : tag(deal.tables[i].spot));
+  return `${capital(DOING[deal.tables[0].family] ?? deal.labels[deal.tables[0].family])} beats ${DOING[other] ?? other} by ${gaps[0].toFixed(2)} BB ${where(0)} and ${gaps[1].toFixed(2)} BB ${where(1)}.`;
+}
+
 /**
  * The explanation shown on request: one line of what decides the pair, one line per table with the
  * solver's numbers, and the principle in a sentence or two. Every number is the solver's.
@@ -490,7 +583,7 @@ export function explainFiftyFifty(deal) {
     : `${deal.labels[key]} gains ${Math.abs(delta).toFixed(2)} BB relative to ${deal.labels[other].toLowerCase()} ${tag((delta > 0 ? ta : tb).spot)}.`;
   const headline = deal.same ? `Same play at both. ${shift}` : `${capital(what)} flips it. ${shift}`;
   const reasons = deal.change?.kind === 'line' ? [why, postflopWhy(deal)].filter(Boolean).join(' ') : postflopWhy(deal) ?? why;
-  return { headline, tables, why: reasons, takeaway, history: historyWords(deal) };
+  return { headline, tables, why: reasons, lead: leadLine(deal, tag), takeaway: [takeaway, sameWords(deal, tag)].filter(Boolean).join(' '), history: historyWords(deal) };
 }
 
 /**

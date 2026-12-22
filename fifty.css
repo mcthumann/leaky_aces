@@ -185,7 +185,11 @@
 .ff-rank svg, .ff-record { color: #ffcf79; }
 .ff-rank:hover, .ff-record:hover { box-shadow: inset 0 0 0 1px var(--tone-gold); }
 .ff-price { color: #e1efe9; font: 500 max(.72rem, 2.2cqw)/1.2 var(--font-sans); }
-.ff-line { padding: .1rem .45rem; border-radius: 999px; color: #1a1206; background: var(--tone-gold); font: 600 max(.68rem, 2cqw)/1.25 var(--font-sans); text-align: center; box-shadow: 0 0 14px color-mix(in srgb, var(--tone-gold) 50%, transparent); }
+/* Above each table, before an answer: its number (as in History), the changed detail, and the open. */
+.ff-fact { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 8px; margin: 0 0 8px; color: var(--text); font: 600 .92rem/1.25 var(--font-sans); }
+.ff-fact b { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--bg-raised); box-shadow: inset 0 0 0 1px var(--border); font-size: .8rem; }
+.ff-fact mark { padding: 2px 9px; border-radius: 999px; color: #1a1206; background: var(--tone-gold); }
+.ff-fact span { color: var(--text-muted); font-weight: 500; }
 .ff-guide { margin: 0; text-align: center; color: var(--text); font-size: .95rem; }
 .ff-result-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
 .ff-result-head strong { font-size: 1.05rem; }
@@ -250,5 +254,6 @@
 #app .ff-details .history-handle { min-height: 44px; }
 @media (max-width: 760px) {
   .ff-context { gap: 8px; }
-  .ff-table { width: min(100%, 440px, max(198px, calc((100dvh - 374px) / 2 * 16 / 11))); }
+  .ff-table { width: min(100%, 440px, max(198px, calc((100dvh - 426px) / 2 * 16 / 11))); }
 }
+@media (max-width: 760px) { .ff-fact { margin-bottom: 4px; font-size: .84rem; } .ff-word { display: none; } }

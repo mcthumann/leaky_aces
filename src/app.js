@@ -89,7 +89,7 @@ import { advanceLesson, lessonLogEntry, pickNextLesson, startLesson } from './co
 import { leakDecisions, planStatus, startPlan } from './leak-plan.js';
 import { coachPages, renderCoach, renderQuickCoach, quickPlays, renderPlan } from './coach-ui.js';
 import { chromeVoice } from './coach-voice.js';
-import { dealFiftyFifty, gradeFiftyFifty, FIFTY_TEMPLATES } from './fifty-fifty.js';
+import { dealFiftyFifty, gradeFiftyFifty, pairQuestion, FIFTY_TEMPLATES } from './fifty-fifty.js';
 import { buildFiftyLibrary, dealPostflop, LATE_PACK_URL, linkedFullHand, postflopTopic } from './fifty-postflop.js';
 import { renderFifty } from './fifty-ui.js';
 import {
@@ -3476,7 +3476,7 @@ function sendPair() {
   // Keep a bounded device-local record so opening a reply needs no replay.
   const recent = readStoredJson(STORAGE_SENT_PAIRS, []).filter(entry => entry.code !== code);
   writeStoredJson(STORAGE_SENT_PAIRS, [{ code, tag }, ...recent.slice(0, 19)]);
-  void shareChallenge({ pair: { code, right, tag, reply: Boolean(friend) } });
+  void shareChallenge({ pair: { code, right, tag, reply: Boolean(friend), question: pairQuestion(deal) } });
 }
 
 function leaveChallenge() {
