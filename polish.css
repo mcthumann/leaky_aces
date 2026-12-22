@@ -1221,7 +1221,7 @@ body:has([data-raise-form]) { touch-action: pan-y pinch-zoom; }
 
 /* The verdict's table supplies the labels and values for the mix bar directly above it. */
 #app .v-card .action-table-head,
-#app .v-card .action-row { grid-template-columns: minmax(0, 1fr) minmax(65px, .42fr) minmax(52px, .34fr); gap: 8px; padding-inline: 8px; }
+#app .v-card .action-row { grid-template-columns: minmax(0, 1fr) minmax(65px, .42fr) minmax(72px, .42fr); gap: 8px; padding-inline: 8px; }
 #app .v-card .action-row { padding-block: 5px; }
 #app .v-card .action-name { flex-wrap: wrap; gap: 2px 7px; }
 #app .v-card .action-chosen { border-left-color: var(--tone-color); background: color-mix(in srgb, var(--tone-color) 12%, transparent); }
@@ -2073,7 +2073,7 @@ html, body {
 #app .analysis-verdict { gap: 10px; }
 .analysis-verdict .quick-grade > span { margin-left: auto; color: #d2baff; font-weight: 700; font-size: 1.1rem; }
 #app .analysis-verdict .action-table-head, #app .analysis-verdict .action-row {
-  display: grid; grid-template-columns: minmax(0, 1fr) 78px 60px; gap: 5px; padding: 6px 5px; align-items: center;
+  display: grid; grid-template-columns: minmax(0, 1fr) 82px 84px; gap: 5px; padding: 6px 5px; align-items: center;
 }
 #app .analysis-verdict .action-name { flex-wrap: wrap; gap: 4px; }
 #app .analysis-verdict .action-row { font-size: .97rem; cursor: default; }
@@ -3121,3 +3121,7 @@ html, body {
 @media (min-width: 921px) and (min-height: 561px) {
   #app .training-grid .table-status .replay-skip { top: auto; bottom: calc(100% + 8px); }
 }
+
+/* One line under a review table: where its frequencies come from. */
+#app .mix-source-note { margin: 6px 5px 0; font-size: .8rem; line-height: 1.4; color: var(--text-muted); }
+#app .analysis-verdict .v-ev { margin-left: 4px; font-style: normal; font-size: .8rem; white-space: nowrap; }

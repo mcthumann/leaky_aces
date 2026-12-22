@@ -690,10 +690,11 @@ function readExact(state, provider, legal) {
       offTree: match.offTree, evModel: match.evModel };
   });
   const sizeCurve = foldOffset && result.sizeCurve ? result.sizeCurve.map((point) => ({ ...point, ev: point.ev - foldOffset })) : result.sizeCurve;
+  const solverMix = foldOffset && result.solverMix ? result.solverMix.map((row) => ({ ...row, ev: row.ev - foldOffset })) : result.solverMix;
   const solverMeta = result.actions.some(({ size }) => size === undefined)
     ? { ...result.solverMeta, estimatedTree: true }
     : result.solverMeta;
-  return { ...result, actions, sizeCurve, solverMeta };
+  return { ...result, actions, sizeCurve, ...(solverMix ? { solverMix } : {}), solverMeta };
 }
 
 function studyActions(actions, context, group) {
@@ -908,6 +909,9 @@ export function calculateStrategy(state, solverProvider, { group, exploit = fals
     frequencyAdjusted: Boolean(solved.frequencyAdjusted),
     // Both ranges at this node from the solve (spot-facts.js), when the solver gave them.
     ...(exact?.picture ? { picture: exact.picture } : {}),
+    // The solver's own rows by exact size, for the review table (absent for estimates and packs).
+    ...(exact?.solverMix ? { solverMix: exact.solverMix } : {}),
+    evBaseline: exact?.evBaseline ?? (solved.actions.some(({ id }) => id === 'fold') ? 'fold' : null),
     grouped: group ?? null,
     // Grade the decision family once, but keep the actual tree for the play breakdown.
     ...(group ? { sizeActions: studyActions(solved.actions, context) } : {}),

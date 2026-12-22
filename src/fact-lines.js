@@ -42,9 +42,9 @@ export function sizeFactsLine(spot, facts, action, { opp = 'their' } = {}) {
   const m = act.mix;
   if (m.strong >= 0.3 && m.draw + m.air >= 0.2 && m.top + m.weak <= 0.25) {
     out.push(`That is a polarized ${facing ? 'raise' : 'bet'}: strong hands for value and weak hands as bluffs, with few one-pair hands${big ? ', which is the kind of range a big size suits' : ''}.`);
-  } else if (m.top + m.weak >= 0.5) {
+  } else if (m.top + m.weak >= 0.55) {
     out.push(small ? 'Most of it is one-pair hands betting thin, and a small size is what worse hands can still call.'
-      : `Most of it is one-pair hands ${facing ? 'raising' : 'betting'} for value.`);
+      : `Most of it is one-pair hands.`);
   }
   const mine = facts.heroBucket;
   if (mine && (m[mine] ?? 0) >= 0.05) out.push(`Your hand is in the ${BUCKET_WORDS[mine]} part.`);

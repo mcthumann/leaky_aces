@@ -373,7 +373,7 @@ function lessonCore({ spot, result, best, mine = null, tone = null, nums = {} })
       const weakShare = F ? F.villain.weak + F.villain.draw + F.villain.air : null;
       // What the opponent did this street decides the reason: a check caps their range, a bet does not.
       const them = opp === 'they' ? 'them' : opp;
-      const need = foldNeed ? `: a ${facing ? 'raise' : 'bet'} this size needs ${them} to fold about ${foldNeed}% of the time to break even` : '';
+      const need = foldNeed ? `: a ${facing ? 'raise' : 'bet'} this size needs ${them} to fold about ${foldNeed}% of the time to break even${street === 'river' ? '' : ' if you never win after a call'}` : '';
       if (facing) {
         text = `${cap(hand)} on ${boardText} has little showdown value, so a raise wins only when ${opp === 'they' ? 'they fold' : `${opp} folds`}${need}. The strategy expects enough folds from the weaker part of ${oppRange}, but this is a bluff into a betting range: when called, it almost always loses.${blockerText}`;
         rule = 'Raise as a bluff only with hands that cannot win at showdown, and only when the betting range folds often enough.';
@@ -466,12 +466,14 @@ function preflopLesson({ spot, result, b, m, missed, price, tail, opp, actions =
     return { text: tail(text), rule: 'Call when equity and position beat the price.' };
   }
   if (b === 'raise' || b === 'shove') {
+    // Equity against the opening range can't say whether worse hands call a reraise, so the text
+    // doesn't call it value or a bluff: it gives the number and what the cards actually do.
     const value = eq != null && eq >= 58;
     const text = value
-      ? `${eqText}: strong enough to reraise for value, because worse hands in ${opp}'s range keep calling.`
-      : `${eqText ? `${eqText}. ` : ''}${name} reraises as a bluff: ${bluffReasons(hi, lo, opp)}.`;
-    if (missed) return { text: `${m === 'fold' ? 'Folding' : 'Just calling'} misses a profitable reraise. ${text}`, rule: value ? 'Reraise strong hands for value.' : 'Reraise hands that play well and block the strongest hands as bluffs.' };
-    return { text: tail(text), rule: value ? 'Reraise strong hands for value.' : 'Reraise good blockers as bluffs.' };
+      ? `${eqText}, enough to reraise and build the pot. The hands that continue are stronger than that whole range, so expect closer to even when called.`
+      : `${eqText ? `${eqText}. ` : ''}${name} can reraise: ${bluffReasons(hi, lo, opp)}.`;
+    if (missed) return { text: `${m === 'fold' ? 'Folding' : 'Just calling'} misses a profitable reraise. ${text}`, rule: value ? 'Reraise your strongest hands.' : 'Some reraises come from hands that play well when called and make the strongest hands less likely.' };
+    return { text: tail(text), rule: value ? 'Reraise your strongest hands.' : 'Some reraises come from hands that block the strongest hands.' };
   }
   return null;
 }

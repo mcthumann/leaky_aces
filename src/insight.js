@@ -218,7 +218,7 @@ function reasonPool(best, ctx, { reasoning = null, other = null, accepted = fals
     const name = (spot.heroCards ?? []).map(cardText).join('');
     const pair = (spot.heroCards ?? [])[0]?.[0] === (spot.heroCards ?? [])[1]?.[0];
     const what = kind === 'raise' || kind === 'shove'
-      ? (eq >= 58 ? 'strong enough to reraise for value' : 'short of a value reraise, but it plays well when called and gets folds from better hands, so it reraises as a bluff')
+      ? (eq >= 50 ? 'ahead of most of that range before the reraise, though the hands that continue are stronger' : 'behind that range on average, so part of what the reraise earns is folds')
       : kind === 'call' ? (pair && eq < 55 ? 'enough to call and try to flop a set, not enough to reraise' : 'enough to continue, not enough to reraise for value')
       : nums.need != null && eq >= nums.need ? `above the ${nums.need}% the price needs, but not enough once position and the players still to act are counted` : 'short of what the price needs';
     add(`${name} has about ${eq}% equity against ${opp ? `${opp}'s` : 'their'} raising range: ${what}.`, other && !accepted ? 60 : 24, 'pre');
@@ -434,7 +434,7 @@ export const SOURCE_TERMS = [
   ['Your range as [player] sees it', 'Your own range as the opponent would read it from your actions. Bluffs work best when that range still holds strong hands.'],
   ['BAL, NIT, TAG, LAG, STN, MAN', 'Opponent styles: Balanced (near-GTO), Nit (very tight), TAG (tight-aggressive), LAG (loose-aggressive), Calling Station (calls too much) and Maniac (raises everything). Change them in Settings or by clicking a seat.'],
   ['Exploitative mode', 'Grades against the best play versus this opponent’s style instead of the balanced strategy.'],
-  ['EV (BB)', 'Expected value in big blinds, measured against folding (always 0). The gap between two rows is what one play gains over the other.'],
+  ['EV (BB)', 'Expected value in big blinds. Facing a bet it is measured against folding, which is always 0. On solved flops with no bet it is measured against checking, so 0 means the same as checking. The gap between two rows is what one play gains over the other.'],
   ['Correct, Defensible, Poor choice', 'Correct is the main play. Defensible is a play the strategy also uses, or one that costs very little. Poor choice gives up chips on average.'],
 ];
 

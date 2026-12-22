@@ -57,9 +57,9 @@ test('analysis shows individual frequencies and EVs even when a slider grades al
   const action = result.actions.at(-1);
   result.sizingMeta = { size: 4.77 };
   const html = analysisVerdict({ spot, result, action, best: action, tone: 'good' });
-  assert.equal(html.match(/class="action-row /g).length, result.sizeActions.length);
+  assert.equal(html.match(/class="action-row /g).length, result.sizeActions.length + 1, 'every solved size, plus the size that was entered');
   assert.match(html, /Frequency.*EV \(BB\).*Check.*Bet [\d.]+ BB.*Bet [\d.]+ BB.*All-in/s);
-  assert.doesNotMatch(html, /action-chosen/);
+  assert.match(html, /action-chosen.*Bet 4\.77 BB/s);
 });
 
 test('blind-defense sizing labels and play breakdown use the full raise to', () => {

@@ -388,6 +388,7 @@ export function solvedFlopRecord(state, legal = legalActions(state)) {
     actions: legal.map((a, i) => (a.id in ev
       ? { id: a.id, size: a.size, frequency: frequencies[i], ev: round2(ev[a.id]) }
       : { id: a.id, size: a.size, frequency: frequencies[i], ev: round2(worst), offTree: true })),
+    evBaseline: facing ? 'fold' : 'check',
     source: 'Flop solve · TexasSolver',
     solverOrigin: 'verified',
     solverMeta: {

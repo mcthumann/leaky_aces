@@ -220,6 +220,13 @@ export function scenarioButton({ editorOpen = false, canEdit = true } = {}) {
   return `<button type="button" class="btn btn-ghost scenario-trigger" data-command="scenario" aria-expanded="${editorOpen}" ${editorOpen ? 'aria-controls="scenario-editor"' : ''} ${canEdit ? '' : 'disabled'}>${icon('sliders', 15)} Edit spot</button>`;
 }
 
+// What a row's EV is measured from. Facing a bet, folding is 0. The stored flop solves only keep each
+// play's gain over checking, so a 0 there means "the same as checking", not "worth nothing".
+const EV_HEAD = {
+  fold: ['EV vs fold (BB)', 'Big blinds gained compared with folding, which is always 0. Chips already in the pot are gone either way.'],
+  check: ['EV vs check (BB)', 'Big blinds gained or lost compared with checking. 0 means the same as checking, not that the hand is worth nothing.'],
+};
+
 export function actionMixTable(result, { prior = new Map(), chosenId = null } = {}) {
   if (!result?.actions?.length) return '';
   const showTrack = chosenId === null;
@@ -228,22 +235,23 @@ export function actionMixTable(result, { prior = new Map(), chosenId = null } = 
   const maxEV = Math.max(...graded.map((action) => action.ev));
   const mixedEVs = graded.filter((action) => action.frequency > 0).map((action) => signedEv(action.ev));
   const roundedTie = new Set(mixedEVs).size < mixedEVs.length;
+  const [evHead, evTitle] = EV_HEAD[result.evBaseline] ?? ['EV (BB)', 'Expected value in big blinds from this decision on. Chips already invested are sunk.'];
   return `<div class="action-table" role="table" aria-label="Action mix and expected values">
-    <div class="action-table-head" role="row"><span role="columnheader">Action</span><span role="columnheader" title="How often the strategy takes this action here">Frequency</span><span role="columnheader" title="Expected value in big blinds at this decision. Chips already invested are sunk.">EV (BB)</span></div>
+    <div class="action-table-head" role="row"><span role="columnheader">Action</span><span role="columnheader" title="How often the strategy takes this action here">Frequency</span><span role="columnheader" title="${evTitle}">${evHead}</span></div>
     ${result.actions.map((action) => {
-      const chosen = action.id === chosenId;
+      const chosen = action.mine ?? action.id === chosenId;
       const highlight = chosen ? ' action-chosen' : action === recommended ? ' action-recommended' : '';
-      const frequency = action.offTree ? '—' : result.exact ? `${action.frequency}%` : percentage(action.frequency);
-      const ev = action.offTree || result.notEvaluated ? '—' : `${action.evModel ? '≈' : ''}${signedEv(action.ev)}`;
+      const frequency = action.offTree || action.frequency == null ? '—' : result.exact ? `${action.frequency}%` : percentage(action.frequency);
+      const ev = result.notEvaluated ? '—' : action.offTree ? 'Outside solve' : `${action.evModel ? '≈' : ''}${signedEv(action.ev)}`;
       const bestEV = !result.notEvaluated && !action.offTree && !action.evModel && action.ev === maxEV && action.ev > 0;
-      const note = result.notEvaluated ? 'Not evaluated' : action.offTree ? 'Outside the modeled tree' : action.evModel ? 'Separate shove EV estimate using possible calls and folds' : '';
+      const note = result.notEvaluated ? 'Not evaluated' : action.offTree ? 'Outside the modeled tree' : action.evModel ? action.note ?? 'Separate shove EV estimate using possible calls and folds' : '';
       return `<div class="action-row tone-${actionTones[action.id] || 'violet'}${highlight}" ${showTrack ? `data-distribution-action="${safe(action.id)}" data-frequency="${action.frequency}" data-prior-frequency="${prior.get(action.id)?.frequency ?? (prior.size ? 0 : action.frequency)}"` : ''} role="row">
         <span class="action-name" role="rowheader">${actionLabel(action)}${chosen ? '<small class="action-you">You</small>' : ''}</span>
         <span class="action-frequency" role="cell"><span>${frequency}</span>${showTrack ? '<i class="action-frequency-track" aria-hidden="true"></i>' : ''}</span>
         <span class="action-ev${bestEV ? ' best-ev' : ''}" role="cell" ${note ? `title="${note}"` : ''}>${ev}</span>
       </div>`;
     }).join('')}
-  </div>${result.notEvaluated ? '<p class="mix-ev-note"><b>Not evaluated.</b> No EV was computed for this decision, so these rows are not a grade.</p>' : ''}${result.solverMeta?.headsUpOnly ? '<p class="mix-ev-note"><b>Heads-up approximation.</b> Only one opponent is modeled in this multiway pot, so this spot is not graded.</p>' : ''}${roundedTie ? '<p class="mix-ev-note">Some mixed actions have the same EV to two decimals. The strategy can still use them at different rates.</p>' : ''}`;
+  </div>${result.mixSource ? `<p class="mix-source-note">${safe(result.mixSource)}</p>` : ''}${result.notEvaluated ? '<p class="mix-ev-note"><b>Not evaluated.</b> No EV was computed for this decision, so these rows are not a grade.</p>' : ''}${result.solverMeta?.headsUpOnly ? '<p class="mix-ev-note"><b>Heads-up approximation.</b> Only one opponent is modeled in this multiway pot, so this spot is not graded.</p>' : ''}${roundedTie ? '<p class="mix-ev-note">Some mixed actions have the same EV to two decimals. The strategy can still use them at different rates.</p>' : ''}`;
 }
 
 export function distributionPanel(result, previous, deltaReason, { editorOpen = false, canEdit = true, showEditor = true } = {}) {
@@ -384,7 +392,7 @@ export function solverConfidenceBadge(result, { includeSizing = false } = {}) {
     <div class="solver-confidence-detail"><strong>${safe(strategySource(result))}</strong>
       <p>${safe(decision.reason)}</p>
       ${sizing ? `<p>${safe(sizing.reason)}</p>` : ''}
-      <p class="solver-confidence-key">${bars >= 3 ? 'Three bars: a full solve of this spot. Trust the numbers.' : bars === 2 ? 'Two bars: solved with simplifications (modeled ranges or grouped sizes). The play is reliable; small percentages can shift.' : 'One bar: a quick training estimate. Trust the reason more than the exact split and EVs.'} Every label is explained under Settings → Glossary.</p>
+      <p class="solver-confidence-key">${bars >= 3 ? 'Three bars: a full solve for these ranges, stacks and bet sizes. Real opponents can hold different ranges.' : bars === 2 ? 'Two bars: solved with simplifications (modeled ranges or grouped sizes). The play is reliable; small percentages can shift.' : 'One bar: a quick training estimate. Trust the reason more than the exact split and EVs.'} Every label is explained under Settings → Glossary.</p>
     </div>
   </details>`;
 }

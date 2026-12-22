@@ -280,10 +280,21 @@ export function readSolveResponse(state, request, legal, response) {
     .map((s) => ({ size: toBB(Math.min(s.to, startStack) - heroStreet), ev: Math.round(s.ev * 100) / 100, frequency: Math.round(s.frequency * 10) / 10 }))
     .sort((a, b) => a.size - b.size);
 
+  // What the solver itself plays, one row per exact size, before nearby sizes are merged into the
+  // app's buttons or weak plays are dropped: the review shows these rows (verdict.js reviewRows).
+  const solverMix = solved.map((s) => ({
+    kind: s.kind,
+    size: s.kind === 'call' ? legal.find((a) => a.id === 'call')?.size ?? 0
+      : ['fold', 'check'].includes(s.kind) ? 0 : toBB(Math.min(s.to || startStack, startStack) - heroStreet),
+    frequency: Math.round(s.frequency * 10) / 10,
+    ev: Math.round(s.ev * 100) / 100,
+  }));
+
   const picture = readPicture(state, request, legal, response);
   return {
     actions,
     sizeCurve,
+    solverMix,
     ...(picture ? { picture } : {}),
     source: SOLVER_SOURCE,
     solverOrigin: 'verified',
