@@ -459,7 +459,7 @@ function preflopLesson({ spot, result, b, m, missed, price, tail, opp, actions =
   if (b === 'call') {
     const realize = isInPosition(spot) ? 'you have position after the flop' : 'the price is good enough to make up for playing out of position';
     const setMine = pair ? ' A pair also flops a set about 1 time in 8 and wins big pots when it does.' : '';
-    const text = `${eqText ? `${eqText} and ${priceText}` : cap(priceText)}, and ${realize}.${setMine} It is strong enough to continue but not to reraise for value.`;
+    const text = `${eqText ? `${eqText} and ${priceText}` : cap(priceText)}, and ${realize}.${setMine} It is strong enough to continue but not to reraise.`;
     if (missed && m === 'shove') return { text: `Going all-in with ${name} gets called only by the hands that crush it (bigger pairs and the best aces), while the hands you beat fold. Calling keeps their weaker hands in. ${text}`, rule: 'Do not jam medium hands into a raise: only better hands call.' };
     if (missed && m === 'raise') return { text: `Reraising ${name} folds out the hands it beats and gets called or re-raised by better ones. ${text}`, rule: 'Call, do not reraise, hands that are strong enough to continue but not to get value.' };
     if (missed && m === 'fold') return { text: `Folding gives up a profitable call. ${text}`, rule: 'Call when your equity and position beat the price.' };

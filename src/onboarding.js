@@ -171,7 +171,7 @@ function renderAccountForms(account, idPrefix) {
   return `<div class="account-strip account-signed-out">
     <div class="account-intro">
       <strong>${signup ? 'Pick a username' : account.returning ? 'Welcome back' : 'Sign in to Leaky Aces'}</strong>
-      <span class="account-note">${signup ? 'That’s all you need. Your settings and Daily scores are saved to it. Hand histories always stay on this device.' : signinNote(known)}</span>
+      <span class="account-note">${signup ? 'That’s all you need. Your settings and Daily scores are saved to it. Hand histories stay on this device and don’t move with the account.' : signinNote(known)}</span>
     </div>
     <div class="account-tabs" role="tablist" aria-label="Account">${tab('signup', 'Create account')}${tab('signin', 'Sign in')}</div>
     <form class="account-form" data-account-form="${signup ? 'signup' : 'signin'}">
@@ -184,7 +184,7 @@ function renderAccountForms(account, idPrefix) {
       ${signup ? `<span class="account-hint">3–20 letters, numbers, hyphens or underscores. It’s also your name on the leaderboards.</span>
       <label for="${idPrefix}account-password">Password (optional)</label>
       ${passwordField(`id="${idPrefix}account-password" autocomplete="new-password" minlength="8" ${authBusy ? 'disabled' : ''}`)}
-      <span class="account-hint">Lets you sign in on your other devices. ${PASSWORD_HINT}</span>` : ''}
+      <span class="account-hint">You need one to sign in on another device. ${PASSWORD_HINT}</span>` : ''}
       <button type="submit" class="button button-primary" ${authBusy ? 'disabled' : ''}>${authBusy ? 'One moment…' : signup ? 'Create account' : 'Sign in'}</button>
     </form>
     ${account.google ? `<button type="button" class="button button-muted" data-command="account-google" ${authBusy ? 'disabled' : ''}>Continue with Google</button>` : ''}
@@ -216,7 +216,7 @@ export function renderOnboarding({ stage, preferences, account, preferencesPendi
         <button type="button" class="setup-quick" data-mode="fifty">${icon('split', 21)}<span><strong>Play 50/50</strong><small>Two poker hands, one small change. Would you play both the same way?</small></span>${icon('chevron', 18)}</button>
       </div>
       ${accountPanel}
-      <div class="setup-actions">${practice}${globalThis.document?.querySelector?.('link[rel="sitemap"]') ? '<a class="study-link" href="./puzzles/">Poker puzzles &amp; guides</a>' : ''}</div>
+      <div class="setup-actions">${practice}${globalThis.document?.querySelector?.('link[rel="sitemap"]') ? '<a class="study-link" href="./promo/">How it works</a><a class="study-link" href="./puzzles/">Poker puzzles &amp; guides</a>' : ''}</div>
     </section>`;
   }
 
@@ -261,9 +261,8 @@ export function renderOnboarding({ stage, preferences, account, preferencesPendi
   return `<section class="panel setup-panel" aria-labelledby="setup-heading">
     <div class="setup-intro">
       <h1 id="setup-heading" tabindex="-1">Find your hand histories</h1>
-      <p>Bring in hands from every room you play. A larger sample helps recurring patterns stand out.</p>
+      <p>No account needed. Review one hand as soon as it’s in, and see patterns after 300.</p>
     </div>
-    ${accountPanel}
     ${!newPlayer || count ? `<div class="setup-upload">
       ${count ? `<div class="setup-import-count" id="setup-import-count" tabindex="-1" role="status">
         <strong>${count.toLocaleString()} ${count === 1 ? 'hand' : 'hands'} imported</strong>
@@ -271,6 +270,7 @@ export function renderOnboarding({ stage, preferences, account, preferencesPendi
       </div>` : ''}
       ${renderUploadInput({ importing, heroName, label: count ? 'Add more hand history files' : 'Choose hand history files', needsName: sources.includes('pokernow') || notice?.issues?.some(({ text }) => text.includes('display name')) })}
       ${renderPasteHistory({ importing, pasteText })}
+      ${count ? '' : '<button type="button" class="button button-ghost setup-sample" data-command="load-sample-hands">Try a sample hand</button>'}
       ${errors}
       ${count ? `<button type="button" class="button button-primary setup-finish" data-command="onboarding-finish">View my profile ${icon('chevron', 14)}</button>` : ''}
     </div>` : ''}
@@ -291,5 +291,6 @@ export function renderOnboarding({ stage, preferences, account, preferencesPendi
       ${(live && !guides.length) || newPlayer || count ? basics : ''}
       <button type="button" class="button button-ghost" data-command="onboarding-back">Back</button>
     </div>
+    ${accountPanel}
   </section>`;
 }

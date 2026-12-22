@@ -86,7 +86,7 @@ import { renderAccountPanel, renderLookPreview, renderOnboarding, SKILL_LEVELS, 
 import { accountErrorMessage, moveGuestProgress, rememberLogin, rememberedLogin } from './supabase-account.js';
 import { buildCoachProfile, coachStreak } from './coach-profile.js';
 import { advanceLesson, lessonLogEntry, pickNextLesson, startLesson } from './coach-lessons.js';
-import { leakDecisions, planStatus, startPlan } from './leak-plan.js';
+import { leakDecisions, PLAN_GOALS, planStatus, recheckSpot, startPlan } from './leak-plan.js';
 import { coachPages, renderCoach, renderQuickCoach, quickPlays, renderPlan } from './coach-ui.js';
 import { chromeVoice } from './coach-voice.js';
 import { dealFiftyFifty, gradeFiftyFifty, pairQuestion, FIFTY_TEMPLATES } from './fifty-fifty.js';
@@ -500,6 +500,8 @@ async function initializeAccount(room) {
   if (S.account.user) welcomeNewAccount(S.account.user);
 
   if (S.mode !== 'profile') return;
+  // A link to the importer opens it, first visit or not. Setup can wait.
+  if (room === 'import') return refreshProfile();
   if ((!S.profileHands.length || S.preferences.skillLevel) && !S.preferences.onboardingCompleted
     && (S.account.user || !readStoredJson(STORAGE_PRACTICE_FIRST, false))) {
     S.onboardingStage = S.preferences.skillLevel ? 'source' : 'level';
@@ -535,7 +537,6 @@ async function clearImportedHands() {
   S.importOpen = false;
   S.profileFiles = [];
   S.sampleHands = [];
-  try { sessionStorage.removeItem('rangelab.sampleLoaded'); } catch { /* ignore */ }
   clearProfileAi();
   S.uploadNotice = { type: 'ok', text: 'Cleared imported hand history files.' };
   refreshProfile();
@@ -989,6 +990,7 @@ function dealSeed(room, options, profiles, late, attempt) {
 }
 
 function startHand() {
+  S.daily.promptOpen = false;
   if (S.hand?.linkedSpot) syncUrl();
   S.awaitingSolve = null;
   S.raiseOpen = false;
@@ -1114,6 +1116,7 @@ function toDecision(reason) {
   S.view = snapshot(hand);
   if (hand.complete) {
     const nudge = recordTrainingHand(hand);
+    maybePromptDaily();
     S.ticker = nudge ? `${hand.result} · ${nudge}` : hand.result;
     // Each decision was already reviewed. Leave the result on the table and let players reopen analysis.
     S.analysisDismissed = true;
@@ -1907,34 +1910,27 @@ function openDaily(requestedDate = S.daily.date) {
   syncUrl();
 }
 
-// The first time the app opens on a new puzzle day, it asks the player to play today's Daily unless
-// they already finished it. Onboarding and the basics course come first; the prompt waits for them.
+// Once a puzzle day, after the first finished hand, a small strip offers today's Daily unless it is
+// already done. It never covers a table someone chose to open, and dealing the next hand clears it.
 function maybePromptDaily() {
   const today = utcDateString();
-  if (playingLinkedHand() || S.mode === 'daily' || S.mode === 'fifty' || S.daily.promptOpen || S.account.dialogOpen || S.onboardingStage || S.basicsCourse || beginnerWarmup() || today < DAILY_EPOCH) return;
+  if (playingLinkedHand() || !ROOMS.includes(S.mode) || S.daily.promptOpen || S.account.dialogOpen || S.onboardingStage || S.basicsCourse || beginnerWarmup() || today < DAILY_EPOCH) return;
   if (readStoredJson(STORAGE_DAILY_PROMPT_KEY, null) === today) return;
   const run = S.daily.runs[today];
   if (run?.completed || (Array.isArray(run?.entries) && run.entries.length && run.entries.every(Boolean))) return;
   writeStoredJson(STORAGE_DAILY_PROMPT_KEY, today);
   S.daily.promptOpen = true;
-  render({ animate: false });
 }
 
-function dailyPromptDialog() {
+function dailyInvite() {
   const run = S.daily.runs[utcDateString()];
   const done = Array.isArray(run?.entries) ? run.entries.filter(Boolean).length : 0;
-  const line = done ? `You have ${DAILY_COUNT - done} of ${DAILY_COUNT} hands left.` : `${DAILY_COUNT} hands, one try each. Everyone gets the same hands.`;
-  return `<dialog class="explorer-dialog daily-prompt-dialog" id="daily-prompt" aria-labelledby="daily-prompt-title" style="width:min(440px, calc(100vw - 24px))">
-    <header class="explorer-dialog-header">
-      <h2 id="daily-prompt-title">${icon('trophy', 18)} Today’s Daily is ready</h2>
-      <button class="explorer-close" type="button" data-command="close-daily-prompt" aria-label="Close">×</button>
-    </header>
-    <div class="explorer-dialog-content"><p class="settings-copy">${line}</p></div>
-    <footer class="explorer-dialog-footer">
-      <button class="button button-muted" type="button" data-command="close-daily-prompt">Not now</button>
-      <button class="button button-primary" type="button" data-command="daily-prompt-play" autofocus>${done ? 'Finish' : 'Play'} today’s Daily</button>
-    </footer>
-  </dialog>`;
+  const line = done ? `You have ${DAILY_COUNT - done} of ${DAILY_COUNT} hands left.` : `${DAILY_COUNT} hands, the same for everyone`;
+  return `<aside class="daily-invite" role="status">
+    <span><b>Today’s Daily 5</b> <small>${line}</small></span>
+    <button class="button button-primary" type="button" data-command="daily-prompt-play">${done ? 'Finish' : 'Play'}</button>
+    <button class="explorer-close" type="button" data-command="close-daily-prompt" aria-label="Not now">×</button>
+  </aside>`;
 }
 
 // The review of a Daily answer already locked in: the stored grade over the given strategy result.
@@ -2510,19 +2506,20 @@ function decisionBar() {
   }
   const practice = S.practice && !S.practice.feedback;
   if (!practice && (S.whatIf || !hand)) {
+    if (S.practice?.recheck) return `<div class="decision-bar">${reopenAnalysisBtn}${recheckButton()}</div>`;
     if (S.practice?.mode === 'mistakes' && S.mistakeBank.length) {
       return `<div class="decision-bar">
         ${reopenAnalysisBtn}
         <button type="button" class="btn btn-primary" data-command="next-mistake">Next lookalike →</button>
-        <button type="button" class="btn btn-ghost" data-command="next-spot">Deal random hand</button>
+        <button type="button" class="btn btn-ghost bar-extra" data-command="next-spot">Deal random hand</button>
       </div>`;
     }
     if (!hand && S.activePatternId) {
       return `<div class="decision-bar">
         ${reopenAnalysisBtn}
         <button type="button" class="btn btn-primary" data-command="next-pattern">Next pattern →</button>
-        <button type="button" class="btn btn-ghost" data-command="back-to-learn">Decision graph</button>
-        <button type="button" class="btn btn-ghost" data-command="next-spot">Deal random hand</button>
+        <button type="button" class="btn btn-ghost bar-extra" data-command="back-to-learn">Decision graph</button>
+        <button type="button" class="btn btn-ghost bar-extra" data-command="next-spot">Deal random hand</button>
       </div>`;
     }
     return `<div class="decision-bar">${reopenAnalysisBtn}<button type="button" class="btn btn-primary" data-command="${hand ? 'back-to-hand' : 'next-spot'}">${hand ? hand.complete ? 'Back to hand review' : 'Resume hand' : 'Deal a hand'}</button></div>`;
@@ -2764,8 +2761,8 @@ function dealToggle() {
 function unlockChip() {
   const gate = leakGate();
   if (gate.unlocked) return '';
-  const text = S.dealMode === 'random' ? `${gate.remaining.toLocaleString()} to unlock your leaks` : 'Switch to Random to count hands';
-  return `<span class="unlock-chip" role="status" title="Your leaks unlock in My game after ${gate.need} full hands on Random deals">${icon('lock', 13)}<b>${Math.min(gate.played, gate.need)}/${gate.need}</b><span class="unlock-chip-text">${safe(text)}</span></span>`;
+  const text = S.dealMode === 'random' ? `${gate.remaining.toLocaleString()} to unlock your leaks` : 'Random counts for My game';
+  return `<span class="unlock-chip" role="status" title="Your leaks unlock in My game after ${gate.need} full hands on Random deals">${icon('lock', 13)}${S.dealMode === 'random' ? `<b>${Math.min(gate.played, gate.need)}/${gate.need}</b>` : ''}<span class="unlock-chip-text${S.dealMode === 'random' ? '' : ' is-always'}">${safe(text)}</span></span>`;
 }
 
 function soundToggle() {
@@ -2880,7 +2877,9 @@ function analysisModal(revealed) {
     const label = anyUnanswered !== -1 ? 'Next puzzle →' : 'See results →';
     primaryAction = `<button type="button" class="btn btn-primary" data-command="daily-next-puzzle">${label}</button>`;
   } else {
-    primaryAction = canContinue
+    primaryAction = S.practice?.recheck && S.practice.feedback
+      ? recheckButton()
+      : canContinue
       ? continuationButtons()
       : isComplete
         ? `<button type="button" class="btn btn-primary" data-command="next-spot">${icon('shuffle', 15)} Next hand</button>`
@@ -2896,7 +2895,7 @@ function analysisModal(revealed) {
     <div class="analysis-modal${brief ? ' is-brief' : ''}">
       <header class="analysis-modal-head">
         <div class="analysis-modal-title">
-          <strong>${isDaily ? `Puzzle ${(S.daily.liveFeedback?.index ?? S.daily.index) + 1} of ${DAILY_COUNT}` : 'Hand Analysis'}</strong>
+          <strong>${isDaily ? `Puzzle ${(S.daily.liveFeedback?.index ?? S.daily.index) + 1} of ${DAILY_COUNT}` : S.practice?.recheck && S.practice.feedback ? safe(recheckLabel()) : 'Hand Analysis'}</strong>
           ${dailyBanner}
           ${solverConfidenceBadge(result, { includeSizing })}
         </div>
@@ -2973,6 +2972,10 @@ function coachContext(profile, extra = {}) {
   };
 }
 function openLesson(nodeId = null, { exclude = [], said = '' } = {}) {
+  if (S.tutor.oneHand) {
+    if (!nodeId) return nextOneHand();
+    S.tutor.oneHand = null;
+  }
   const profile = coachProfile();
   const scope = S.tutor.scope ?? [];
   // While the Coach works on the player's leaks, a topic outside them goes to the next leak instead.
@@ -2997,12 +3000,64 @@ function openLesson(nodeId = null, { exclude = [], said = '' } = {}) {
 // yet) reopens it, so the lesson teaches from the solve and not from the chart estimate.
 function refreshCoachLesson() {
   coachSolves.clear();
+  if (S.tutor.oneHand) return;
   const lesson = S.tutor.lesson;
   if (S.mode !== 'coach' || S.tutor.thinking || S.tutor.quickPick || !lesson || lesson.step !== 'open' || lesson.messages.some((m, i) => i > 0 && m.from === 'you')) return;
   const reason = lesson.messages.find((m) => m.facts && 'reason' in m.facts)?.facts.reason ?? '';
   const topic = myLeaks().find((l) => l.nodeIds.includes(lesson.nodeId));
   S.tutor.lesson = startLesson(lesson.nodeId, coachContext(coachProfile(), { reason, topic: topic?.title, reviewKeys: topic?.reviewKeys }));
   render({ animate: false });
+}
+// ---------- One hand from an upload, before there are enough hands for a pattern ----------
+/** The hands worth a look, biggest miss first: `[nodeId, handKey]`. A spot with no clear miss offers one of its hands. */
+const reviewQueue = (topics) => topics.flatMap((t) => (t.reviewKeys?.length ? t.reviewKeys.map((key) => [t.nodeIds[0], key]) : [[t.nodeIds[0], null]]));
+function oneHandState() {
+  if (leakGate().unlocked) return null;
+  const count = reviewQueue(myLeaks()).length;
+  return { state: gradingRun && !count ? 'checking' : count && playSources(leakSources()).uploaded.length ? 'ready' : 'none', count };
+}
+function openOneHand({ profile = coachProfile(), topics = myLeaks(), sample = false } = {}) {
+  const queue = reviewQueue(topics);
+  if (!queue.length) return false;
+  S.tutor.oneHand = { profile, queue, at: 0, sample };
+  S.tutor.view = 'lesson';
+  S.tutor.scope = null;
+  S.tutor.gameOpen = false;
+  S.mode = 'coach';
+  dealOneHand();
+  syncUrl();
+  renderCoach_();
+  document.querySelector('.quick-plays button')?.focus({ preventScroll: true });
+  return true;
+}
+function dealOneHand() {
+  const { profile, queue, at } = S.tutor.oneHand;
+  const [nodeId, key] = queue[at];
+  Object.assign(S.tutor, { page: null, quickPick: null, walk: false, transcript: false, topicsOpen: false, history: [] });
+  S.tutor.lesson = startLesson(nodeId, coachContext(profile, { reviewKeys: key ? [key] : [] }));
+}
+function nextOneHand() {
+  const one = S.tutor.oneHand;
+  one.at += 1;
+  if (one.at < one.queue.length) return dealOneHand();
+  S.uploadNotice = { type: 'ok', text: one.sample ? 'That was the sample. Import a session to review your own hands.' : 'You’ve reviewed every hand we could check. Add more to keep going.' };
+  closeLeakCoach();
+}
+/** The bundled session, reviewed like an upload. It is never saved or counted as the player's own. */
+async function reviewSample() {
+  try {
+    const [response] = await Promise.all([fetch('./data/sample-hands/sample-6max-session.txt'), loadGtopenPreflop(100), loadFlopPack()]);
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const hands = parseHandHistory(await response.text()).hands.map((hand) => ({ ...hand, id: `sample-${hand.id}`, source: 'example' }));
+    const grades = new Map(hands.map((hand) => [gradeKey(hand), gradeHand(hand, { spotFor: spotForHand, solve: (spot) => decisionBenchmark(spot, GRADE_SOLVERS.provider), tone: actionTone })]));
+    S.importOpen = false;
+    if (S.onboardingStage) { setPreferences({ onboardingCompleted: true }); S.onboardingStage = null; }
+    if (!openOneHand({ profile: buildCoachProfile({ imported: hands }), topics: uploadedReviews(hands, grades), sample: true })) throw new Error('no reviewable hand');
+  } catch (error) {
+    console.error(error);
+    S.uploadNotice = { type: 'error', text: 'Couldn’t open the sample. Check your connection and try again.' };
+    render({ animate: false });
+  }
 }
 // ---------- My game: hands played, high-level leaks, closeness to GTO ----------
 function leakSources() {
@@ -3033,11 +3088,13 @@ function leaksHome() {
   return renderLeaksHome({
     counts: { app: app.length, uploaded: uploaded.length, decisions: drills.length },
     gate: leakGate(),
+    review: oneHandState(),
     leaks: myLeaks(),
     older: uploaded.some((h) => !Array.isArray(h.decisions)),
     notice: S.uploadNotice?.text,
     active: !S.tutor.quickPick && S.tutor.lesson?.step !== 'done' ? S.tutor.lesson?.nodeId : null,
     planned: leakPlan()?.leakId ?? null,
+    progress: leakPlan() && { plan: leakPlan(), status: currentPlanStatus() },
     trend: gtoTrend(leakSources(), { source: view.source, last: view.range || Infinity, grades: savedHandGrades() }),
     grading: Boolean(gradingRun),
     source: view.source,
@@ -3063,7 +3120,7 @@ function leaksHome() {
 // Uploaded hands are graded decision by decision against the saved solves (never the live solver,
 // which would queue hundreds of solves), a few at a time while the browser is idle. Grades are
 // kept on the device, so each hand is graded once.
-const STORAGE_HAND_GRADES = 'rangelab.handGrades.v3';
+const STORAGE_HAND_GRADES = 'rangelab.handGrades.v4';
 const GRADE_SOLVERS = createSolverRouter([
   { lookup: (spot) => S.bundledReference?.(spot) },
   { lookup: (spot) => S.gtopenPreflop?.(spot) ?? null },
@@ -3079,7 +3136,7 @@ function resetImportAnalysis(clearGrades) {
   gradingRun = null;
   if (clearGrades) {
     writeStoredJson(localProfileKey(STORAGE_HAND_GRADES), []);
-    writeStoredJson(localProfileKey('rangelab.handGrades.v2'), []);
+    for (const old of ['v2', 'v3']) writeStoredJson(localProfileKey(`rangelab.handGrades.${old}`), []);
   }
   handGrades = null;
 }
@@ -3142,6 +3199,7 @@ function savePlan(plan) {
 function planRows(nodeIds) {
   return leakDecisions(leakSources(), savedHandGrades(), nodeIds);
 }
+const currentPlanStatus = (plan = leakPlan()) => planStatus(plan, { rows: planRows(plan.nodeIds), log: S.tutor.log, focus: S.focusResults ?? {} });
 function beginPlan(leak) {
   if (!leak) return null;
   const plan = startPlan(leak, planRows(leak.nodeIds));
@@ -3155,6 +3213,7 @@ function openLeakCoach(id) {
   if (!selected) return;
   const plan = leakPlan();
   if (!plan || plan.leakId !== selected.id) beginPlan(selected);
+  S.tutor.oneHand = null;
   S.tutor.view = 'plan';
   S.tutor.gameOpen = false;
   S.mode = 'coach';
@@ -3167,6 +3226,9 @@ function runPlanStep(step) {
   const plan = leakPlan();
   if (!plan) return;
   if (step === 'review') {
+    S.tutor.oneHand = null;
+    S.mode = 'coach';
+    syncUrl();
     S.tutor.scope = plan.nodeIds;
     if (!S.tutor.lesson || S.tutor.quickPick || S.tutor.lesson.step === 'done' || !plan.nodeIds.includes(S.tutor.lesson.nodeId)) openLesson(plan.nodeIds[0]);
     S.tutor.view = 'lesson';
@@ -3175,9 +3237,23 @@ function runPlanStep(step) {
   if (step === 'play') {
     const played = new Map(plan.nodeIds.map((id) => [id, S.drillHistory.filter((d) => d.graphNodeId === id && d.ts >= plan.startedAt).length]));
     const nodeId = [...plan.nodeIds].sort((a, b) => played.get(a) - played.get(b))[0];
-    return launchGraphPractice(buildSpotFromGraphNode(nodeId, S.stackDepth), nodeId);
+    const seen = S.practice?.recheck?.seen ?? new Set();
+    const spot = recheckSpot(nodeId, S.stackDepth, { seen });
+    seen.add(practiceSpotKey(spot));
+    launchGraphPractice(spot, null, { feedback: null, recheck: { title: plan.title, seen } });
+    S.ticker = recheckLabel();
+    render({ animate: false });
+    document.querySelector('.decision-buttons [data-play]')?.focus({ preventScroll: true });
   }
 }
+/** "Defending your big blind · 3 of 10": the decision on the table, or the one just graded. */
+function recheckLabel() {
+  const { fresh } = currentPlanStatus();
+  return `${S.practice.recheck.title} · ${Math.max(1, fresh + (S.practice.feedback ? 0 : 1))} of ${PLAN_GOALS.recheck}`;
+}
+const recheckButton = () => (currentPlanStatus().done
+  ? '<button type="button" class="btn btn-primary" data-command="recheck-done">See how you did</button>'
+  : '<button type="button" class="btn btn-primary" data-command="recheck-next">Next decision →</button>');
 function planCommand(command) {
   const plan = leakPlan();
   const others = myLeaks().filter((l) => l.id !== plan?.leakId);
@@ -3188,6 +3264,7 @@ function planCommand(command) {
   document.querySelector('.plan-step:not(.is-done)')?.focus({ preventScroll: true });
 }
 function closeLeakCoach() {
+  if (S.tutor.oneHand) Object.assign(S.tutor, { oneHand: null, lesson: null, quickPick: null });
   S.mode = 'profile';
   syncUrl();
   render({ animate: false });
@@ -3229,11 +3306,12 @@ function coachTable(lesson) {
   };
 }
 function coachWorkspace() {
-  const plan = leakPlan() ?? beginPlan(myLeaks()[0]);
+  // A plan names a leak, so it needs the same sample My game does.
+  const plan = S.tutor.oneHand ? null : leakPlan() ?? (leakGate().unlocked ? beginPlan(myLeaks()[0]) : null);
   if (plan && S.tutor.view !== 'lesson') {
     return renderPlan({
       plan,
-      status: planStatus(plan, { rows: planRows(plan.nodeIds), log: S.tutor.log, focus: S.focusResults ?? {} }),
+      status: currentPlanStatus(plan),
       others: myLeaks().filter((l) => l.id !== plan.leakId),
     });
   }
@@ -3244,7 +3322,8 @@ function coachWorkspace() {
   if (!S.tutor.lesson) openLesson();
   const lesson = S.tutor.lesson;
   if (!S.tutor.walk && lesson.step === 'open') {
-    return renderQuickCoach({ lesson, choice: S.tutor.quickPick, drill: myLeaks().find((l) => l.drill === lesson.nodeId)?.drill, planBack, tableFor });
+    return renderQuickCoach({ lesson, choice: S.tutor.quickPick, drill: myLeaks().find((l) => l.drill === lesson.nodeId)?.drill, planBack, tableFor,
+      oneHand: S.tutor.oneHand && { n: S.tutor.oneHand.at + 1, of: S.tutor.oneHand.queue.length, sample: S.tutor.oneHand.sample } });
   }
   if (!S.tutor.voice) checkCoachVoice();
   // While the Coach works, the player's words are already on screen with a typing indicator.
@@ -3359,7 +3438,8 @@ function finishCoachReply(lesson, nextLesson) {
   const before = lesson.reads ?? { right: 0, total: 0 };
   const after = next.reads ?? before;
   S.tutor.mood = after.total > before.total ? (after.right > before.right ? 'happy' : 'hmm') : '';
-  if (next.step === 'done' && lesson.step !== 'done') {
+  if (S.tutor.oneHand?.sample) { /* The sample is not the player's own work. */ }
+  else if (next.step === 'done' && lesson.step !== 'done') {
     // Finishing the walkthrough for a quick result enriches that same entry.
     const log = S.tutor.quickPick ? S.tutor.log.slice(0, -1) : S.tutor.log;
     S.tutor.log = [...log.slice(-199), lessonLogEntry(next)];
@@ -3383,6 +3463,7 @@ function finishCoachReply(lesson, nextLesson) {
 // Brings the newest part of the conversation into view inside the Coach's window: from the
 // player's own reply when the rest fits, so the question and the replies under it stay in view.
 function renderCoach_(from = 0) {
+  if (S.mode !== 'coach') return;
   render({ animate: false });
   scrollCoach(from);
 }
@@ -3820,10 +3901,10 @@ function render({ animate = true } = {}) {
       <main id="workspace" class="workspace" tabindex="-1">${workspace()}</main>
     </div>
   </div>
-  ${settingsDialog()}${S.glossaryOpen ? glossaryDialog() : ''}${S.leaksOpen ? leaksDialog() : ''}${S.account.dialogOpen ? accountDialog() : ''}${S.daily.promptOpen ? dailyPromptDialog() : ''}${S.lookPreview && S.onboardingStage === 'level' ? renderLookPreview(S.lookPreview) : ''}`;
+  ${settingsDialog()}${S.glossaryOpen ? glossaryDialog() : ''}${S.leaksOpen ? leaksDialog() : ''}${S.account.dialogOpen ? accountDialog() : ''}${S.daily.promptOpen && ROOMS.includes(S.mode) ? dailyInvite() : ''}${S.lookPreview && S.onboardingStage === 'level' ? renderLookPreview(S.lookPreview) : ''}`;
   // The Coach re-renders when solver packs or the AI check arrive. When nothing on screen changed,
   // leave the page alone, so a reply being tapped or typed at that moment is not swapped out.
-  const quiet = !S.settingsOpen && !S.glossaryOpen && !S.account.dialogOpen && !S.leaksOpen && !S.daily.promptOpen;
+  const quiet = !S.settingsOpen && !S.glossaryOpen && !S.account.dialogOpen && !S.leaksOpen;
   if (S.mode === 'coach' && quiet && html === lastRenderedHtml && el.firstElementChild) return;
   lastRenderedHtml = html;
   const coachField = el.querySelector('[data-coach-form] input');
@@ -3858,11 +3939,6 @@ function render({ animate = true } = {}) {
     const dialog = el.querySelector('#glossary-dialog');
     dialog?.showModal();
     dialog?.addEventListener('close', () => { S.glossaryOpen = false; });
-  }
-  if (S.daily.promptOpen && !S.settingsOpen && !S.account.dialogOpen && !S.leaksOpen) {
-    const prompt = el.querySelector('#daily-prompt');
-    prompt?.showModal();
-    prompt?.addEventListener('close', () => { S.daily.promptOpen = false; });
   }
   if (S.lookPreview && S.onboardingStage === 'level') {
     const preview = el.querySelector('#look-preview');
@@ -3926,6 +4002,7 @@ function setRoom(mode, { initial = false, playToday = false } = {}) {
   if (!initial && S.mode !== mode) S.replaySpeedOverride = null;
   if (mode !== 'fifty') S.fiftyPractice = null;
   S.mode = mode;
+  if (S.tutor.oneHand) Object.assign(S.tutor, { oneHand: null, lesson: null, quickPick: null });
   S.reviewReplay = null;
   S.editorOpen = false;
   S.practice = null;
@@ -4174,6 +4251,7 @@ function onClick(event) {
   if (el('[data-leaks-command]')) {
     const command = el('[data-leaks-command]').dataset.leaksCommand;
     if (command === 'coach') return openLeakCoach(el('[data-leaks-command]').dataset.leakId);
+    if (command === 'review-one') return void openOneHand();
     if (command === 'close-coach') return closeLeakCoach();
     if (command === 'play-bookmark') return playBookmark(el('[data-leaks-command]').dataset.bookmark);
     if (command === 'remove-bookmark') { removeBookmark(el('[data-leaks-command]').dataset.bookmark); return render({ animate: false }); }
@@ -4199,8 +4277,10 @@ function onClick(event) {
     const actions = quickPlays(lesson);
     if (!actions.length || (choice !== 'show' && !actions.some((a) => a.id === choice))) return;
     S.tutor.quickPick = choice;
-    S.tutor.log = [...S.tutor.log.slice(-199), lessonLogEntry(lesson)];
-    writeStoredJson(localProfileKey(STORAGE_COACH_KEY), S.tutor.log);
+    if (!S.tutor.oneHand?.sample) {
+      S.tutor.log = [...S.tutor.log.slice(-199), lessonLogEntry(lesson)];
+      writeStoredJson(localProfileKey(STORAGE_COACH_KEY), S.tutor.log);
+    }
     renderCoach_();
     document.querySelector('.quick-panel [data-coach-command="next"]')?.focus({ preventScroll: true });
     return;
@@ -4391,6 +4471,13 @@ function onClick(event) {
       }).catch(() => window.prompt('Copy hand link', link));
     }
     case 'next-spot': S.activePatternId = null; startHand(); break;
+    case 'recheck-next': return runPlanStep('play');
+    case 'recheck-done':
+      Object.assign(S.tutor, { oneHand: null, view: 'plan', gameOpen: false });
+      S.mode = 'coach';
+      S.practice = null;
+      syncUrl();
+      return renderCoach_();
     case 'next-pattern':
       S.learnNodeId = getNextPatternId(S.activePatternId || S.learnNodeId || 'pf-rfi');
       S.activePatternId = null;
@@ -4426,10 +4513,9 @@ function onClick(event) {
     case 'close-leaks': S.leaksOpen = false; document.getElementById('leaks-dialog')?.close(); break;
     case 'look-preview-close': S.lookPreview = null; document.getElementById('look-preview')?.close(); break;
     case 'look-preview-switch': S.lookPreview = setTheme(el('[data-command]').dataset.look); return render({ animate: false });
-    case 'close-daily-prompt': S.daily.promptOpen = false; document.getElementById('daily-prompt')?.close(); break;
+    case 'close-daily-prompt': S.daily.promptOpen = false; render({ animate: false }); break;
     case 'daily-prompt-play': {
       S.daily.promptOpen = false;
-      document.getElementById('daily-prompt')?.close();
       return setRoom('daily', { playToday: true });
     }
     case 'practice-leak': launchMistakeDrill(el('[data-command]').dataset.leak); break;
@@ -4489,17 +4575,7 @@ function onClick(event) {
       S.basicsCourse = createBasicsCourse(course);
       return renderSetup('#basics-course-title');
     }
-    case 'load-sample-hands':
-      fetch('./data/sample-hands/sample-6max-session.txt').then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.text(); })
-        .then((text) => {
-          if (S.profileHands.length) return;
-          S.sampleHands = parseHandHistory(text).hands;
-          try { sessionStorage.setItem('rangelab.sampleLoaded', '1'); } catch { /* ignore */ }
-          S.uploadNotice = null;
-          render({ animate: false });
-        })
-        .catch((e) => { S.uploadNotice = { type: 'error', text: `Could not load sample session: ${e.message}` }; render({ animate: false }); });
-      break;
+    case 'load-sample-hands': void reviewSample(); break;
     case 'clear-profile-hands': return clearImportedHands();
     case 'deal-mode': {
       const mode = el('[data-command]').dataset.dealMode === 'random' ? 'random' : 'playable';
@@ -5182,13 +5258,6 @@ async function init() {
   else if (view === 'guide') S.graphView = 'my';
   const speed = new URLSearchParams(window.location.search).get('speed');
   if (speed !== null && speed !== '' && Number.isFinite(Number(speed))) S.replaySpeedOverride = Math.max(0, Math.min(3000, Number(speed)));
-  let wantsSample = false;
-  try { wantsSample = !S.profileHands.length && !S.sampleHands.length && sessionStorage.getItem('rangelab.sampleLoaded') === '1'; } catch { /* ignore */ }
-  if (wantsSample) {
-    fetch('./data/sample-hands/sample-6max-session.txt').then((r) => (r.ok ? r.text() : '')).then((text) => {
-      if (text && !S.profileHands.length) { S.sampleHands = parseHandHistory(text).hands; if (S.mode === 'profile') render({ animate: false }); }
-    }).catch(() => {});
-  }
   if (linked) {
     S.mode = S.room = 'hand';
     beginHand({ hand: linked, frames: [] });
@@ -5196,6 +5265,12 @@ async function init() {
     S.room = 'preflop';
     if (dailyDateParam) openDaily(dailyDateParam === 'today' ? utcDateString() : dailyDateParam);
     else openBoards();
+  } else if (room === 'import') {
+    S.mode = 'profile';
+    S.room = 'preflop';
+    S.importOpen = true;
+    compute(createSpot(getSpots()[0].id));
+    render({ animate: false });
   } else if (room === 'graph' || room === 'coach' || room === 'fifty' || room === 'profile' || room === 'solve' || !room) {
     S.mode = room || 'profile';
     S.room = 'preflop';
@@ -5204,9 +5279,7 @@ async function init() {
   } else {
     setRoom(roomData[room] && ROOMS.includes(room) ? room : 'preflop', { initial: true });
   }
-  // Ask once the account (and so onboarding) has settled, and again when the app comes back on a new day.
-  void initializeAccount(room).finally(maybePromptDaily);
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') maybePromptDaily(); });
+  void initializeAccount(room);
   loadGtopenPreflop();
   for (const load of [loadBundledReference]) {
     void load().then((provider) => {

@@ -5,7 +5,7 @@
  *
  * Pure HTML from `leak-report.js`. Controls use `data-leaks-*` attributes that `app.js` routes.
  */
-import { coachAvatar } from './coach-ui.js';
+import { coachAvatar, planNextButton } from './coach-ui.js';
 import { icon, safe } from './ui.js';
 import { renderLockedLeaks } from './hand-gate.js';
 
@@ -13,22 +13,26 @@ const RANGES = [50, 100, 250, 0];
 const fmt = (n) => Number(n ?? 0).toLocaleString();
 const pts = (n) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n).toFixed(1)}`;
 
-function lessonCard(leak, active, planned) {
+const DONE = { review: 'Hands reviewed', practice: '50/50 set complete', play: 'Re-check complete' };
+
+function lessonCard(leak, active, planned, progress) {
   const { studied, drill } = leak;
   const resume = leak.nodeIds.includes(active);
   const label = planned === leak.id ? 'Open your plan' : 'Start a plan with Coach';
   return `<section class="panel leaks-panel lesson-feature" aria-labelledby="leaks-title">
-    <div class="lesson-kicker">${coachAvatar(36)}<div><span>Your biggest leak</span><strong>${safe(leak.title)}</strong></div></div>
+    <div class="lesson-kicker">${coachAvatar(36)}<div><span>${leak.tentative ? 'First spot to review' : 'Your biggest leak'}</span><strong>${safe(leak.title)}</strong></div></div>
     <h2 id="leaks-title">${safe(leak.headline)}</h2>
     <p>${safe(leak.why)}</p>
     ${leak.evidence ? `<p class="lesson-proof">${safe(leak.evidence)}</p>` : ''}
-    ${studied ? `<p class="lesson-check">✓ Lesson complete${studied.after.n ? ' · ' : ''}${studied.after.n ? `${studied.after.accuracy}% in strategy over ${studied.after.n} trainer decisions since` : ''}</p>` : ''}
-    ${leak.lastSet ? `<p class="lesson-check">Last 50/50 set · ${fmt(leak.lastSet.right)}/${fmt(leak.lastSet.played)} perfect pairs</p>` : ''}
+    ${progress ? progress.status.steps.filter((s) => s.done).map((s) => `<p class="lesson-check">✓ ${DONE[s.id]} · ${safe(s.detail)}</p>`).join('')
+    : studied ? `<p class="lesson-check">Studied before${studied.after.n ? ` · ${studied.after.accuracy}% in strategy over ${studied.after.n} trainer decisions since` : ''}</p>` : ''}
+    ${!progress && leak.lastSet ? `<p class="lesson-check">Last 50/50 set · ${fmt(leak.lastSet.right)}/${fmt(leak.lastSet.played)} perfect pairs</p>` : ''}
     <div class="lesson-actions">
-      <button type="button" class="leaks-cta" data-leaks-command="coach" data-leak-id="${safe(leak.id)}">
+      ${progress?.status.next ? `${planNextButton(progress.plan, progress.status.next, 'leaks-cta')}
+      <button type="button" class="button button-muted" data-leaks-command="coach" data-leak-id="${safe(leak.id)}">See the whole plan</button>` : `<button type="button" class="leaks-cta" data-leaks-command="coach" data-leak-id="${safe(leak.id)}">
         <b>${resume && planned !== leak.id ? 'Continue lesson' : label}</b>${icon('chevron', 17)}
-      </button>
-      ${drill ? `<button type="button" class="button button-muted" data-leak-drill="${safe(drill)}">50/50 · 3 pairs</button>` : ''}
+      </button>`}
+      ${drill && !progress ? `<button type="button" class="button button-muted" data-leak-drill="${safe(drill)}">50/50 · 3 pairs</button>` : ''}
     </div>
   </section>`;
 }
@@ -122,7 +126,7 @@ function gtoChart(trend, { source, range, counts, grading = false }) {
       <div>
         <h2 id="gto-title">Decision score</h2>
         ${trend.enough ? `<p class="gto-quote"><strong>${trend.current.toFixed(1)}</strong>
-          ${trend.change == null ? '' : `<span class="gto-change ${up ? 'is-up' : 'is-down'}">${up ? '▲' : '▼'} ${pts(trend.change)}</span>`}
+          ${trend.change == null ? '' : `<span class="gto-change ${up ? 'is-up' : 'is-down'}">${up ? '▲' : '▼'} ${pts(trend.change)} since ${trend.unit === 'hands' ? 'hand' : 'decision'} ${fmt(trend.points[0].i)}</span>`}
           <small>Last ${fmt(trend.span)} scored ${safe(trend.unit)}${source === 'app' ? ` · ${trend.lostPer100.toFixed(1)} BB EV loss / 100` : ''}</small></p>` : ''}
       </div>
       <div class="gto-controls">
@@ -132,7 +136,7 @@ function gtoChart(trend, { source, range, counts, grading = false }) {
     </div>
     ${trend.enough
     ? `<div class="gto-chart ${up ? 'is-up' : 'is-down'}">${chartSvg(trend)}</div>
-       ${source === 'uploaded' ? `<p class="lesson-proof">${fmt(trend.graded)} of ${fmt(counts.uploaded)} hands scored · ${fmt(trend.estimates)} of ${fmt(trend.scored)} decisions shown use estimates</p>` : ''}
+       ${source === 'uploaded' ? `<p class="lesson-proof">${fmt(trend.graded)} of ${fmt(counts.uploaded)} hands could be scored. What the score rests on: ${fmt(trend.scored - trend.estimates)} solver ${trend.scored - trend.estimates === 1 ? 'match' : 'matches'} and ${fmt(trend.estimates)} ${trend.estimates === 1 ? 'estimate' : 'estimates'}.</p>` : ''}
        ${rules(trend)}`
     : `<div class="gto-none"><p>${source === 'app'
       ? `The chart starts after ${need} graded decisions in the trainer. You have ${fmt(trend.total)}.`
@@ -171,11 +175,12 @@ function bookmarkList(bookmarks = []) {
  * @param {string} [view.account]     The account button's HTML.
  * @param {object[]} [view.bookmarks] Hands bookmarked from the hand analysis, newest first.
  * @param {string} [view.importArea]  The hand-history uploader, when open.
+ * @param {object} [view.review]      Whether one uploaded hand is ready to review: `{ state, count }`.
  * @param {object} [view.gate]        `handGate()`: until it unlocks, leaks and the score chart stay hidden.
  */
-export function renderLeaksHome({ counts, leaks, trend, source, range, account = '', bookmarks = [], importArea = '', importOpen = false, grading = false, active, notice, older, planned = null, gate = null }) {
+export function renderLeaksHome({ counts, leaks, trend, source, range, account = '', bookmarks = [], importArea = '', importOpen = false, grading = false, active, notice, older, planned = null, gate = null, review = null, progress = null }) {
   const played = counts.app + counts.uploaded + counts.decisions;
-  if (gate && !gate.unlocked) return renderLockedHome({ gate, account, bookmarks, importArea, importOpen, notice });
+  if (gate && !gate.unlocked) return renderLockedHome({ gate, account, bookmarks, importArea, importOpen, notice, review });
   return `<div class="leaks-page">
     <header class="leaks-header">
       <h1>My game</h1>
@@ -188,7 +193,7 @@ export function renderLeaksHome({ counts, leaks, trend, source, range, account =
     ${notice && !importOpen ? `<div class="lesson-notice" role="status">${safe(notice)}</div>` : ''}
     ${grading && leaks.length ? '<p class="lesson-proof" role="status">Still checking hands. Your recommendations may change.</p>' : ''}
     ${older ? '<p class="lesson-proof">Reimport older files to score decisions with their original pot and price.</p>' : ''}
-    ${leaks.length ? lessonCard(leaks[0], active, planned) : importOpen ? '' : emptyLeaks(counts, grading)}
+    ${leaks.length ? lessonCard(leaks[0], active, planned, planned === leaks[0].id ? progress : null) : importOpen ? '' : emptyLeaks(counts, grading)}
     ${played ? `<div class="leaks-counts">
       <span>Hands uploaded <b>${fmt(counts.uploaded)}</b></span>
       <span>Hands played in app <b>${fmt(counts.app)}</b></span>
@@ -201,7 +206,7 @@ export function renderLeaksHome({ counts, leaks, trend, source, range, account =
 }
 
 /** My game before there are enough hands: progress toward the unlock, and no reads of your play yet. */
-function renderLockedHome({ gate, account, bookmarks, importArea, importOpen, notice }) {
+function renderLockedHome({ gate, account, bookmarks, importArea, importOpen, notice, review }) {
   return `<div class="leaks-page">
     <header class="leaks-header">
       <h1>My game</h1>
@@ -212,7 +217,7 @@ function renderLockedHome({ gate, account, bookmarks, importArea, importOpen, no
     </header>
     ${importOpen ? `<div class="leaks-import">${importArea}</div>` : ''}
     ${notice && !importOpen ? `<div class="lesson-notice" role="status">${safe(notice)}</div>` : ''}
-    ${importOpen ? '' : renderLockedLeaks(gate)}
+    ${importOpen ? '' : renderLockedLeaks(gate, review)}
     ${bookmarkList(bookmarks)}
     ${importOpen ? '' : '<p class="leaks-privacy">Hand histories stay on this device.</p>'}
   </div>`;

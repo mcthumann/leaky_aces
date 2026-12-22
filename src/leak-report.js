@@ -114,6 +114,18 @@ const REVIEW = {
   turn: ['Is this turn worth a second bet?', 'Check which flop calls improved and which can fold to another bet.'],
 };
 
+/** Misses at one spot before My game calls it a leak instead of a spot to review. */
+const SOLID_MISSES = 10;
+const DID = { fold: 'folds', passive: 'calls or checks', agg: 'bets or raises' };
+
+/** What most of the misses at a spot were, or '' when they split. */
+function missLean(misses) {
+  const n = new Map();
+  for (const { did } of misses) if (DID[did]) n.set(did, (n.get(did) ?? 0) + 1);
+  const [did, count] = [...n].sort((a, b) => b[1] - a[1])[0] ?? [];
+  return misses.length >= 3 && count * 3 >= misses.length * 2 ? DID[did] : '';
+}
+
 export function uploadedReviews(uploaded, grades) {
   const groups = new Map();
   for (const hand of uploaded) {
@@ -123,17 +135,20 @@ export function uploadedReviews(uploaded, grades) {
       const group = groups.get(d.nodeId) ?? { theme, n: 0, misses: [], estimates: 0 };
       group.n++;
       if (d.estimate) group.estimates++;
-      if (d.miss) group.misses.push({ key: handKey(hand), score: d.score });
+      if (d.miss) group.misses.push({ key: handKey(hand), score: d.score, did: d.did });
       groups.set(d.nodeId, group);
     }
   }
   const ranked = [...groups].map(([nodeId, { theme, n, misses, estimates }]) => {
     const [headline, why] = REVIEW[theme.id];
-    const detail = misses.length ? `${misses.length} of ${n} ${n === 1 ? 'decision' : 'decisions'} worth reviewing`
+    const lean = missLean(misses);
+    const detail = misses.length ? `${misses.length} of ${n} ${n === 1 ? 'decision' : 'decisions'} worth reviewing${lean ? `, mostly ${lean}` : ''}`
       : `${n} ${n === 1 ? 'decision' : 'decisions'} · No clear misses`;
     return {
       id: theme.id, nodeIds: [nodeId], title: theme.title, headline, why,
       evidence: `${detail} · ${estimates ? estimates + (estimates === 1 ? ' estimate' : ' estimates') : 'Solver matched'}`,
+      // Mostly estimates, or only a handful of misses: a place to look first, not a diagnosis.
+      tentative: estimates * 2 > n || misses.length < SOLID_MISSES,
       reviewKeys: misses.sort((a, b) => a.score - b.score).map((m) => m.key),
       score: misses.reduce((total, m) => total + 1 + (100 - m.score) / 100, 0),
       practice: !misses.length, n,
@@ -270,7 +285,7 @@ function chosenAction(actions, bucket) {
  * uses. `spotFor(nodeId, hand)` builds the spot and `solve(spot)` returns the strategy; `tone`
  * is `actionTone` from strategy.js. Preflop grades come from the solver packs where they cover
  * the spot; postflop grades are the engine's estimates.
- * @returns {{ key: string, ts: number|null, decisions: {nodeId, score, loss, pot, estimate}[] }}
+ * @returns {{ key: string, ts: number|null, decisions: {nodeId, did, score, loss, pot, estimate}[] }}
  */
 export function gradeHand(hand, { spotFor, solve, tone }) {
   const decisions = [];
@@ -285,7 +300,7 @@ export function gradeHand(hand, { spotFor, solve, tone }) {
     const { loss, tone: grade } = tone(action, result.actions);
     // Without EV to compare, the grade stands in, as for trainer decisions.
     const score = action.evModel ? (grade === 'good' ? 100 : grade === 'mixed' ? 50 : 0) : decisionScore(loss, spot.pot);
-    decisions.push({ nodeId, miss: grade === 'miss', score: Math.round(score * 10) / 10, loss: Math.round((loss || 0) * 100) / 100, pot: spot.pot, estimate: !result.exact || Boolean(result.solverMeta?.estimatedTree) });
+    decisions.push({ nodeId, did: bucket, miss: grade === 'miss', score: Math.round(score * 10) / 10, loss: Math.round((loss || 0) * 100) / 100, pot: spot.pot, estimate: !result.exact || Boolean(result.solverMeta?.estimatedTree) });
   }
   return { key: handKey(hand), ts: hand.ts ?? null, decisions };
 }

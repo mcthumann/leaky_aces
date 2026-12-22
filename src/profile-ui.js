@@ -62,7 +62,7 @@ export function renderImportArea(uiState) {
           <span class="sr-only">PokerNow display name</span>
           <input type="text" data-profile-hero-filter value="${safe(heroFilter)}" placeholder="PokerNow display name (optional)">
         </label>
-        ${hasUploaded || uiState.compact ? '' : `<button type="button" class="button button-ghost" data-command="load-sample-hands" ${sampleLoaded ? 'disabled' : ''}>Sample session</button>`}
+        ${hasUploaded ? '' : `<button type="button" class="button button-ghost" data-command="load-sample-hands" ${sampleLoaded ? 'disabled' : ''}>Try a sample hand</button>`}
         ${hasUploaded ? `<button type="button" class="button button-ghost" data-command="clear-profile-hands" ${uploadBlocked ? 'disabled' : ''}>Clear uploads</button>` : ''}
       </div>
       ${uploadedFiles.length ? `<div class="upload-files-list">
@@ -78,7 +78,7 @@ export function renderImportArea(uiState) {
   </div>`;
 
   if (uiState.compact) return `<section class="panel import-panel">
-    <div class="profile-import-heading"><h2>Import cash hands</h2><p>Choose a hand history file or paste the original text. Analysis runs on this device.</p></div>
+    <div class="profile-import-heading"><h2>Import cash hands</h2><p>Choose a hand history file or paste the original text. No account needed. You can review one hand as soon as it’s in.</p></div>
     ${uploaderContent}
   </section>`;
   if (!hasUploaded) {

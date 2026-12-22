@@ -219,7 +219,7 @@ function reasonPool(best, ctx, { reasoning = null, other = null, accepted = fals
     const pair = (spot.heroCards ?? [])[0]?.[0] === (spot.heroCards ?? [])[1]?.[0];
     const what = kind === 'raise' || kind === 'shove'
       ? (eq >= 50 ? 'ahead of most of that range before the reraise, though the hands that continue are stronger' : 'behind that range on average, so part of what the reraise earns is folds')
-      : kind === 'call' ? (pair && eq < 55 ? 'enough to call and try to flop a set, not enough to reraise' : 'enough to continue, not enough to reraise for value')
+      : kind === 'call' ? (pair && eq < 55 ? 'enough to call and try to flop a set, not enough to reraise' : 'enough to continue, not enough to reraise')
       : nums.need != null && eq >= nums.need ? `above the ${nums.need}% the price needs, but not enough once position and the players still to act are counted` : 'short of what the price needs';
     add(`${name} has about ${eq}% equity against ${opp ? `${opp}'s` : 'their'} raising range: ${what}.`, other && !accepted ? 60 : 24, 'pre');
   }

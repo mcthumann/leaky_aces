@@ -30,12 +30,20 @@ test('the table shows progress on the first hand, every 25 hands and at the targ
 
 test('a locked My game says how many more hands to play and hides leaks and the chart', () => {
   const gate = handGate({ uploaded: 0, played: 88 });
-  assert.match(renderLockedLeaks(gate), /Play 212 more hands to unlock your leaks/);
-  assert.match(renderLockedLeaks(handGate()), /Play 300 hands to unlock your leaks/);
+  assert.match(renderLockedLeaks(gate), /88 played · 212 to go/);
+  assert.match(renderLockedLeaks(handGate()), /Your patterns show up at 300 hands/);
   const leak = { id: 'x', title: 'Leak title', headline: 'Too loose', why: 'why', nodeIds: [] };
   const html = renderLeaksHome({ counts: { app: 88, uploaded: 0, decisions: 4 }, leaks: [leak], trend: { enough: false, total: 0 }, source: 'app', range: 100, gate });
-  assert.match(html, /212 more hands/);
+  assert.match(html, /212 to go/);
   assert.doesNotMatch(html, /Leak title|Decision score/);
   const open = renderLeaksHome({ counts: { app: 300, uploaded: 0, decisions: 4 }, leaks: [leak], trend: { enough: false, total: 0 }, source: 'app', range: 100, gate: handGate({ played: 300 }) });
   assert.match(open, /Leak title/);
+});
+
+test('a small import can be reviewed one hand at a time before the leaks unlock', () => {
+  const gate = handGate({ uploaded: 24, played: 0 });
+  const html = renderLockedLeaks(gate, { state: 'ready', count: 6 });
+  assert.match(html, /24 imported · 276 to go/);
+  assert.match(html, /Review one hand/);
+  assert.match(html, /The two counts stay separate/);
 });

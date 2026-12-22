@@ -455,13 +455,13 @@ export function quickPlays(lesson) {
   return result.actions.filter((a) => !a.offTree).sort((a, b) => a.size - b.size);
 }
 
-export function renderQuickCoach({ lesson, choice, drill, planBack = false, tableFor = null }) {
+export function renderQuickCoach({ lesson, choice, drill, planBack = false, tableFor = null, oneHand = null }) {
   const { spot, facts, result, origin } = lesson;
   const actions = quickPlays(lesson);
   const action = actions.find((a) => a.id === choice);
   const revealed = action || choice === 'show';
   const grade = action ? actionTone(action, actions) : { best: leadingAction(actions) };
-  const from = spot.importedDecision ? 'Your hand' : origin === 'imported' ? 'Based on your cards' : origin === 'example' ? 'Practice' : 'Trainer replay';
+  const from = oneHand?.sample ? 'Sample hand' : spot.importedDecision ? 'Your hand' : origin === 'imported' ? 'Based on your cards' : origin === 'example' ? 'Practice' : 'Trainer replay';
   const context = facts.firstIn ? `Folded to you in the ${facts.hero}`
     : `${facts.hero} vs ${facts.opponent} · ${facts.street}`;
   const faced = Math.round((facts.toCall + (spot.heroCommitted ?? 0)) * 100) / 100;
@@ -473,16 +473,18 @@ export function renderQuickCoach({ lesson, choice, drill, planBack = false, tabl
     barrel: `${facts.opponent} called your flop bet`,
   }[spot.decisionKind];
   const line = spot.importedDecision ? observedLine : lesson.messages.find((m) => m.card?.type === 'hand')?.card.line;
-  const next = '<button type="button" class="btn btn-primary" data-coach-command="next">Next hand →</button>';
+  const last = oneHand && oneHand.n >= oneHand.of;
+  const next = `<button type="button" class="btn btn-primary" data-coach-command="next">${last ? 'Done' : 'Next hand →'}</button>`;
   return `<div class="coach-scene quick-coach">
-    ${planBack ? `<button type="button" class="coach-scene-title quick-return" data-coach-command="plan">${icon('chevron', 14)} Your plan</button>` : `<h1 class="coach-scene-title">Coach · ${from}</h1>`}
+    ${planBack ? `<button type="button" class="coach-scene-title quick-return" data-coach-command="plan">${icon('chevron', 14)} Your plan</button>`  : oneHand ? `<button type="button" class="coach-scene-title quick-return" data-leaks-command="close-coach" aria-label="Back to My game">${icon('chevron', 14)} ${from}${oneHand.of > 1 ? ` ${oneHand.n} of ${oneHand.of}` : ''}</button>` : `<h1 class="coach-scene-title">Coach · ${from}</h1>`}
     ${historyControl(studyLine(spot, line))}
     <div class="quick-felt">${felt(lesson, Infinity, tableFor)}</div>
     <section class="quick-panel" aria-label="Practice hand">
       <div class="quick-context">${safe(context)} · ${safe(String(facts.effectiveStack ?? spot.effectiveStack))} BB</div>
       ${!actions.length ? `<p>This spot can’t be graded reliably.</p>${next}` : revealed ? `
+        ${lesson.recordedPlay ? `<p class="quick-recorded">In game you ${safe(lesson.recordedPlay)}.${facts.facing ? ` It cost ${safe(String(facts.toCall))} BB to play for ${safe(String(facts.pot))}.` : ''}</p>` : ''}
         ${quickVerdict({ ...grade, spot, action, result })}
-        <div class="quick-source">${result.exact ? 'Solver match' : 'Training estimate'} · ${lesson.recordedPlay ? `In game you ${safe(lesson.recordedPlay)}` : safe(lesson.title)}</div>
+        <div class="quick-source">${result.exact ? 'Solver match' : 'Training estimate from charts, not a solve of this hand'}${lesson.recordedPlay ? '' : ` · ${safe(lesson.title)}`}</div>
         ${next}
         ${drill ? `<button type="button" class="btn btn-ghost" data-leak-drill="${safe(drill)}">Practice 50/50 · 3 pairs</button>` : ''}`
       : `<h2>What’s your play?</h2>
@@ -500,7 +502,7 @@ export function renderQuickCoach({ lesson, choice, drill, planBack = false, tabl
 // The leak plan (leak-plan.js): one leak, a few steps, and a before-and-after score.
 // ---------------------------------------------------------------------------------------------
 const PLAN_LINE = {
-  better: (c) => `The leak is shrinking: up ${c} points.`,
+  better: (c) => `Your practice is up ${c} points at these spots. Your next import will show whether it holds at the table.`,
   same: (c) => (c == null ? 'Your score at these spots, from your new hands.' : `About the same so far (${c > 0 ? '+' : c < 0 ? '−' : ''}${Math.abs(c)}). Review a few more hands, then play again.`),
   worse: (c) => `Down ${Math.abs(c)} points so far. Review a few more hands before you play again.`,
 };
@@ -521,9 +523,13 @@ function planScore(plan, status) {
   </div>`;
 }
 
-function planStep(step, i, plan) {
-  const attr = step.id === 'practice' ? `data-leak-drill="${safe(plan.drill)}"` : `data-plan-step="${safe(step.id)}"`;
-  return `<li><button type="button" class="plan-step${step.done ? ' is-done' : ''}" ${attr}>
+const stepAttr = (id, drill) => (id === 'practice' ? `data-leak-drill="${safe(drill)}"` : `data-plan-step="${safe(id)}"`);
+/** The plan's next unfinished step as one button, for My game and the plan itself. */
+export const planNextButton = (plan, next, cls) => (next
+  ? `<button type="button" class="${cls}" ${stepAttr(next.id, plan.drill)}><b>${safe(next.label)}</b>${icon('chevron', 17)}</button>` : '');
+
+function planStep(step, i, plan, next) {
+  return `<li><button type="button" class="plan-step${step.done ? ' is-done' : step.id === next?.id ? ' is-next' : ''}" ${stepAttr(step.id, plan.drill)}>
     <i class="plan-check" aria-hidden="true">${step.done ? icon('check', 14) : i + 1}</i>
     <span><b>${safe(step.title)}</b><small>${safe(step.detail)}</small></span>
     ${icon('chevron', 16)}
@@ -540,13 +546,14 @@ export function renderPlan({ plan, status, others = [] }) {
   return `<div class="coach-scene coach-plan-page">
     <h1 class="coach-scene-title">Coach · Your plan</h1>
     <section class="quick-panel plan-panel" aria-labelledby="plan-title">
-      <div class="plan-kicker">${coachAvatar(40, { mood: status.verdict === 'better' ? 'happy' : '' })}<div><span>Your leak to fix</span><strong>${safe(plan.title)}</strong></div></div>
+      <div class="plan-kicker">${coachAvatar(40, { mood: status.verdict === 'better' ? 'happy' : '' })}<div><span>${plan.tentative ? 'Spot to work on' : 'Your leak to fix'}</span><strong>${safe(plan.title)}</strong></div></div>
       <h2 id="plan-title">${safe(plan.headline)}</h2>
       ${plan.why ? `<p class="plan-why">${safe(plan.why)}</p>` : ''}
       ${planScore(plan, status)}
-      <ol class="plan-steps">${status.steps.map((step, i) => planStep(step, i, plan)).join('')}</ol>
-      ${status.done && next ? `<button type="button" class="coach-next" data-plan-command="next">Start the next leak: ${safe(next.title)}</button>` : ''}
-      ${next ? `<div class="coach-quiet">${status.done ? '<button type="button" data-plan-command="again">Keep working on this one</button>' : `<button type="button" data-plan-command="next">Switch to ${safe(next.title)}</button>`}</div>` : ''}
+      <ol class="plan-steps">${status.steps.map((step, i) => planStep(step, i, plan, status.next)).join('')}</ol>
+      ${planNextButton(plan, status.next, 'coach-next plan-next')}
+      ${status.done && next && !status.next ? `<button type="button" class="coach-next" data-plan-command="next">Start the next leak: ${safe(next.title)}</button>` : ''}
+      ${next ? `<div class="coach-quiet">${status.done && !status.next ? '<button type="button" data-plan-command="again">Keep working on this one</button>' : `<button type="button" data-plan-command="next">Switch to ${safe(next.title)}</button>`}</div>` : ''}
     </section>
   </div>`;
 }

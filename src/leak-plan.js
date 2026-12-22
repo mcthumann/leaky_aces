@@ -10,7 +10,10 @@
  * graded uploaded hands (`gradeHand()` results by `handKey`). Every number is an average of real
  * decision scores (0 to 100, from `leak-report.js`), never an estimate.
  */
+import { FIFTY_TEMPLATES, withSeats } from './fifty-fifty.js';
+import { buildSpotFromGraphNode } from './knowledge-graph.js';
 import { drillScore, handKey, playSources } from './leak-report.js';
+import { practiceSpotKey, similarSpot } from './practice.js';
 
 /** How many of the player's own hands to review, and how many new decisions a re-check needs. */
 export const PLAN_GOALS = Object.freeze({ review: 5, recheck: 10, baseline: 30 });
@@ -48,7 +51,7 @@ export function startPlan(leak, rows = [], now = Date.now()) {
   const before = rows.filter((r) => r.ts < now).slice(-PLAN_GOALS.baseline);
   return {
     leakId: leak.id, title: leak.title, headline: leak.headline, why: leak.why,
-    nodeIds: [...leak.nodeIds], drill: leak.drill ?? null, startedAt: now, ownHands: Boolean(leak.reviewKeys?.length),
+    nodeIds: [...leak.nodeIds], drill: leak.drill ?? null, tentative: Boolean(leak.tentative), startedAt: now, ownHands: Boolean(leak.reviewKeys?.length),
     baseline: { avg: avg(before), n: before.length },
   };
 }
@@ -85,5 +88,34 @@ export function planStatus(plan, { rows = [], log = [], focus = {} } = {}) {
       detail: ready ? `${fresh.length} new decisions scored` : `${fresh.length} of ${PLAN_GOALS.recheck} new decisions for a re-check`,
     },
   ];
-  return { steps, after, change, verdict, done: ready, reviewed, fresh: fresh.length };
+  const next = steps.find((step) => !step.done) ?? null;
+  return { steps, next: next && { id: next.id, label: NEXT_LABEL[next.id]({ reviewed, fresh: fresh.length }) }, after, change, verdict, done: ready, reviewed, fresh: fresh.length };
+}
+
+/** The one thing to do next, worded the same in My game and in the plan. */
+const NEXT_LABEL = {
+  review: ({ reviewed }) => `Review hand ${reviewed + 1} of ${PLAN_GOALS.review}`,
+  practice: () => 'Play the 50/50 set',
+  play: ({ fresh }) => (fresh ? `Re-check: decision ${fresh + 1} of ${PLAN_GOALS.recheck}` : 'Start your re-check'),
+};
+
+/**
+ * A fresh decision for the re-check: the spot being worked on with new cards, and before the flop
+ * a new seat where the price stays the same. `seen` holds `practiceSpotKey`s already dealt.
+ */
+export function recheckSpot(nodeId, stackDepth = 100, { seen = new Set(), random = Math.random } = {}) {
+  const template = buildSpotFromGraphNode(nodeId, stackDepth);
+  const pick = (list) => list[Math.floor(random() * list.length)];
+  const seats = FIFTY_TEMPLATES.find((t) => t.nodeId === nodeId) ?? {};
+  let base = template;
+  if (seats.openerSeats) base = withSeats(template, { opener: pick(seats.openerSeats) });
+  else if (seats.heroSeats) base = withSeats(template, { hero: pick(seats.heroSeats) });
+  else if (seats.pairs) { const [hero, opener] = pick(seats.pairs); base = withSeats(template, { hero, opener }); }
+  let spot = base;
+  for (let i = 0; i < 24; i += 1) {
+    // Two steps away from the example, so ten decisions don't all look like it.
+    spot = similarSpot(similarSpot(base, base, random).spot, base, random).spot;
+    if (!seen.has(practiceSpotKey(spot))) break;
+  }
+  return { ...spot, graphNodeId: nodeId, activePositions: base.activePositions };
 }

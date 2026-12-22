@@ -45,29 +45,38 @@ export function unlockNudge(played, need = UNLOCK_HANDS) {
   return `${fmt(played)} / ${fmt(need)} hands · ${fmt(left)} more to unlock your leaks`;
 }
 
-/** Shown in place of leaks, the score chart and other reads of your own play until unlocked. */
-export function renderLockedLeaks(gate) {
-  const pct = Math.min(100, Math.round((gate.played / gate.need) * 100));
-  const upPct = Math.min(100, Math.round((gate.uploaded / gate.need) * 100));
-  const lead = gate.played
-    ? `Play ${fmt(gate.remaining)} more ${plural(gate.remaining)} to unlock your leaks.`
-    : `Play ${fmt(gate.need)} hands to unlock your leaks.`;
+const progressBar = (label, n, need, text) => `<div class="leaks-progress" role="progressbar" aria-label="${label}" aria-valuemin="0" aria-valuemax="${need}" aria-valuenow="${Math.min(n, need)}">
+      <div class="leaks-progress-bar"><span style="width:${Math.min(100, Math.round((n / need) * 100))}%"></span></div>
+      <small>${text}</small>
+    </div>`;
+
+/**
+ * Shown in place of leaks, the score chart and other reads of your own play until unlocked.
+ * `review` says whether one uploaded hand can be studied now: `{ state: 'checking'|'ready'|'none', count }`.
+ * One hand never needs a sample: it teaches a price, not a pattern.
+ */
+export function renderLockedLeaks(gate, review = null) {
+  const { need, uploaded, played } = gate;
+  const lead = uploaded ? `${fmt(uploaded)} imported · ${fmt(gate.uploadRemaining)} to go`
+    : played ? `${fmt(played)} played · ${fmt(gate.remaining)} to go` : `Your patterns show up at ${fmt(need)} hands`;
+  const state = uploaded ? review?.state ?? 'none' : null;
+  const now = state === 'checking' ? '<p role="status">Looking for a hand to review…</p>'
+    : state === 'ready' ? `<p>You don’t have to wait to learn something. ${review.count === 1 ? 'One hand is' : `${fmt(review.count)} hands are`} ready to review.</p>`
+      : state === 'none' ? '<p>None of these hands had a decision we can check yet. Cash hands with hole cards and full action work best.</p>' : '';
   return `<section class="panel leaks-panel leaks-locked" aria-labelledby="leaks-locked-title">
     <span class="leaks-locked-icon" aria-hidden="true">${icon('lock', 22)}</span>
     <h2 id="leaks-locked-title">${lead}</h2>
-    <p>A few dozen hands can make anyone look like a nit or a maniac. After ${fmt(gate.need)} hands your stats settle enough to name real leaks, so we wait until then.</p>
-    <div class="leaks-progress" role="progressbar" aria-label="Hands played toward unlocking" aria-valuemin="0" aria-valuemax="${gate.need}" aria-valuenow="${Math.min(gate.played, gate.need)}">
-      <div class="leaks-progress-bar"><span style="width:${pct}%"></span></div>
-      <small>${fmt(Math.min(gate.played, gate.need))} / ${fmt(gate.need)} full hands played on Random deals</small>
-    </div>
-    ${gate.uploaded ? `<div class="leaks-progress" role="progressbar" aria-label="Hands uploaded toward unlocking" aria-valuemin="0" aria-valuemax="${gate.need}" aria-valuenow="${Math.min(gate.uploaded, gate.need)}">
-      <div class="leaks-progress-bar"><span style="width:${upPct}%"></span></div>
-      <small>${fmt(gate.uploaded)} / ${fmt(gate.need)} hands uploaded · ${fmt(gate.uploadRemaining)} more unlock it too</small>
-    </div>` : ''}
+    ${now}
+    <p>A few dozen hands can make anyone look like a nit or a maniac. My game names your leaks after <b>${fmt(need)} imported hands</b> or <b>${fmt(need)} completed Random full hands</b>. The two counts stay separate.</p>
+    ${uploaded ? progressBar('Hands imported', uploaded, need, `${fmt(Math.min(uploaded, need))} / ${fmt(need)} imported`) : ''}
+    ${played || !uploaded ? progressBar('Random full hands completed', played, need, `${fmt(Math.min(played, need))} / ${fmt(need)} Random full hands`) : ''}
     <div class="leaks-empty-actions">
-      <button type="button" class="button button-primary" data-leaks-command="play-unlock">${icon('hand', 16)} Play hands</button>
-      <button type="button" class="button button-muted" data-leaks-command="import">${icon('upload', 16)} Upload ${fmt(gate.need)}+ hands</button>
+      ${state === 'ready' ? `<button type="button" class="button button-primary" data-leaks-command="review-one">${icon('hand', 16)} Review one hand</button>` : ''}
+      <button type="button" class="button ${state === 'ready' ? 'button-muted' : 'button-primary'}" data-leaks-command="import">${icon('upload', 16)} ${uploaded ? 'Add more hands' : 'Import hands'}</button>
+      <button type="button" class="button button-muted" data-leaks-command="play-unlock">${icon('hand', 16)} Play Random hands</button>
+      <button type="button" class="button button-muted" data-mode="coach">Practice with Coach</button>
+      ${uploaded ? '' : '<button type="button" class="button button-ghost" data-command="load-sample-hands">Try a sample hand</button>'}
     </div>
-    <p class="account-note">Hands count in the Full hand tab on Random deals. Playable deals skip the hands you’d fold, so they don’t count.</p>
+    <p class="account-note">Playable deals skip the hands you’d fold, so they don’t count.</p>
   </section>`;
 }

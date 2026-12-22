@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PLAN_GOALS, leakDecisions, planStatus, startPlan } from '../src/leak-plan.js';
+import { GRAPH_NODES } from '../src/knowledge-graph.js';
+import { practiceSpotKey } from '../src/practice.js';
+import { PLAN_GOALS, leakDecisions, planStatus, recheckSpot, startPlan } from '../src/leak-plan.js';
 
 const leak = { id: 'opening', title: 'Opening preflop', headline: 'You open too many hands.', why: 'Weak opens lose.', nodeIds: ['pf-rfi'], drill: 'pf-rfi' };
 const drill = (ts, good, node = 'pf-rfi') => ({ graphNodeId: node, ts, grade: good ? 'strong' : 'off', evLoss: good ? 0 : -0.15, pot: 1.5 });
@@ -45,4 +47,34 @@ test('reviews and 50/50 sets from before the plan do not count toward it', () =>
   assert.equal(status.steps[0].done, false);
   assert.equal(status.steps[1].done, false);
   assert.equal(plan.baseline.avg, null);
+});
+
+test('the plan always names one next step, in order', () => {
+  const plan = startPlan(leak, [], 100);
+  const log = Array.from({ length: 5 }, (_, i) => ({ nodeId: 'pf-rfi', ts: 150 + i }));
+  const focus = { 'pf-rfi': { right: 2, played: 3, ts: 160 } };
+  const rows = (n) => leakDecisions({ drills: Array.from({ length: n }, (_, i) => drill(200 + i, true)) }, new Map(), leak.nodeIds);
+  const next = (args) => planStatus(plan, args).next;
+  assert.deepEqual(next({}), { id: 'review', label: 'Review hand 1 of 5' });
+  assert.equal(next({ log }).id, 'practice');
+  assert.deepEqual(next({ log, focus }), { id: 'play', label: 'Start your re-check' });
+  assert.equal(next({ log, focus, rows: rows(3) }).label, 'Re-check: decision 4 of 10');
+  assert.equal(next({ log, focus, rows: rows(10) }), null);
+});
+
+test('a re-check deals ten different valid hands at the spot being worked on', () => {
+  let n = 7;
+  const random = () => { n = (n * 16807) % 2147483647; return n / 2147483647; };
+  for (const { id } of GRAPH_NODES) {
+    const seen = new Set();
+    for (let i = 0; i < 10; i += 1) {
+      const spot = recheckSpot(id, 100, { seen, random });
+      const cards = [...spot.heroCards, ...(spot.board ?? [])].filter(Boolean);
+      assert.equal(new Set(cards).size, cards.length, `${id}: a card appears twice`);
+      assert.equal(spot.graphNodeId, id);
+      assert.notEqual(spot.position, spot.opponentPosition);
+      seen.add(practiceSpotKey(spot));
+    }
+    assert.ok(seen.size >= 9, `${id}: only ${seen.size} different hands`);
+  }
 });

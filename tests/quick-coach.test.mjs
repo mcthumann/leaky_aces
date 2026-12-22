@@ -59,3 +59,11 @@ test('Coach table says what every seat did, so the opener and the folds are clea
   assert.equal(labels({ street: 'flop', toCall: 0, board: ['Qd', '7s', '2c'], players: 6 }, 'CO', 'BB').BB, 'Checks');
   assert.equal(labels({ street: 'flop', toCall: 3, board: ['Qd', '7s', '2c'], players: 6 }, 'BB', 'CO').CO, 'Bets 3');
 });
+
+test('a percentage is shown only when a solve covers the spot', () => {
+  const action = result.actions[0];
+  const html = (exact) => quickVerdict({ spot, result: { ...result, exact }, action, best: action, tone: 'good' });
+  assert.match(html(true), /\d+%/);
+  assert.match(html(false).match(/<h2>.*?<\/h2>/s)[0], /Estimate/);
+  assert.doesNotMatch(html(false).match(/<h2>.*?<\/h2>/s)[0], /\d+%/);
+});

@@ -200,3 +200,8 @@
 @media (max-width: 540px) {
   .lb-practice .btn { width: 100%; justify-content: center; }
 }
+/* The offer of today's Daily after a finished hand: a strip at the top, clear of the table and controls. */
+.daily-invite { position: fixed; z-index: 40; top: calc(env(safe-area-inset-top) + 8px); left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; width: min(420px, calc(100vw - 20px)); padding: 8px 8px 8px 16px; border-radius: 14px; background: var(--bg-raised); box-shadow: inset 0 0 0 1px var(--border), 0 12px 30px rgba(0, 0, 0, .5); }
+.daily-invite > span { flex: 1; line-height: 1.25; }
+.daily-invite small { display: block; color: var(--text-muted); }
+.daily-invite .explorer-close { width: 44px; height: 44px; }

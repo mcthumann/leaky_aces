@@ -168,7 +168,8 @@ export function quickVerdict({ spot, result, action, best, tone, sizeWord }) {
   const other = result.actions.filter((a) => !a.offTree && a.id !== best.id && a.frequency >= 20)
     .sort((a, b) => b.frequency - a.frequency)[0];
   const picked = action && action.id !== best.id ? ` · You chose ${safe(action.label)}` : '';
-  const describe = (a) => `${safe(quickAction(spot, a))} <span>${Math.round(a.frequency)}%</span>`;
+  // A percentage is only a claim we can make when a solve covers the spot.
+  const describe = (a) => `${safe(quickAction(spot, a))} <span>${result.exact === false ? 'Estimate' : `${Math.round(a.frequency)}%`}</span>`;
   return `<section class="quick-verdict" role="status">
     <div class="quick-grade">${action ? `${emblem(tone, 34)}<strong>${VERDICT_WORD[tone]}</strong>${picked}${sizeWord ? ' · ' + safe(sizeWord) : ''}` : 'Suggested play'}</div>
     <h2>${describe(best)}${other ? `<small>or ${describe(other)}</small>` : ''}</h2>

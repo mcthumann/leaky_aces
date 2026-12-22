@@ -3125,3 +3125,5 @@ html, body {
 /* One line under a review table: where its frequencies come from. */
 #app .mix-source-note { margin: 6px 5px 0; font-size: .8rem; line-height: 1.4; color: var(--text-muted); }
 #app .analysis-verdict .v-ev { margin-left: 4px; font-style: normal; font-size: .8rem; white-space: nowrap; }
+/* Phones: the bar keeps the review and the next hand. The other ways out stay in the header and tabs. */
+@media (max-width: 480px) { #app .decision-bar .bar-extra { display: none !important; } }
