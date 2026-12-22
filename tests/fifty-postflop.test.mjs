@@ -99,7 +99,7 @@ test('a history pair keeps the board, cards and price and changes only the line'
     assert.notEqual(a.id, b.id);
     assert.equal(deal.tables[0].family === deal.tables[1].family, same);
     const lesson = explainFiftyFifty(deal);
-    assert.match(lesson.takeaway, /\d+% equity to call either way|Same cards, board and price/);
+    assert.match(lesson.takeaway, /Same cards, board and price/);
     assert.match(lesson.history, /At table 1: .*At table 2: /);
     assert.doesNotMatch(lesson.history, /opened to/, 'the line itself is left to the History button');
     const html = renderFifty({ deal });

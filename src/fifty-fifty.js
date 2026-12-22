@@ -332,28 +332,6 @@ export function streetLine(spot) {
   }).join(' · ');
 }
 
-/**
- * What stands above table `i` before the player answers: the one detail that differs (`change`)
- * and, before the flop, who raised and how much (`context`). Only what the player could see at a
- * real table: no range, no preferred play, nothing about whether the answers split. Pairs that
- * differ only by betting history show nothing here: Cole wants that left to the History button
- * (it was removed in 4748334), and the analysis explains it.
- */
-export function tableFact(deal, i) {
-  const { spot } = deal.tables[i];
-  const kind = deal.change?.kind;
-  const callers = callersOf(spot);
-  const context = spot.board?.length || spot.spotType === 'rfi' || kind === 'opener-seat' ? '' : seatPlay(spot);
-  if (kind === 'line') return { change: '', context: '' };
-  const change = kind === 'opener-seat' ? seatPlay(spot)
-    : kind === 'hero-seat' ? `You are ${spot.heroPosition}`
-      : kind === 'stack' ? `${amountText(spot.stackDepth)} BB deep`
-        : kind === 'players' ? `${spot.players ?? 6}-handed`
-          : kind === 'callers' || kind === 'caller-seat' ? (callers.length ? `${callers.join(' and ')} ${callers.length > 1 ? 'call' : 'calls'}` : 'No callers')
-            : spot.board?.length ? `You hold ${spot.heroCards.map(cardText).join(' ')}` : `You hold ${handClass(spot.heroCards)}`;
-  return { change, context };
-}
-
 /** The pair as a question for a friend. It names the detail and never the player's own picks. */
 export function pairQuestion(deal) {
   const [a, b] = deal.tables.map((t) => t.spot);
@@ -421,9 +399,9 @@ function changeWords(deal) {
     return {
       what: 'the history',
       tag: (spot) => `after ${lineTag(spot)}`,
-      takeaway: `${a.toCall > 0 ? `You need ${Math.round(100 * a.toCall / (a.pot + a.toCall))}% equity to call either way (${a.toCall} into ${amountText(a.pot + a.toCall)} BB). ` : 'Same cards, board and price. '}The earlier bet came on a different street, so ${v} reaches the river with different hands${strong.every(Number.isFinite) && Math.round(strong[0] * 100) !== Math.round(strong[1] * 100)
-        ? `: ${Math.round(strong[0] * 100)}% two pair or better at table 1, ${Math.round(strong[1] * 100)}% at table 2` : ''}.`,
-      why: `Every bet, call and check narrows a range. A hand that bets or calls on one street and checks on another arrives with different hands than one that does it the other way round, so the same cards can face a different range of ${v}'s hands.`,
+      takeaway: `Same cards, board and price. The earlier bet came on a different street, so ${strong.every(Number.isFinite) && Math.round(strong[0] * 100) !== Math.round(strong[1] * 100)
+        ? `${v} has two pair or better ${Math.round(strong[0] * 100)}% of the time at table 1 and ${Math.round(strong[1] * 100)}% at table 2` : `${v} reaches the river with different hands`}.`,
+      why: `${a.toCall > 0 ? `You need ${Math.round(100 * a.toCall / (a.pot + a.toCall))}% equity to call either way (${a.toCall} into ${amountText(a.pot + a.toCall)} BB). ` : ''}Every bet, call and check narrows a range. A hand that bets or calls on one street and checks on another arrives with different hands than one that does it the other way round, so the same cards can face a different range of ${v}'s hands.`,
     };
   }
   if (a.board?.length) {

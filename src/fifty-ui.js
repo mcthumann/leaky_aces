@@ -5,7 +5,7 @@
  * the same at both. Once both tables have a pick, both reveal the solver's answer. The changed detail glows.
  */
 import { historyControl, pairHistory } from './hand-line.js';
-import { callersOf, explainFiftyFifty, tableFact } from './fifty-fifty.js';
+import { callersOf, explainFiftyFifty } from './fifty-fifty.js';
 import { positionsFor } from './ranges.js';
 import { card as tableCard } from './table.js';
 import { icon, safe } from './ui.js';
@@ -68,9 +68,7 @@ function table(t, i, deal, view) {
     return `<button type="button" class="ff-play ff-tone-${TONE[fam] ?? 'call'}${state}${mine}" data-fifty-pick="${i}" data-fifty-play="${safe(fam)}" aria-pressed="${fam === picked}" ${answered ? 'disabled' : ''}
       aria-label="${safe(deal.labels[fam])} at table ${i + 1}">${safe(deal.labels[fam])}${answered && fam === t.family ? ` <small>${amount(t.rate)}%</small>` : ''}</button>`;
   }).join('');
-  const fact = tableFact(deal, i);
   return `<section class="ff-side${answered ? (right ? ' is-right' : ' is-miss') : picked ? ' is-chosen' : ''}" aria-label="Table ${i + 1}">
-    <p class="ff-fact"><b>${i + 1}</b>${fact.change ? `<mark>${safe(fact.change)}</mark>` : ''}${fact.context ? `<span>${safe(fact.context)}</span>` : ''}</p>
     <div class="ff-table">
       <div class="rail"><div class="felt"><div class="felt-ring"></div></div></div>
       ${seats.map((pos, k) => {
@@ -85,6 +83,8 @@ function table(t, i, deal, view) {
       }).join('')}
       <div class="ff-center">
         <span class="ff-pot">Pot ${amount(spot.pot)} BB</span>
+        ${change.kind === 'stack' ? `<span class="ff-line ff-diff">${amount(spot.stackDepth)} BB deep</span>` : ''}
+        ${change.kind === 'players' ? `<span class="ff-line ff-diff">${spot.players ?? 6}-handed</span>` : ''}
         ${spot.board?.length ? `<span class="ff-board">${spot.board.map((c) => tableCard(c, { size: 'board' })).join('')}</span>` : ''}
         <span class="ff-price">${spot.board?.length && !spot.toCall ? spot.opponentPosition + ' checks' : spot.spotType === 'rfi' ? 'First in' : `${callers.length ? `${safe(callers.join(' and '))} called · ` : ''}${amount(spot.toCall)} BB to call`}</span>
       </div>
@@ -103,7 +103,7 @@ function answers(deal, picks, why, expanded, friend) {
     return `<li class="${right ? 'is-right' : 'is-miss'}">
       <span class="ff-why-mark" role="img" aria-label="Table ${i + 1}, ${right ? 'correct' : 'missed'}">${icon(right ? 'check' : 'close', 13)}</span>
       <span class="ff-why-spot"><b>${safe(t.cards)}</b> ${safe(t.seat)}${t.versus ? ` <small>vs ${safe(t.versus)}</small>` : ''}${['line', 'stack', 'players'].includes(deal.change?.kind) ? ` <small>${safe(t.tag)}</small>` : ''}</span>
-      <span class="ff-why-play"><b>${safe(t.play)}</b>${expanded ? ` ${amount(deal.tables[i].rate)}%` : ''}</span>
+      <span class="ff-why-play"><b>${safe(t.play)}</b> ${amount(deal.tables[i].rate)}%</span>
       ${friend ? `<small class="ff-compare">You · ${safe(deal.labels[picks[i]])} &nbsp; Friend · ${safe(deal.labels[friend[i]])}</small>` : ''}
       ${expanded ? `<span class="ff-why-ev">${safe(t.gap)} BB over ${safe(t.over)}</span>` : ''}
     </li>`;
@@ -128,7 +128,7 @@ function roundPop(view) {
     <button type="button" class="ff-pop-scrim" data-command="fifty-peek" aria-label="See the tables"></button>
     <div class="ff-pop-card${view.why ? ' is-open' : ''}${all ? ' is-right' : ' is-miss'}" role="dialog" aria-label="Round result">
       <div class="ff-result-head">
-        <strong role="status">${friend ? `You ${points} of 2 · Friend ${theirs} of 2` : `${deal.same ? 'Same play' : 'Different plays'} · ${points} of 2 decisions`}</strong>
+        <strong role="status">${friend ? `You ${points}/2 · Friend ${theirs}/2` : `${deal.same ? 'Same play' : 'Different plays'} · ${points}/2`}</strong>
         <button type="button" class="ff-view" data-command="fifty-peek">View tables</button>
       </div>
       ${answers(deal, picks, lesson, view.why, friend)}
@@ -138,10 +138,10 @@ function roundPop(view) {
         ${lesson.history ? `<p class="ff-why-line">${safe(lesson.history)}</p>` : ''}
         <p class="ff-why-text">${safe(lesson.why)}</p>
         <small>${deal.tables[0].spot.board?.length ? 'Postflop solver · 6-max · No rake · Modeled ranges' : 'GTOpen · 6-max · No rake · Modeled postflop play'}</small>
-      </div>` : `<p class="ff-why-text"><b>${safe(lesson.lead)}</b> ${safe(lesson.takeaway)}</p>
+      </div>` : `<p class="ff-why-text">${safe(lesson.takeaway)}</p>
         ${lesson.history ? `<p class="ff-why-line">${safe(lesson.history)}</p>` : ''}`}
       ${view.goal ? `<p class="ff-why-text">${scoreLine(view)}</p>` : ''}
-      ${view.newBest ? `<button type="button" class="ff-record" data-command="open-boards" data-board-tab="fifty">${icon('trophy', 15)} New best · ${view.score.streak} perfect ${view.score.streak === 1 ? 'pair' : 'pairs in a row'} ${icon('chevron', 14)}</button>` : ''}
+      ${view.newBest ? `<button type="button" class="ff-record" data-command="open-boards" data-board-tab="fifty">${icon('trophy', 15)} New best · ${view.score.streak} ${view.score.streak === 1 ? 'pair' : 'in a row'} ${icon('chevron', 14)}</button>` : ''}
       <div class="ff-details">
         ${historyControl(pairHistory(deal))}
         <button type="button" class="ff-why" data-command="fifty-why" aria-expanded="${Boolean(view.why)}">${view.why ? 'Less' : 'Say more'}</button>
@@ -176,7 +176,7 @@ export function renderFifty(view) {
     <h1>50/50 ${deal ? `<small>${safe(deal.tables[0].spot.street)}</small>` : ''}</h1>
     <div class="ff-score" aria-label="Score">
       <span class="ff-stack" title="Stack depth">${amount(stackDepth)} BB</span>
-      ${view.challenge ? '<span>Challenge · Unranked</span>' : `<span class="ff-tally" title="Perfect pairs / pairs played">${icon('check', 14)} ${score.right ?? 0}<small>/${score.played ?? 0} perfect<span class="ff-word"> pairs</span></small></span>
+      ${view.challenge ? '<span>Challenge · Unranked</span>' : `<span class="ff-tally" title="Perfect pairs / pairs played">${icon('check', 14)} ${score.right ?? 0}<small>/${score.played ?? 0}</small></span>
       ${view.goal ? '<button type="button" class="ff-rank" data-mode="profile">My game</button>' : `<button type="button" class="ff-rank" data-command="open-boards" data-board-tab="fifty" aria-label="50/50 leaderboard. Current streak ${score.streak ?? 0}, personal best ${score.best ?? 0}">
         ${score.streak ? `<span>🔥 ${score.streak}</span>` : ''}${icon('trophy', 15)} Best ${score.best ?? 0}
       </button>`}`}

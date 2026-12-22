@@ -52,8 +52,8 @@ test('the reasons on the promo page quote the solve', () => {
   assert.ok(pairs[0].tables[0].why.includes(`${Math.round(utg)}%`));
   assert.ok(pairs[0].tables[1].why.includes(`${Math.round(btn)}%`));
   const tables = pairs[2].tables.map((t, i) => SOURCES[2][i](t));
-  const { takeaway } = explainFiftyFifty({ tables, plays: ['fold', 'call'], labels: { fold: 'Fold', call: 'Call' }, change: { kind: 'line' } });
-  assert.match(takeaway, /29% equity/);
+  const { takeaway, why } = explainFiftyFifty({ tables, plays: ['fold', 'call'], labels: { fold: 'Fold', call: 'Call' }, change: { kind: 'line' } });
+  assert.match(why, /29% equity/);
   assert.match(takeaway, /71% (two pair or better )?at table 2/);
 });
 
