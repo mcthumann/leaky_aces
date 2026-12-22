@@ -70,7 +70,7 @@ function table(t, i, deal, view) {
   }).join('');
   const fact = tableFact(deal, i);
   return `<section class="ff-side${answered ? (right ? ' is-right' : ' is-miss') : picked ? ' is-chosen' : ''}" aria-label="Table ${i + 1}">
-    <p class="ff-fact"><b>${i + 1}</b><mark>${safe(fact.change)}</mark>${fact.context ? `<span>${safe(fact.context)}</span>` : ''}</p>
+    <p class="ff-fact"><b>${i + 1}</b>${fact.change ? `<mark>${safe(fact.change)}</mark>` : ''}${fact.context ? `<span>${safe(fact.context)}</span>` : ''}</p>
     <div class="ff-table">
       <div class="rail"><div class="felt"><div class="felt-ring"></div></div></div>
       ${seats.map((pos, k) => {
@@ -138,7 +138,8 @@ function roundPop(view) {
         ${lesson.history ? `<p class="ff-why-line">${safe(lesson.history)}</p>` : ''}
         <p class="ff-why-text">${safe(lesson.why)}</p>
         <small>${deal.tables[0].spot.board?.length ? 'Postflop solver · 6-max · No rake · Modeled ranges' : 'GTOpen · 6-max · No rake · Modeled postflop play'}</small>
-      </div>` : `<p class="ff-why-text"><b>${safe(lesson.lead)}</b> ${safe(lesson.takeaway)}</p>`}
+      </div>` : `<p class="ff-why-text"><b>${safe(lesson.lead)}</b> ${safe(lesson.takeaway)}</p>
+        ${lesson.history ? `<p class="ff-why-line">${safe(lesson.history)}</p>` : ''}`}
       ${view.goal ? `<p class="ff-why-text">${scoreLine(view)}</p>` : ''}
       ${view.newBest ? `<button type="button" class="ff-record" data-command="open-boards" data-board-tab="fifty">${icon('trophy', 15)} New best · ${view.score.streak} perfect ${view.score.streak === 1 ? 'pair' : 'pairs in a row'} ${icon('chevron', 14)}</button>` : ''}
       <div class="ff-details">

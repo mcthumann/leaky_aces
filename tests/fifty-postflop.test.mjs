@@ -83,11 +83,6 @@ test('50/50 turn and river deals come from many boards, not just one or two', ()
   assert.ok(boards('river').size >= 5, `river boards: ${boards('river').size}`);
 });
 
-const who = (s, hero) => (hero === s.heroPosition ? 'You' : hero);
-const FACTS = {
-  cbet: (s) => `${who(s, 'CO')} bet flop · Turn checked`,
-  delay: (s) => `Flop checked · ${who(s, 'CO')} bet turn`,
-};
 test('a history pair keeps the board, cards and price and changes only the line', () => {
   const history = groups.filter((g) => g.pairs);
   assert.ok(history.length >= 1, 'history pairs are in the pack');
@@ -108,9 +103,11 @@ test('a history pair keeps the board, cards and price and changes only the line'
     assert.match(lesson.history, /At table 1: .*At table 2: /);
     assert.doesNotMatch(lesson.history, /opened to/, 'the line itself is left to the History button');
     const html = renderFifty({ deal });
-    // The one difference is visible before answering, in the same order as the tables, with no ranges.
-    const facts = [...html.matchAll(/<mark>([^<]*)<\/mark>/g)].map((m) => m[1]);
-    assert.deepEqual(facts, [a, b].map((s) => (/after-cbet/.test(s.id) ? FACTS.cbet : FACTS.delay)(s)));
+    // The tables never retell the betting (Cole, 2026-12-19): History shows it, and the answer
+    // explains it without a tap on Say more.
+    assert.doesNotMatch(html, /<mark>|bet flop|Flop checked|Turn checked/);
+    const answer = renderFifty({ deal, picks: deal.tables.map((t) => t.family) });
+    assert.match(answer, /class="ff-why-line">At table 1: /);
     assert.doesNotMatch(html, /two pair or better|equity|Same play|Different plays/);
     assert.equal(html.match(/<strong>Table [12]<\/strong>/g)?.length, 2, 'the history dialog shows both lines');
   }
