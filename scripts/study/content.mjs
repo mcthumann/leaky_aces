@@ -47,7 +47,7 @@ export const guides = [
     lesson: 'Bring in a session',
     text: ['Export the original hand history from your poker room. For PokerStars, use English hand histories. For GGPoker, download your session from PokerCraft and unzip it first.',
       'Open My game, choose your experience and room if prompted, and select the history files. Check the detected hands and player name before reviewing patterns. The importer reads hands locally in this browser. Keep your original exports if you switch devices.'],
-    cta: 'Open My game', route: '?room=profile',
+    cta: 'Import my hands', route: '?room=import',
   },
   {
     slug: 'poker-leak-finder', title: 'Find leaks in your poker game', topic: 'Sample size',
@@ -59,7 +59,7 @@ export const guides = [
     lesson: 'Practice one decision at a time',
     text: ['Import a session or build up a sample with random full hands. My game uses your available history to suggest areas for review. With few examples, treat a flag as a question to investigate.',
       'Pick one suggested lesson. Look at several hands without looking at the results, then practice the spot with Coach. Compare similar opportunities in your next session before deciding whether you improved.'],
-    cta: 'Review my game', route: '?room=profile',
+    cta: 'Review my hands', route: '?room=import',
   },
   {
     slug: '50-50', title: '50/50 poker decision trainer', topic: 'Position',

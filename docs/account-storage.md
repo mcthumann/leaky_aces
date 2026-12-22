@@ -1,6 +1,6 @@
 # Leaky Aces account storage
 
-The standalone website uses Supabase for accounts. See [GitHub Pages setup](github-pages.md) for its build, authentication, and database deployment. The original Sites deployment uses the account storage described below.
+The standalone website uses Supabase for accounts. See [GitHub Pages setup](github-pages.md) for its build, authentication, and database deployment. It never stores hand histories. **leakyaces.com does not use the storage described below.** That is the design of the original Sites deployment, kept for reference.
 
 Leaky Aces uses Hosted Sites sign-in so an authenticated user can open their hand history on another device. Sites supplies the stable user ID for this Site. Leaky Aces uses that ID for every database read and write. The browser can send its expected account ID to detect an account switch between tabs. Sites access settings control who can visit the Site.
 

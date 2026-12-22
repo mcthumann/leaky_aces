@@ -45,3 +45,8 @@ summary { padding-top: .9rem; }
   .row { padding: .8rem; gap: .5rem; font-size: 1rem; }
   .row .card { font-size: .78rem; }
 }
+
+section + section { margin-top: 1rem; }
+ul { margin: 0; padding-left: 1.2rem; color: #c9d0d4; }
+li + li { margin-top: .5rem; }
+strong { color: #f4f6f6; }

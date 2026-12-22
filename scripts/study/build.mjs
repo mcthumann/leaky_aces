@@ -2,12 +2,13 @@ import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { APP_URL } from '../../src/share.js';
 import { contentSecurityPolicy } from '../../src/privacy.js';
 import { guides, puzzles } from './content.mjs';
+import { privacyBody, privacyPage } from './privacy.mjs';
 
 const library = {
   slug: 'puzzles', title: 'Poker puzzles and practice guides',
   description: 'Play free Texas Hold’em puzzles. Pick your action, check the solver’s answer and challenge a friend to the same hand in Leaky Aces.',
 };
-const pages = [library, ...puzzles, ...guides];
+const pages = [library, ...puzzles, ...guides, privacyPage];
 const escape = text => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('"', '&quot;');
 const canonical = page => new URL(page.slug + '/', APP_URL).href;
 
@@ -73,7 +74,7 @@ function exercise(page, root) {
     <a class="row" href="${root}${next.slug}/"><span><small>Up next</small>${escape(next.title)}</span><span aria-hidden="true">→</span></a>`;
 }
 
-function renderPage(page) {
+function renderPage(page, accounts) {
   const root = '../'.repeat(page.slug.split('/').length);
   const title = escape(page.title) + ' | Leaky Aces';
   return `<!doctype html>
@@ -94,18 +95,19 @@ function renderPage(page) {
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="${root}favicon.svg">
   <link rel="stylesheet" href="${root}study.css">
-  ${page === library ? '' : `<script defer src="${root}study.js"></script>`}
+  ${page === library || page === privacyPage ? '' : `<script defer src="${root}study.js"></script>`}
 </head>
 <body>
   <header><a href="${root}"><img width="36" height="36" alt="" src="${root}favicon.svg">Leaky Aces</a><a href="${root}">Open trainer →</a></header>
-  <main>${page === library ? catalog(root) : exercise(page, root)}</main>
-  <footer><a href="${root}">Leaky Aces poker trainer</a> · <a href="${root}puzzles/">Puzzles and guides</a></footer>
+  <main>${page === library ? catalog(root) : page === privacyPage ? privacyBody(accounts) : exercise(page, root)}</main>
+  <footer><a href="${root}">Leaky Aces poker trainer</a> · <a href="${root}puzzles/">Puzzles and guides</a> · <a href="${root}privacy/">Privacy</a></footer>
 </body>
 </html>
 `;
 }
 
-export async function writeStudyPages(dist, token) {
+/** `accounts`: whether this build turns sign-in on, so the privacy page describes the build it ships with. */
+export async function writeStudyPages(dist, token, { accounts = false } = {}) {
   const home = new URL('index.html', dist);
   await writeFile(home, homepage(await readFile(home, 'utf8'), token));
   for (const name of ['study.css', 'study.js']) {
@@ -114,12 +116,12 @@ export async function writeStudyPages(dist, token) {
   for (const page of pages) {
     const folder = new URL(page.slug + '/', dist);
     await mkdir(folder, { recursive: true });
-    await writeFile(new URL('index.html', folder), renderPage(page));
+    await writeFile(new URL('index.html', folder), renderPage(page, accounts));
   }
   if (new URL(APP_URL).pathname === '/') {
     await writeFile(new URL('robots.txt', dist), `User-agent: *\nAllow: /\nSitemap: ${APP_URL}sitemap.xml\n`);
   }
-  const urls = [APP_URL, ...pages.map(canonical)];
+  const urls = [APP_URL, APP_URL + 'promo/', ...pages.map(canonical)];
   await writeFile(new URL('sitemap.xml', dist), `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 ${urls.map(url => `  <url><loc>${escape(url)}</loc></url>`).join('\n')}

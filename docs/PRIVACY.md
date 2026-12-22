@@ -1,6 +1,8 @@
 # Leaky Aces privacy
 
-**Your hands never leave your device.** Hand histories you import, hands you play, your mistakes and your training results are stored only on your device, in the app's (or browser's) local storage. Leaky Aces has no analytics, no ads, no tracking and no crash reporting.
+**Your hands never leave your device.** Hand histories you import, hands you play, your mistakes and your training results are stored only on your device, in the app's (or browser's) local storage. The trainer has no analytics, no ads, no tracking and no crash reporting. The website's introduction page (`promo/`) keeps an anonymous daily total of visits and taps into the trainer by referring site; it sets no cookies and stores nothing in the browser (`promo/count.js`).
+
+A plain-language version for players is at [leakyaces.com/privacy](https://leakyaces.com/privacy/). It is generated with each build and says whether that build has accounts.
 
 This applies to the website and to the iPhone and iPad app. The App Store app collects no data at all: it has no account service and makes no network requests.
 
@@ -17,7 +19,7 @@ Each layer is checked by an automated test that runs on every change (`node --te
 | Layer | What it guarantees | Test |
 | --- | --- | --- |
 | App code | No code path uploads hands. No beacons, WebSockets, or remote coaching endpoints. | `tests/privacy.test.mjs` |
-| Content-Security-Policy | The page may only connect to its own origin (`connect-src 'self'`). The web view itself blocks any other request, whatever the code tries. | `tests/privacy.test.mjs`, `tests/ios-privacy.test.mjs` |
+| Content-Security-Policy | The page may only connect to its own origin (`connect-src 'self'`). A website build with accounts turned on also allows that one account service's address, and nothing else. The web view itself blocks any other request, whatever the code tries. | `tests/privacy.test.mjs`, `tests/ios-privacy.test.mjs` |
 | iOS bundle | The app shows only files bundled in it (no `server.url`), may not navigate to other sites, and has no native HTTP or cookie plugins that could bypass the policy. Its only native dependency is Capacitor itself. | `tests/ios-privacy.test.mjs` |
 | Apple declarations | The privacy manifest declares no tracking and no collected data. The app requests no permissions and has no network-security exceptions. | `tests/ios-privacy.test.mjs` |
 

@@ -166,7 +166,7 @@ if (isSiteBuild) {
     writeFile(new URL('leaky-aces-source.tar.gz', dist), archive),
   ]);
   if (pagesConfig) await writePagesAccounts(dist, pagesConfig);
-  if (!isIosBuild) await writeStudyPages(dist, isPagesBuild ? process.env.GOOGLE_SITE_VERIFICATION : '');
+  if (!isIosBuild) await writeStudyPages(dist, isPagesBuild ? process.env.GOOGLE_SITE_VERIFICATION : '', { accounts: pagesConfig?.provider === 'supabase' });
   if (!isIosBuild) await stampPromoFiles();
   if (isIosBuild) await writeFile(new URL('src/build-features.js', dist), iosBuildFeatures());
   console.log(`Static build is ready in ${outName}/.`);

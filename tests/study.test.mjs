@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import test from 'node:test';
+import { existsSync } from 'node:fs';
 import { APP_URL } from '../src/share.js';
 import { writeStudyPages } from '../scripts/study/build.mjs';
 import { guides, puzzles } from '../scripts/study/content.mjs';
@@ -31,7 +32,7 @@ test('the homepage links to a crawlable library and the sitemap lists each canon
   const sitemap = await read('sitemap.xml');
   const urls = Array.from(sitemap.matchAll(/<loc>(.*?)<\/loc>/g), m => m[1]);
   const entries = [...guides, ...puzzles];
-  assert.equal(urls.length, entries.length + 2);
+  assert.equal(urls.length, entries.length + 4);
   const found = new Set([APP_URL]);
   const titles = new Set();
   for (const url of found) {
@@ -42,11 +43,14 @@ test('the homepage links to a crawlable library and the sitemap lists each canon
     for (const [, href] of html.matchAll(/<a [^>]*href="([^"]+)"/g)) {
       const link = new URL(href.replaceAll('&amp;', '&'), url);
       if (link.search) assert.equal(link.origin + link.pathname, APP_URL);
-      else if (!link.hash) found.add(link.href);
+      else if (!link.hash && link.origin + '/' === APP_URL && link.pathname !== '/promo/') found.add(link.href);
     }
   }
-  assert.deepEqual([...found].sort(), urls.sort());
-  assert.equal(titles.size, urls.length);
+  // The promo page is copied by the build, not generated here. It is linked from the privacy page.
+  assert.ok(urls.includes(APP_URL + 'promo/'));
+  assert.ok(existsSync(new URL('../promo/index.html', import.meta.url)));
+  assert.deepEqual([...found, APP_URL + 'promo/'].sort(), urls.sort());
+  assert.equal(titles.size, found.size);
   for (const entry of entries) {
     const html = await read(entry.slug + '/index.html');
     assert.ok(html.includes(entry.question));
@@ -54,6 +58,17 @@ test('the homepage links to a crawlable library and the sitemap lists each canon
     assert.equal(html.match(/data-correct="true"/g)?.length, 1);
     assert.ok(html.includes(`data-correct="true">${entry.options[entry.answer]}<`));
   }
+});
+
+test('the privacy page describes the build it ships with', async t => {
+  const dist = await fixture(t);
+  const read = () => readFile(new URL('privacy/index.html', dist), 'utf8');
+  await writeStudyPages(dist, '', { accounts: true });
+  assert.match(await read(), /If you make an account/);
+  assert.match(await read(), /An account never includes hand histories/);
+  await writeStudyPages(dist);
+  assert.match(await read(), /Accounts are turned off in this build/);
+  assert.doesNotMatch(await read(), /account service/);
 });
 
 test('the Search Console variable accepts a public tag or token and rejects arbitrary markup', async t => {
