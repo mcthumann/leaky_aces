@@ -205,3 +205,22 @@
 .daily-invite > span { flex: 1; line-height: 1.25; }
 .daily-invite small { display: block; color: var(--text-muted); }
 .daily-invite .explorer-close { width: 44px; height: 44px; }
+
+/* ---------- Results: your own target, the hand to replay, how points work ---------- */
+#app .daily-target, #app .lb-target { margin: 0; color: var(--text-muted); font-size: .92rem; }
+#app .lb-target { text-align: center; }
+#app .lb-target b { color: var(--text); }
+#app .daily-after { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; margin-top: 12px; font-size: .9rem; color: var(--text-muted); }
+#app .daily-after .btn { min-height: 44px; }
+#app .daily-after b { color: var(--text); }
+#app .daily-how { margin-top: 6px; font-size: .9rem; color: var(--text-muted); }
+#app .daily-how summary { padding: 12px 0; cursor: pointer; font-weight: 600; color: var(--text); }
+#app .daily-how p { margin: 0 0 8px; max-width: 62ch; line-height: 1.5; }
+#app .lb-empty.is-guest { gap: 14px; }
+#app .lb-guest-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+
+/* A finger-sized area around each step, without making the steps themselves bigger. */
+@media (max-width: 760px) {
+  #app .daily-pip { position: relative; }
+  #app .daily-pip::after { content: ''; position: absolute; inset: -11px -2px; }
+}

@@ -1329,10 +1329,11 @@ function preActPanel() {
   if (!p.rangeFeedback && allAnswered(p.list)) return '';
   const strip = historyControl(actionTrailHtml());
   if (p.rangeFeedback) return `<div class="pq-panel"><div class="pq-panel-top">${strip}</div>${renderRangeFeedback(p.rangeFeedback)}</div>`;
-  return `<div class="pq-panel">
+  const ranges = HISTORY_QUESTIONS.has(p.list.find((q) => q.answerId == null)?.type);
+  return `<div class="pq-panel${ranges && !S.rangeGrids ? ' is-compact' : ''}">
     <div class="pq-panel-top">${strip}${peekButton('dismiss-preact')}</div>
     ${renderPreActAsk(p.list)}
-    <div class="pq-skip-row"><button type="button" class="btn btn-ghost pq-skip" data-command="skip-preact">Skip question</button></div>
+    <div class="pq-skip-row">${ranges ? `<button type="button" class="btn btn-ghost" data-command="toggle-range-grids" aria-pressed="${Boolean(S.rangeGrids)}">${S.rangeGrids ? 'Small grids' : 'Full grids'}</button>` : ''}<button type="button" class="btn btn-ghost pq-skip" data-command="skip-preact" title="Skipping never counts against you">Skip, no penalty</button></div>
   </div>`;
 }
 
@@ -1645,7 +1646,8 @@ function grade(action, result = S.realResult, spot = S.realSpot, evBenchmark = n
     texture: spot?.texture ?? '',
     playersInPot: livePlayersInPot,
   });
-  S.drillHistory = [...S.drillHistory.slice(-499), {
+  // A replayed Daily hand has a known answer, so it stays out of the practice record.
+  if (!S.practice?.dailyReplay) S.drillHistory = [...S.drillHistory.slice(-499), {
     mode: S.room,
     spotId: spot?.spotType ?? 'random',
     graphNodeId,
@@ -1732,7 +1734,8 @@ function withSizeGrade(feedback, raw) {
 // ---------- ranked streaks and leaderboards ----------
 // Counts a graded decision toward the preflop or postflop ranked streak, and sends a new best.
 function rankStreak(feedback) {
-  if (playingLinkedHand()) return feedback;
+  // A replayed Daily hand has a known answer, so it can't build a streak.
+  if (playingLinkedHand() || S.practice?.dailyReplay) return feedback;
   const step = applyStreak(S.streaks, feedback);
   if (!step) return feedback;
   S.streaks = step.streaks;
@@ -1821,7 +1824,7 @@ function boardPage() {
     tab: S.boards.tab,
     boards: S.boards.data,
     tiles,
-    daily: { number: set.number, done, remaining: DAILY_COUNT - (run?.entries?.filter(Boolean).length ?? 0), started: Boolean(run?.entries?.some(Boolean)), points: summary?.totalPoints ?? 0, maxPoints: summary?.maxPoints ?? 0 },
+    daily: { number: set.number, done, remaining: DAILY_COUNT - (run?.entries?.filter(Boolean).length ?? 0), started: Boolean(run?.entries?.some(Boolean)), points: summary?.totalPoints ?? 0, maxPoints: summary?.maxPoints ?? 0, best: bestDaily(today) },
     canSignIn,
     climb: S.boards.climb,
   });
@@ -2148,6 +2151,24 @@ function advanceDailyPuzzle() {
     showDailyResults();
   }
 }
+
+/** Your best finished Daily, leaving out the one on screen. Kept on this device. */
+function bestDaily(exceptDate) {
+  return Object.values(S.daily.runs)
+    .filter((run) => run?.completed && run.date !== exceptDate && Array.isArray(run.entries))
+    .map((run) => ({ number: run.number, points: summarizeDailyRun(run.entries).totalPoints }))
+    .sort((a, b) => b.points - a.points)[0] ?? null;
+}
+
+// The Daily hand that cost the most, dealt again for practice. The score already saved never changes.
+function replayDailyHand(index) {
+  const puzzle = S.daily.set?.puzzles[index];
+  if (!puzzle) return;
+  launchGraphPractice({ ...puzzle.spot, mode: puzzle.spot.street === 'preflop' ? 'preflop' : 'postflop' }, null, { feedback: null, dailyReplay: { date: S.daily.set.date } });
+  S.ticker = 'Replay · your Daily score is locked';
+  render({ animate: false });
+}
+const replayDoneButton = () => '<button type="button" class="btn btn-primary" data-command="daily-replay-done">Back to results</button>';
 
 function showDailyResults() {
   S.daily.view = 'summary';
@@ -2506,6 +2527,7 @@ function decisionBar() {
   }
   const practice = S.practice && !S.practice.feedback;
   if (!practice && (S.whatIf || !hand)) {
+    if (S.practice?.dailyReplay) return `<div class="decision-bar">${reopenAnalysisBtn}${replayDoneButton()}</div>`;
     if (S.practice?.recheck) return `<div class="decision-bar">${reopenAnalysisBtn}${recheckButton()}</div>`;
     if (S.practice?.mode === 'mistakes' && S.mistakeBank.length) {
       return `<div class="decision-bar">
@@ -2762,7 +2784,7 @@ function unlockChip() {
   const gate = leakGate();
   if (gate.unlocked) return '';
   const text = S.dealMode === 'random' ? `${gate.remaining.toLocaleString()} to unlock your leaks` : 'Random counts for My game';
-  return `<span class="unlock-chip" role="status" title="Your leaks unlock in My game after ${gate.need} full hands on Random deals">${icon('lock', 13)}${S.dealMode === 'random' ? `<b>${Math.min(gate.played, gate.need)}/${gate.need}</b>` : ''}<span class="unlock-chip-text${S.dealMode === 'random' ? '' : ' is-always'}">${safe(text)}</span></span>`;
+  return `<span class="unlock-chip${S.dealMode === 'random' ? '' : ' is-hint'}" role="status" title="Your leaks unlock in My game after ${gate.need} full hands on Random deals">${icon('lock', 13)}${S.dealMode === 'random' ? `<b>${Math.min(gate.played, gate.need)}/${gate.need}</b>` : ''}<span class="unlock-chip-text">${safe(text)}</span></span>`;
 }
 
 function soundToggle() {
@@ -2804,7 +2826,11 @@ function actionTrailHtml() {
 function replayControls() {
   const skip = S.playing && S.replaySkippable
     ? '<button type="button" class="history-handle replay-skip" data-command="skip">Skip</button>' : '';
-  return `<div class="replay-controls">${historyControl(actionTrailHtml())}${skip}</div>`;
+  // The phone tab bar has no Postflop tab, so Full hand links to it and Postflop links back.
+  const other = { hand: 'postflop', postflop: 'hand' }[S.mode];
+  const link = other && !S.practice && !S.whatIf && !playingLinkedHand()
+    ? `<button type="button" class="history-handle room-switch" data-mode="${other}">${icon(roomData[other].icon, 14)} ${roomData[other].nav}</button>` : '';
+  return `<div class="replay-controls">${link}${historyControl(actionTrailHtml())}${skip}</div>`;
 }
 
 function tablePanelHtml() {
@@ -2877,7 +2903,9 @@ function analysisModal(revealed) {
     const label = anyUnanswered !== -1 ? 'Next puzzle →' : 'See results →';
     primaryAction = `<button type="button" class="btn btn-primary" data-command="daily-next-puzzle">${label}</button>`;
   } else {
-    primaryAction = S.practice?.recheck && S.practice.feedback
+    primaryAction = S.practice?.dailyReplay && S.practice.feedback
+      ? replayDoneButton()
+      : S.practice?.recheck && S.practice.feedback
       ? recheckButton()
       : canContinue
       ? continuationButtons()
@@ -3672,6 +3700,7 @@ function workspace() {
         today,
         run,
         summary,
+        best: bestDaily(set.date),
         shareCopied: S.daily.shareCopied,
         friendScore: S.daily.friend?.date === set.date ? S.daily.friend.points : null,
         leaderboard: S.daily.leaderboard?.date === set.date ? S.daily.leaderboard : null,
@@ -3787,6 +3816,9 @@ function settingsDialog() {
       ${S.account.provider === 'supabase' ? `<fieldset class="explorer-fields"><legend>Account</legend>
         <div class="settings-row"><button type="button" class="btn btn-ghost" data-command="account-open">${icon('user', 15)} ${safe(S.account.user?.name || (S.account.returning ? 'Sign in' : 'Sign up or sign in'))}</button></div>
       </fieldset>` : ''}
+      <fieldset class="explorer-fields"><legend>Room</legend>
+        <div class="settings-row settings-rooms">${['preflop', 'hand', 'postflop', 'fifty'].map((id) => `<button type="button" class="btn btn-ghost" data-mode="${id}" ${S.mode === id ? 'aria-current="page"' : ''}>${roomData[id].nav}</button>`).join('')}</div>
+      </fieldset>
       <fieldset class="explorer-fields"><legend>Table</legend>
         <div class="explorer-field-grid settings-table-grid">
           <label class="explorer-field"><span>Seats</span><select data-setting="players">${SEAT_CHOICES.map((n) => `<option value="${n}" ${n === S.players ? 'selected' : ''}>${seatLabel(n)}</option>`).join('')}</select></label>
@@ -3804,13 +3836,19 @@ function settingsDialog() {
           </select></label>
         </div>
         <label class="settings-checkbox"><input type="checkbox" data-setting="fourColorDeck" ${S.fourColorDeck ? 'checked' : ''}><span>4-color deck (blue ♦, green ♣)</span></label>
-        <label class="settings-checkbox"><input type="checkbox" data-setting="exploitMode" ${S.exploitMode ? 'checked' : ''}><span>Grade against opponent’s style (Exploitative mode)</span></label>
       </fieldset>
       <fieldset class="explorer-fields"><legend>Look</legend>
         <div class="theme-picker" role="radiogroup" aria-label="App look">
           ${THEMES.map((id) => [id, THEME_LABELS[id]]).map(([id, label]) => `<label class="theme-choice"><input type="radio" name="app-theme" value="${id}" data-theme-setting ${currentTheme() === id ? 'checked' : ''}><span class="theme-swatch theme-swatch-${id}" aria-hidden="true"></span><span>${label}</span></label>`).join('')}
         </div>
       </fieldset>
+      <fieldset class="explorer-fields"><legend>Mid-hand prompts</legend>
+        <p class="settings-copy">At most one prompt per decision, only in heads-up pots, and only when the spot fits it. In a typical session expect one every few decisions, mostly on the flop and later.${beginnerWarmup() ? ` Because you are new to Hold’em, they start after your first ${BEGINNER_WARMUP} decisions.` : ''}</p>
+        ${QUESTION_TYPES.map((t) => `<label class="settings-checkbox"><input type="checkbox" data-question-setting="${safe(t.id)}" ${S.questions[t.id] ? 'checked' : ''}><span>${safe(t.label)}${t.when ? `<small class="settings-hint">${safe(t.when)}</small>` : ''}</span></label>`).join('')}
+      </fieldset>
+      ${hapticsSupported() ? `<fieldset class="explorer-fields"><legend>Feel</legend>
+        <label class="settings-checkbox"><input type="checkbox" data-haptics-setting ${hapticsOn() ? 'checked' : ''}><span>Vibrate on answers<small class="settings-hint">A tap for Correct, a double buzz for a miss, a flourish for a new best. iPhones (iOS 18 or later) tick once per answer.</small></span></label>
+      </fieldset>` : ''}
       <fieldset class="explorer-fields"><legend>Learn</legend>
         <p class="settings-copy">Every poker term and trainer label in one place, and the two short courses.</p>
         <div class="settings-row">
@@ -3819,16 +3857,12 @@ function settingsDialog() {
           <button type="button" class="btn btn-ghost" data-command="open-course" data-course="decisions">Your first decisions</button>
         </div>
       </fieldset>
-      ${hapticsSupported() ? `<fieldset class="explorer-fields"><legend>Feel</legend>
-        <label class="settings-checkbox"><input type="checkbox" data-haptics-setting ${hapticsOn() ? 'checked' : ''}><span>Vibrate on answers<small class="settings-hint">A tap for Correct, a double buzz for a miss, a flourish for a new best. iPhones (iOS 18 or later) tick once per answer.</small></span></label>
-      </fieldset>` : ''}
-      <fieldset class="explorer-fields"><legend>Mid-hand prompts</legend>
-        <p class="settings-copy">At most one prompt per decision, only in heads-up pots, and only when the spot fits it. In a typical session expect one every few decisions, mostly on the flop and later.${beginnerWarmup() ? ` Because you are new to Hold’em, they start after your first ${BEGINNER_WARMUP} decisions.` : ''}</p>
-        ${QUESTION_TYPES.map((t) => `<label class="settings-checkbox"><input type="checkbox" data-question-setting="${safe(t.id)}" ${S.questions[t.id] ? 'checked' : ''}><span>${safe(t.label)}${t.when ? `<small class="settings-hint">${safe(t.when)}</small>` : ''}</span></label>`).join('')}
-      </fieldset>
       <details class="settings-advanced">
         <summary>Advanced &amp; solver</summary>
         <div class="settings-advanced-body">
+          <fieldset class="explorer-fields"><legend>Grading</legend>
+          <label class="settings-checkbox"><input type="checkbox" data-setting="exploitMode" ${S.exploitMode ? 'checked' : ''}><span>Grade against opponent’s style (Exploitative mode)</span></label>
+          </fieldset>
           <fieldset class="explorer-fields"><legend>Solver dataset</legend>
             <p class="settings-copy">${S.solver ? `${safe(S.solverName)} loaded` : buildFeatures.liveSolver ? 'Live heads-up solves, saved references, and training estimates' : 'Saved solver references and training estimates'}</p>
             <div class="settings-row">
@@ -4155,6 +4189,7 @@ function onClick(event) {
   }
   if (el('[data-mode]')) {
     const mode = el('[data-mode]').dataset.mode;
+    if (S.settingsOpen) { S.settingsOpen = false; document.getElementById('settings-dialog')?.close(); }
     if (mode === S.mode) return;
     if (onBoardPage() && mode === 'fifty' && currentFifty().picks?.every(Boolean)) dealFifty();
     const practice = ROOMS.includes(mode) || mode === 'fifty';
@@ -4542,6 +4577,14 @@ function onClick(event) {
     }
     case 'cancel-raise': toggleRaise(false); break;
     case 'daily-next-puzzle': advanceDailyPuzzle(); break;
+    case 'daily-replay': replayDailyHand(Number(el('[data-command]').dataset.dailyIndex)); break;
+    case 'daily-replay-done': {
+      const { date } = S.practice?.dailyReplay ?? {};
+      S.practice = null;
+      S.whatIf = false;
+      openDaily(date ?? utcDateString());
+      break;
+    }
     case 'daily-show-summary': showDailyResults(); break;
     case 'daily-copy-share': void copyDailyShare(); break;
     case 'share-challenge': void shareChallenge({ daily: challengeDailyScore() }); break;
@@ -4561,6 +4604,7 @@ function onClick(event) {
     case 'dismiss-preact': S.preActDismissed = true; render({ animate: false }); break;
     case 'open-preact': S.preActDismissed = false; render({ animate: false }); break;
     case 'continue-preact': continuePreAct(); break;
+    case 'toggle-range-grids': S.rangeGrids = !S.rangeGrids; render({ animate: false }); break;
     case 'skip-preact': skipPreAct(); break;
     case 'settings': S.settingsOpen = true; S.settingsNote = ''; render({ animate: false }); break;
     case 'close-settings': S.settingsOpen = false; document.getElementById('settings-dialog')?.close(); break;

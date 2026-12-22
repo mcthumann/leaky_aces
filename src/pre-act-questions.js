@@ -193,6 +193,19 @@ export function rangeOptions(hand, position, { rng = Math.random, correct } = {}
   });
 }
 
+/**
+ * How wide a choice is next to the other two, and the hands that set it apart from its neighbor.
+ * The grids already show both, so this gives nothing away.
+ */
+function rangeWords(option, options) {
+  const order = [...options].sort((a, b) => a.combos - b.combos);
+  const at = order.indexOf(option);
+  const hands = extraRangeHands(at ? option : order[1], at ? order[at - 1] : option);
+  const width = ['Tightest', 'Middle', 'Widest'][at];
+  if (!hands) return { width, hands: option.examples.join(', ') };
+  return { width, hands: at ? `${at === 2 ? 'Also adds' : 'Adds'} ${hands}` : `Leaves out ${hands}` };
+}
+
 function miniGrid(weights, { labels = true } = {}) {
   // The standard 13×13 chart with the hand written in every square (AKs above the diagonal, AKo
   // below), like the analysis tab's range grid. `labels: false` draws a plain thumbnail.
@@ -282,8 +295,9 @@ const rangeQuestion = {
   renderAsk(q) {
     return `<div class="pq-options pq-ranges" role="radiogroup" aria-label="${esc(q.prompt)}">${q.options.map((o) => `
       <button type="button" class="pq-option ${q.answerId === o.id ? 'is-picked' : ''}" role="radio" aria-checked="${q.answerId === o.id}" data-preact-answer="${esc(q.type)}:${o.id}" title="Range ${o.id} (key ${o.id}: ${esc(o.examples.join(', '))})">
+        <span class="pq-caption"><b>${o.id}</b> ${rangeWords(o, q.options).width}</span>
+        <span class="pq-examples">${esc(rangeWords(o, q.options).hands)}</span>
         ${miniGrid(o.weights)}
-        <span class="pq-caption"><b>${o.id}</b> ≈${Math.round(o.combos)} combos</span>
       </button>`).join('')}</div>`;
   },
   review(q, { beforeAct = false } = {}) {

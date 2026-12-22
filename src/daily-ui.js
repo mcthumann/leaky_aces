@@ -90,6 +90,23 @@ export function renderDailyReviewBanner({ puzzle, index, entry }) {
   </span>`;
 }
 
+/** When tomorrow's set opens, in the player's own time zone. */
+export function nextDailyTime(date, timeZone) {
+  const [y, m, d] = date.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d + 1)).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone });
+}
+
+/** The hand that lost the most points, or -1 when every hand scored full marks. */
+export function costliestDaily(entries = []) {
+  let worst = -1;
+  entries.forEach((entry, i) => {
+    const points = entry?.score?.points;
+    if (points == null || points >= MAX_PUZZLE_POINTS) return;
+    if (worst < 0 || points < entries[worst].score.points) worst = i;
+  });
+  return worst;
+}
+
 function leaderboardHtml({ leaderboard, account }) {
   const canSignIn = Boolean(account?.provider && account.provider !== 'guest' && (account.email || account.google));
   const mine = leaderboard?.status === 'ready' ? leaderboard.mine : null;
@@ -107,6 +124,7 @@ export function renderDailyScorecard({
   friendScore = null,
   leaderboard = null,
   account = null,
+  best = null,
 }) {
   const isToday = dailySet.date === today;
   const rows = dailySet.puzzles.map((puzzle, idx) => {
@@ -123,6 +141,9 @@ export function renderDailyScorecard({
     </li>`;
   }).join('');
 
+  const worst = costliestDaily(run?.entries);
+  const target = !best ? '' : summary.totalPoints > best.points
+    ? `New personal best. Your last was ${best.points}.` : `Your best is ${best.points}, from Daily #${best.number}.`;
   return `<div class="daily-summary-page">
     <section class="panel daily-result-panel" aria-labelledby="daily-result-heading">
       <div class="daily-result-head">
@@ -133,7 +154,16 @@ export function renderDailyScorecard({
           <button type="button" class="btn btn-ghost daily-share-btn" data-command="daily-copy-share">${icon('copy', 15)} ${shareCopied ? 'Copied ✓' : 'Copy result'}</button>
         </div>
       </div>
+      ${target ? `<p class="daily-target">${safe(target)}</p>` : ''}
       <ol class="daily-rows">${rows}</ol>
+      <div class="daily-after">
+        ${worst >= 0 ? `<button type="button" class="btn btn-ghost" data-command="daily-replay" data-daily-index="${worst}">Replay my costliest decision</button>` : ''}
+        ${isToday ? `<span>Tomorrow’s hands open at <b>${safe(nextDailyTime(dailySet.date))}</b> your time.</span>` : ''}
+      </div>
+      <details class="daily-how"><summary>How I scored</summary>
+        <p>Each hand is worth ${MAX_PUZZLE_POINTS}. You lose points for the EV your play gives up, measured against the size of the pot. The right action with the wrong bet size still scores, but less. A poor choice scores 100 at most.</p>
+        <p>Replays are practice. They never change this score.</p>
+      </details>
     </section>
     <section class="panel daily-board-panel" aria-labelledby="daily-board-heading">
       <h2 id="daily-board-heading">${isToday ? 'Today’s leaderboard' : `Leaderboard · ${safe(formatDatePretty(dailySet.date))}`}</h2>

@@ -3127,3 +3127,23 @@ html, body {
 #app .analysis-verdict .v-ev { margin-left: 4px; font-style: normal; font-size: .8rem; white-space: nowrap; }
 /* Phones: the bar keeps the review and the next hand. The other ways out stay in the header and tabs. */
 @media (max-width: 480px) { #app .decision-bar .bar-extra { display: none !important; } }
+
+/* Range questions lead with a description and example hands; "Full grids" brings back the big charts. */
+#app .pq-ranges .pq-examples { font-size: .84rem; color: var(--text-muted); }
+#app .preact-modal-backdrop .pq-panel.is-compact:has(.pq-ranges) { width: min(100%, 560px) !important; }
+#app .preact-modal-backdrop .is-compact .pq-ranges { grid-auto-flow: row; grid-auto-columns: auto; grid-template-columns: 1fr !important; gap: 10px; overflow: visible; padding-bottom: 0; }
+#app .preact-modal-backdrop .is-compact .pq-ranges .pq-option { display: grid; grid-template-columns: 64px 1fr; grid-template-rows: auto auto; align-content: center; justify-items: start; gap: 2px 14px; padding: 10px 12px; text-align: left; }
+#app .preact-modal-backdrop .is-compact .pq-ranges .pq-grid { grid-column: 1; grid-row: 1 / 3; width: 64px !important; margin: 0; font-size: 0; }
+#app .preact-modal-backdrop .is-compact .pq-ranges .pq-caption { grid-column: 2; align-self: end; font-size: 1rem; text-align: left; }
+#app .preact-modal-backdrop .is-compact .pq-ranges .pq-examples { grid-column: 2; align-self: start; font-size: .9rem; text-align: left; }
+#app .pq-skip-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+
+/* Full hand and Postflop link to each other on phones, where the tab bar has no Postflop tab. */
+#app .room-switch { display: none; }
+@media (max-width: 760px) { #app .room-switch { display: inline-flex; position: absolute; left: calc(100% + 8px); top: 0; white-space: nowrap; } }
+
+/* Finger-sized areas for small header controls. */
+#app .deal-toggle-opt { position: relative; }
+@media (max-width: 760px) { #app .deal-toggle-opt::after { content: ''; position: absolute; inset: -9px 0; } }
+#app .settings-rooms { justify-content: flex-start; }
+#app .settings-rooms [aria-current="page"] { border-color: var(--accent-bright); }

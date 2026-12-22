@@ -278,3 +278,18 @@ test('a line that does not reach the puzzle price is refused', async () => {
   assert.throws(() => withLine(spot, 'CO r2.5, BB c | BB x'), /line reaches 5\.5 BB/);
   assert.throws(() => withLine(spot, 'CO r3, BB c | BB x, CO b2'), /does not end at the hero/);
 });
+
+test('results offer the costliest hand to replay, your own best, and tomorrow in local time', async () => {
+  const { costliestDaily, nextDailyTime } = await import('../src/daily-ui.js');
+  const entry = (points) => ({ score: { points, emoji: '🟨', grade: 'close' }, actionLabel: 'Call', actionId: 'call' });
+  assert.equal(costliestDaily([entry(200), entry(90), entry(40), entry(150)]), 2);
+  assert.equal(costliestDaily([entry(200), entry(200)]), -1);
+  assert.match(nextDailyTime('2026-12-21', 'America/Denver'), /^5:00.PM$/);
+  const set = dailySetForDate('2026-12-03');
+  const run = { entries: [200, 90, 40, 150, 200].map(entry), completed: true };
+  const html = (best) => renderDailyScorecard({ dailySet: set, today: '2026-12-03', run, summary: { totalPoints: 680 }, leaderboard: { status: 'unavailable' }, best });
+  assert.match(html(null), /data-command="daily-replay" data-daily-index="2"/);
+  assert.doesNotMatch(html(null), /Your best|personal best/);
+  assert.match(html({ number: 1, points: 700 }), /Your best is 700, from Daily #1/);
+  assert.match(html({ number: 1, points: 600 }), /New personal best/);
+});

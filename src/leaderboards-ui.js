@@ -7,10 +7,10 @@
 import { icon, safe } from './ui.js';
 
 export const BOARD_TABS = [
-  { id: 'daily', label: 'Daily', icon: 'trophy' },
-  { id: 'preflop', label: 'Preflop', icon: 'cards' },
-  { id: 'postflop', label: 'Postflop', icon: 'chart' },
-  { id: 'fifty', label: '50/50', icon: 'split' },
+  { id: 'daily', label: 'Daily', icon: 'trophy', unit: 'of 1000 pts' },
+  { id: 'preflop', label: 'Preflop', icon: 'cards', unit: 'best streak' },
+  { id: 'postflop', label: 'Postflop', icon: 'chart', unit: 'best streak' },
+  { id: 'fifty', label: '50/50', icon: 'split', unit: 'pairs in a row' },
 ];
 
 export function flameSvg(size = 13) {
@@ -46,13 +46,13 @@ function podiumHtml(rows, climb) {
 }
 
 /** The chosen board: podium, ranks 4 and down, and your row pinned when it is further down. */
-export function boardListHtml(board, { canSignIn = false, climb = 0, empty = '' } = {}) {
+export function boardListHtml(board, { canSignIn = false, climb = 0, empty = '', posts = 'Your scores stay on this device until you join. Joining posts today’s Daily and your best streaks.' } = {}) {
   if (!board || board.status === 'loading') {
     return `<div class="lb-board is-loading" aria-busy="true">${podiumHtml([], 0)}<ol class="lb-list">${ghostRows(4)}</ol></div>`;
   }
   if (board.status !== 'ready') {
     return canSignIn
-      ? `<div class="lb-empty"><button type="button" class="btn btn-primary" data-command="account-open">${icon('user', 15)} Join the leaderboard</button></div>`
+      ? `<div class="lb-empty is-guest"><small>${safe(posts)}</small><span class="lb-guest-actions"><button type="button" class="btn btn-primary" data-command="account-open">${icon('user', 15)} Join the leaderboard</button><button type="button" class="btn btn-ghost" data-command="share-challenge">${icon('share', 15)} Challenge a friend</button></span></div>`
       : `<div class="lb-empty" role="status">${icon('trophy', 26)}<span>Shared ranks unavailable</span><small>You can still play on this device.</small></div>`;
   }
   // The top 10, then your own row with your real place when you are further down.
@@ -76,13 +76,13 @@ export function boardListHtml(board, { canSignIn = false, climb = 0, empty = '' 
 
 /**
  * The tab. `tiles`: { daily, preflop, postflop, fifty } each { value, rank, live } (live: a streak
- * running now). `daily`: { number, done, started, points, maxPoints }.
+ * running now). `daily`: { number, done, started, points, maxPoints, best: { number, points } }.
  */
 export function leaderboardPageHtml({ tab, boards, tiles, daily, canSignIn, climb = 0 }) {
   const tileHtml = BOARD_TABS.map((t) => {
     const tile = tiles[t.id] ?? {};
     const value = Math.max(tile.value ?? 0, boards[t.id]?.mine?.score ?? 0);
-    const sub = tile.rank ? `#${tile.rank}` : t.id === 'daily' ? 'Today' : 'Best';
+    const sub = tile.rank ? `#${tile.rank} · ${t.unit}` : t.unit;
     return `<button type="button" role="tab" class="lb-tile is-${t.id}${t.id === tab ? ' is-active' : ''}${tile.live ? ' is-live' : ''}" data-command="board-tab" data-board-tab="${t.id}" aria-selected="${t.id === tab}" aria-label="${t.label}">
       <span class="lb-tile-head">${icon(t.icon, 14)}<span>${t.label}</span></span>
       <span class="lb-tile-value">${t.id !== 'daily' && tile.live ? flameSvg(15) : ''}${t.id === 'daily' && !daily.done ? '—' : value}</span>
@@ -101,9 +101,12 @@ export function leaderboardPageHtml({ tab, boards, tiles, daily, canSignIn, clim
   const target = next ? `Reach ${next.score + 1} to pass #${next.rank}.`
     : best ? `Aim for ${best + 1} ${unit}.`
     : tab === 'fifty' ? 'Get both tables right to start a streak.' : 'Make a correct decision to start a streak.';
-  const head = tab === 'daily' ? playCta : `<div class="lb-practice">
+  const beat = daily.best && !daily.done ? `<p class="lb-target">Your best is <b>${daily.best.points}</b>, from Daily #${daily.best.number}.</p>` : '';
+  const rule = tab === 'fifty' ? 'A pair counts when both tables are right.' : 'Correct scores 1 point, or up to 3 with the best bet size. Defensible or Poor choice ends the streak.';
+  const head = tab === 'daily' ? `${playCta}${beat}` : `<div class="lb-practice">
     <div><strong>Current ${current} · Best ${best}</strong>
       <small>${safe(target)}</small>
+      <small>${rule}</small>
     </div>
     <button type="button" class="btn btn-primary" data-mode="${safe(tab)}">Play ${safe(selected.label)} ${icon('chevron', 15)}</button>
   </div>`;
