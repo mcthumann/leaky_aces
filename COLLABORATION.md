@@ -698,3 +698,7 @@ Commits 5def171 (`src/coach-profile.js`), fbe8a49 (`src/coach-curriculum.js`, `s
 ### Done (Claude, per Cole: finish the fixes from the Leaky Aces review PDF)
 
 One commit per area, on `main`: solver numbers (exact wagers, the solver's own mix, EV measured against a named action), 50/50 (`streetLine`/`tableFact` in `src/fifty-fifty.js`), promo page and `/privacy/` (quiz pairs live in `promo/pairs.js` and `tests/promo-pairs.test.mjs` checks them against the packs), imports and Coach (one-hand reviews, `planStatus().next`, `recheckSpot`), Daily and controls (`costliestDaily`, `rangeWords`, Settings order, Full hand ↔ Postflop link on phones). A replayed Daily hand (`S.practice.dailyReplay`) never touches the saved score, a streak or the practice record; keep that guard if you change `grade()` or `rankStreak()`.
+
+### Done (Claude, per Cole: equity percentages are harder to follow than the hands that beat me and the hands I beat)
+
+`src/spot-facts.js` `vsHand` now carries `beatsYou` and `youBeat`: the opponent's hands at the decision, grouped by kind. `src/hand-lists.js` draws both lists under the write-up (`insightHtml`, the quick verdicts). Postflop text in `lesson.js`, `fact-lines.js`, `reasoning.js` and `insight.js` says how many hands with `inTen()` ("about 3 in 10") instead of equity percentages when the solve gave the ranges. Without them (quick estimates) and preflop, the price text is unchanged.

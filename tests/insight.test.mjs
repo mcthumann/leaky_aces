@@ -30,9 +30,9 @@ test('the key line is the lesson: hand, board, mechanism, and the pick that was 
   assert.match(text(out.key), /An overpair on a dry J♦7♣2♥ flop is good enough to call/);
   assert.doesNotMatch(text(out.key), /BB worse than/);
   // The specific cost of the pick stays visible under it.
-  assert.match(text(out.support), /^Raising puts more money in while 25% of their range \(sets\) already beats you\.$/);
+  assert.match(text(out.support), /^Raising puts more money in while 2 to 3 in 10 of their hands \(sets\) already beat you\.$/);
   const more = out.paragraphs.map(text);
-  assert.match(more.at(-1), /ahead of 70% of HJ's range \(mostly draws and weaker pairs\) and behind 25% \(mostly sets\)/);
+  assert.match(more.at(-1), /ahead of about 7 in 10 of HJ's hands \(mostly draws and weaker pairs\) and behind 2 to 3 in 10 \(mostly sets\)/);
   // No equity number from the combo shares before the river.
   assert.doesNotMatch(all(out), /% equity/);
   assert.match(out.key, /data-gloss="overpair"/);
@@ -44,7 +44,7 @@ test('a spot played right gets the same reason-first note as a miss; an obvious 
   assert.ok(good.rule);
   const out = decisionInsight({ spot, result, read, chosen: result.actions[0], full: false });
   assert.match(text(out.key), /^Folding gives up a profitable call/);
-  assert.match(all(out), /Folding is too weak: you are ahead of 70%/);
+  assert.match(all(out), /Folding is too weak: you are ahead of about 7 in 10 of their hands/);
 });
 
 test('uses measured equity from the equity question, as a benchmark before the river', () => {

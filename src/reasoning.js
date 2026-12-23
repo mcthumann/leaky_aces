@@ -250,7 +250,6 @@ export function contrastLines({ spot, result, neighbors, oppCombos = null }) {
     const theirs = playsText(n.actions, spot);
     const f = n.features;
     const m = mine.features;
-    const eq = Number.isFinite(n.equity) ? ` (${round(n.equity)}% equity)` : '';
     const nAgg = shares(n.actions).aggressive;
     // 1. A draw one has and the other lacks.
     if (m.flushDraw !== f.flushDraw || m.straight !== f.straight) {
@@ -282,19 +281,19 @@ export function contrastLines({ spot, result, neighbors, oppCombos = null }) {
       const myLead = lead(mine.actions);
       const nLead = lead(n.actions);
       if (facing && board.length === 5 && myLead === 'call' && weaker && shares(n.actions).fold >= 30) {
-        say(n, `${myName} is near the bottom of the hands that call: ${name}${eq}, a little weaker, already ${theirs}.`, 'threshold');
+        say(n, `${myName} is near the bottom of the hands that call: ${name}, a little weaker, already ${theirs}.`, 'threshold');
       } else if (!facing && m.kind === 'no pair' && myLead === 'aggressive' && nLead === 'check') {
         // "Almost never wins" only when the measured equity says so: ace-high on a paired river can
         // win a real share at showdown (weird-spots audit). Otherwise it has less showdown value.
         const mineEq = Number.isFinite(mine.equity) ? mine.equity : null;
         const mineWords = mineEq !== null && mineEq < 20
-          ? `${myName} (${round(mineEq)}% equity) almost never wins at showdown, so betting is how it wins the pot.`
-          : `${myName}${mineEq !== null ? ` (${round(mineEq)}% equity)` : ''} wins less often at showdown, so it gains more from betting: some better hands fold.`;
-        say(n, `${name}${eq} has more showdown value and ${theirs}: it wins often enough without betting. ${mineWords}`, 'showdown');
+          ? `${myName} almost never wins at showdown, so betting is how it wins the pot.`
+          : `${myName} wins less often at showdown, so it gains more from betting: some better hands fold.`;
+        say(n, `${name} has more showdown value and ${theirs}: it wins often enough without betting. ${mineWords}`, 'showdown');
       } else if (!facing && myLead === 'aggressive' && nLead === 'check' && weaker && f.pairRank && f.pairRank === m.pairRank) {
-        say(n, `${name}${eq}, the same kind of hand with a weaker kicker, ${theirs}. Your kicker is what makes the bet: it still beats enough of the hands that call.`, 'kicker');
+        say(n, `${name}, the same kind of hand with a weaker kicker, ${theirs}. Your kicker is what makes the bet: it still beats enough of the hands that call.`, 'kicker');
       } else if (!facing && myLead === 'check' && nLead === 'aggressive' && !weaker && f.pairRank && f.pairRank === m.pairRank) {
-        say(n, `${name}${eq}, the same pair with a better kicker, ${theirs}. ${myName} is just below the hands that can bet for value here.`, 'kicker');
+        say(n, `${name}, the same pair with a better kicker, ${theirs}. ${myName} is just below the hands that can bet for value here.`, 'kicker');
       }
       continue;
     }
@@ -338,11 +337,11 @@ export function blockerLine(spot, oppCombos) {
   const list = (hands) => (hands.length ? ` (${hands.join(', ')})` : '');
   if (facing) {
     return beat > lose
-      ? `${name} removes ${beat}% of the hands that beat you${list(fx.beats.hands)} and only ${lose}% of the hands you beat, so their value bets are a little rarer and their bluffs keep their share. That helps a bluff-catcher.`
-      : `${name} removes ${lose}% of the hands you beat${list(fx.loses.hands)} but only ${beat}% of the hands that beat you, so more of what is left is value. That hurts a bluff-catcher.`;
+      ? `Holding ${name} makes hands that beat you${list(fx.beats.hands)} less likely, more than the hands you beat, so more of what is left is bluffs. That helps a bluff-catcher.`
+      : `Holding ${name} makes hands you beat${list(fx.loses.hands)} less likely, more than the hands that beat you, so more of what is left is value. That hurts a bluff-catcher.`;
   }
   return beat > lose
-    ? `${name} removes ${beat}% of the hands that beat you${list(fx.beats.hands)}, so when you bet, fewer of the hands that would call you down are there.`
+    ? `Holding ${name} makes hands that beat you${list(fx.beats.hands)} less likely, so when you bet, fewer of the hands that would call you down are there.`
     : '';
 }
 
@@ -371,7 +370,11 @@ export function createReasoner({ solve, max = { river: 6, turn: 3 }, onReady = n
         } catch { /* skip that neighbor */ }
       }
       const board = spot.board ?? [];
-      const opp = rangeCombos(spot.opponentRange, spot.opponentPosition, spot.opponentRangeWeights, spot.players, board);
+      // The hands that reach this decision when the solve gave them, so a river blocker is never
+      // named among hands that don't bet; else the range they started with.
+      const v = result.picture?.villain;
+      const opp = v?.hands?.length ? v.hands.map((key, i) => ({ cards: [key.slice(0, 2), key.slice(2, 4)], weight: v.w[i] })).filter((x) => x.weight > 0)
+        : rangeCombos(spot.opponentRange, spot.opponentPosition, spot.opponentRangeWeights, spot.players, board);
       const lines = contrastLines({ spot, result, neighbors, oppCombos: opp });
       const own = blockerLine(spot, opp);
       cache.set(key, { lines, blocker: own, neighbors });

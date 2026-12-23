@@ -8,6 +8,42 @@ const pc = (x) => (x > 0 && x < 0.01 ? 'under 1%' : `${Math.round(x * 100)}%`);
 const list = (items) => new Intl.ListFormat('en').format(items);
 const cap = (s) => (s ? s[0].toUpperCase() + s.slice(1) : s);
 
+/** A share of hands in plain counts: "about 4 in 10", "2 to 3 in 10", "almost all", "very few". */
+export function inTen(x) {
+  if (x < 0.001) return 'none';
+  if (x < 0.07) return 'very few';
+  if (x > 0.999) return 'all';
+  if (x > 0.93) return 'almost all';
+  const n = x * 10;
+  const r = Math.round(n);
+  return Math.abs(n - r) <= 0.3 ? `about ${r} in 10` : `${Math.floor(n)} to ${Math.ceil(n)} in 10`;
+}
+
+/** How often a hand wins, the same way: "about 3 times in 10", "almost never". */
+export function timesInTen(x) {
+  if (x < 0.07) return 'almost never';
+  if (x > 0.93) return 'almost always';
+  const words = inTen(x);
+  return words === 'about 1 in 10' ? 'about 1 time in 10' : words.replace(' in 10', ' times in 10');
+}
+
+const KIND_LABEL = { 'weaker pairs': 'pairs below top pair', 'no pair': 'no pair' };
+/** A kind of hand named against yours: "flushes", "better flushes", "top pair, worse kicker". */
+export function kindLabel(kind, side, heroKind) {
+  const better = side === 'beatsYou';
+  if (kind !== heroKind) return KIND_LABEL[kind] ?? kind;
+  if (kind === 'top pair') return `top pair, ${better ? 'better' : 'worse'} kicker`;
+  if (kind === 'no pair') return `${better ? 'higher' : 'lower'} cards, no pair`;
+  return `${better ? 'better' : 'weaker'} ${KIND_LABEL[kind] ?? kind}`;
+}
+
+/** The main kinds on one side in a sentence: "flushes, sets and two pair". '' when nothing is there. */
+export function kindWords(facts, side, max = 3) {
+  const groups = (facts?.vsHand?.[side] ?? []).filter((g) => g.share >= 0.12).slice(0, max);
+  return list(groups.map((g) => ({ 'no pair': 'hands with no pair' }[kindLabel(g.kind, side, facts.heroKind)]
+    ?? kindLabel(g.kind, side, facts.heroKind).replace(', ', ' with a ').replace('cards with a no pair', 'cards and no pair'))));
+}
+
 /** "40% two pair or better, 36% top pair or an overpair and 17% weaker pairs": the main parts of a mix. */
 export function mixWords(mix, { min = 0.12, max = 3 } = {}) {
   const parts = BUCKETS.map((b) => [b, mix[b] ?? 0]).filter(([, x]) => x >= min).sort((a, b) => b[1] - a[1]).slice(0, max);
@@ -64,17 +100,18 @@ export function sizeFactsLine(spot, facts, action, { opp = 'their' } = {}) {
 
 /**
  * The hero's hand against the opponent's range at this decision, in one clause:
- * "38% of BB's range beats you, 21% are worse pairs and 35% have no pair".
+ * "about 4 in 10 of BB's hands beat you, and most of what you beat has no pair". The hands
+ * themselves are listed next to the text (hand-lists.js).
  */
 export function standingWords(facts, opp = 'their') {
   const s = facts?.vsHand;
   if (!s) return '';
-  const who = opp === 'their' ? 'their range' : `${opp}'s range`;
-  const parts = [`${pc(s.better)} of ${who} beats you`];
-  if (s.worsePairs >= 0.03) parts.push(`${pc(s.worsePairs)} ${s.worsePairs >= 0.995 ? 'is' : 'are'} worse made hands`);
-  if (s.worseDraws >= 0.03) parts.push(`${pc(s.worseDraws)} worse draws`);
-  if (s.worseAir >= 0.03) parts.push(`${pc(s.worseAir)} worse hands with no pair`);
-  return list(parts);
+  const lead = `${inTen(s.better)} of ${opp === 'their' ? 'their' : `${opp}'s`} hands beat you`;
+  if (s.worse < 0.05) return lead;
+  const parts = [['is worse made hands', s.worsePairs], ['is draws', s.worseDraws], ['has no pair', s.worseAir]].sort((a, b) => b[1] - a[1]);
+  if (parts[0][1] >= s.worse * 0.6) return `${lead}, and most of what you beat ${parts[0][0]}`;
+  const names = { 'is worse made hands': 'worse made hands', 'is draws': 'draws', 'has no pair': 'hands with no pair' };
+  return `${lead}, and what you beat is mostly ${names[parts[0][0]]} and ${names[parts[1][0]]}`;
 }
 
 const BUCKET_HANDS = {

@@ -9,7 +9,8 @@ import { boardChangeLine, openRangeLine } from './reasoning.js';
 import { lessonFor, mixNotes } from './lesson.js';
 import { cardTiles } from './card-tiles.js';
 import { factsFor } from './spot-facts.js';
-import { sizeFactsLine } from './fact-lines.js';
+import { inTen, sizeFactsLine } from './fact-lines.js';
+import { handLists } from './hand-lists.js';
 
 const SUIT = { s: '♠', h: '♥', d: '♦', c: '♣' };
 const cardText = (c) => `${c[0] === 'T' ? '10' : c[0]}${SUIT[c[1]] ?? ''}`;
@@ -136,8 +137,8 @@ function reasonPool(best, ctx, { reasoning = null, other = null, accepted = fals
     const who = opp ? `${opp}'s range` : 'their range';
     const mineKind = (spot.board ?? []).length >= 3 && (spot.heroCards ?? []).length === 2 ? handKind(spot.heroCards, spot.board) : '';
     const parts = [];
-    if (read.ahead.share >= 0.05) parts.push(`ahead of ${pct(read.ahead.share)} of ${who}${read.ahead.kinds.length ? ` (mostly ${kinds(read.ahead, '', 'ahead', mineKind)})` : ''}`);
-    if (read.behind.share >= 0.05) parts.push(`behind ${pct(read.behind.share)}${read.behind.kinds.length ? ` (mostly ${kinds(read.behind, '', 'behind', mineKind)})` : ''}`);
+    if (read.ahead.share >= 0.05) parts.push(`ahead of ${inTen(read.ahead.share)} of ${opp ? `${opp}'s` : 'their'} hands${read.ahead.kinds.length ? ` (mostly ${kinds(read.ahead, '', 'ahead', mineKind)})` : ''}`);
+    if (read.behind.share >= 0.05) parts.push(`behind ${inTen(read.behind.share)}${read.behind.kinds.length ? ` (mostly ${kinds(read.behind, '', 'behind', mineKind)})` : ''}`);
     if (parts.length) add(`You are ${parts.join(' and ')}.`, 5, 'read');
     if (nums.solved && nums.rangeEquity != null && (spot.toCall ?? 0) > 0 && nums.rangeEquity - nums.equity >= 15) {
       add(`That is their whole range; this bet comes mostly from the hands that beat you, so you win only about ${nums.equity}% against it.`, 58, 'narrow');
@@ -260,7 +261,7 @@ function reasonPool(best, ctx, { reasoning = null, other = null, accepted = fals
   }
   else if (other) {
     const why = whyNot(other, best, ctx);
-    add(why.text, why.specific ? 90 : why.costOnly ? 55 : 15, why.specific ? 'whynot' : why.costOnly ? 'cost' : 'whynot-generic');
+    add(why.text, why.specific ? 90 : why.costOnly ? 55 : 15, why.price ? 'price' : why.specific ? 'whynot' : why.costOnly ? 'cost' : 'whynot-generic');
   }
   return pool;
 }
@@ -268,15 +269,15 @@ function reasonPool(best, ctx, { reasoning = null, other = null, accepted = fals
 /** Why your play was worse than the leading one: { text, specific } (generic lines rank low). */
 function whyNot(alt, best, ctx) {
   const { result, spot } = ctx;
-  const { text, specific } = whyNotText(alt, best, ctx);
+  const { text, specific, price } = whyNotText(alt, best, ctx);
   const top = (result?.actions ?? []).filter((a) => !a.offTree && !a.evModel).reduce((m, a) => (!m || a.ev > m.ev ? a : m), null);
   const real = (result?.actions ?? []).some((a) => a.id !== 'all-in' && Math.abs(a.ev) > 0.001);
-  if (!real || !top || alt.offTree || alt.evModel || !Number.isFinite(alt.ev) || top.id === alt.id) return { text, specific };
+  if (!real || !top || alt.offTree || alt.evModel || !Number.isFinite(alt.ev) || top.id === alt.id) return { text, specific, price };
   const lost = Math.round((top.ev - alt.ev) * 100) / 100;
-  if (lost < 0.05) return { text, specific };
+  if (lost < 0.05) return { text, specific, price };
   const cost = `${cap(gerund(alt, spot))} is worth ${BB(alt.ev)} against ${BB(top.ev)} for ${gerund(top, spot)}.`;
   // The verdict already shows what the pick cost; the EVs are only the reason when nothing else is.
-  return text ? { text, specific } : { text: cost, specific: false, costOnly: true };
+  return text ? { text, specific, price } : { text: cost, specific: false, costOnly: true };
 }
 
 function whyNotText(alt, best, { spot, read, nums }) {
@@ -286,7 +287,7 @@ function whyNotText(alt, best, { spot, read, nums }) {
   const mineKind = (spot.board ?? []).length >= 3 && (spot.heroCards ?? []).length === 2 ? handKind(spot.heroCards, spot.board) : '';
   const ahead = kinds(read?.ahead, '', 'ahead', mineKind);
   const behind = kinds(read?.behind, '', 'behind', mineKind);
-  const yes = (text) => ({ text, specific: true });
+  const yes = (text, price = false) => ({ text, specific: true, price });
   const no = (text) => ({ text, specific: false });
   if (isLimp(alt.id, spot) && AGGRESSIVE.has(b)) {
     return yes('Limping lets the blinds see a cheap flop; raising first in wins the blinds when everyone folds and takes the initiative when someone calls.');
@@ -298,23 +299,23 @@ function whyNotText(alt, best, { spot, read, nums }) {
   if (AGGRESSIVE.has(a) && AGGRESSIVE.has(b)) return no(`${name} is close; the strategy prefers ${gerund(best, spot)} here.`);
   if (AGGRESSIVE.has(a)) {
     return read && read.behind.share >= 0.15 && behind
-      ? yes(`${name} puts more money in while ${pct(read.behind.share)} of their range (${behind}) already beats you.`)
+      ? yes(`${name} puts more money in while ${inTen(read.behind.share)} of their hands (${behind}) already beat you.`)
       : no('');
   }
   if (a === 'fold') {
     if (b === 'check') return yes('Folding when you can check for free is never right.');
-    if (nums.closes && need != null && equity != null && equity > need) return yes(`Folding gives up a profitable call: you need ${need}% and have about ${equity}%.`);
-    if (read && ahead) return yes(`Folding is too weak: you are ahead of ${pct(read.ahead.share)} of their range, mostly ${ahead}.`);
+    if (nums.closes && need != null && equity != null && equity > need) return yes(`Folding gives up a profitable call: you need ${need}% and have about ${equity}%.`, true);
+    if (read && ahead) return yes(`Folding is too weak: you are ahead of ${inTen(read.ahead.share)} of their hands, mostly ${ahead}.`);
     if (mineKind === 'draws') return yes('Folding throws away a draw that can still improve, at a price the strategy is happy to pay.');
     return no('');
   }
   if (a === 'call' && b === 'fold') {
-    if (need != null && equity != null) return yes(`Calling needs ${need}% equity and you have about ${equity}%.`);
-    return read && behind ? yes(`Calling puts more in when ${pct(read.behind.share)} of their range (${behind}) has the edge.`) : no('');
+    if (need != null && equity != null) return yes(`Calling needs ${need}% equity and you have about ${equity}%.`, true);
+    return read && behind ? yes(`Calling puts more in when ${inTen(read.behind.share)} of their hands (${behind}) beat you.`) : no('');
   }
   if (a === 'call' || a === 'check') {
     return read && read.ahead.share >= 0.5 && ahead
-      ? yes(`${name} is too passive: you are ahead of ${pct(read.ahead.share)} of their range (${ahead}), and a ${NOUN[b]} gets value from them.`)
+      ? yes(`${name} is too passive: you are ahead of ${inTen(read.ahead.share)} of their hands (${ahead}), and a ${NOUN[b]} gets value from them.`)
       : no('');
   }
   return no('');
@@ -331,6 +332,13 @@ export function decisionInsight({ spot, result, read = null, chosen = null, ques
   const best = actions[0];
   if (!best || !spot) return null;
   const opp = read?.position ?? spot.opponentPosition ?? '';
+  // The range read covers every hand they could start with. When the solve gave the hands that reach
+  // this decision, those are the ones named, in the text and in the lists under it.
+  const vs = factsFor(spot, result)?.vsHand ?? null;
+  if (vs && read) {
+    const side = (share, groups) => ({ share, kinds: groups.filter((g) => g.share >= 0.12).slice(0, 2).map((g) => g.kind) });
+    read = { ...read, ahead: side(vs.worse, vs.youBeat), behind: side(vs.better, vs.beatsYou), close: { share: vs.tie, kinds: [] } };
+  }
   const ctx = { spot, result, read, nums: numbers(spot, read, questions, result), opp };
   const mine = chosen && actions.find((x) => x.id === chosen.id);
   const other = mine && kindOf(mine.id) !== kindOf(best.id) ? mine : null;
@@ -348,6 +356,7 @@ export function decisionInsight({ spot, result, read = null, chosen = null, ques
     pool = pool.filter((x) => !drop.includes(x.tag));
     pool.push({ text: lesson.text, weight: 1000, tag: 'lesson' });
   }
+  if (vs) pool = pool.filter((x) => x.tag !== 'read');
   if (!full) pool = pool.filter((x) => ['lesson', 'what', 'read', 'price', 'thin', 'whynot', 'whynot-generic', 'cost', 'size', 'open', 'pre', 'river', 'range-check', 'mix'].includes(x.tag));
   if (tone === 'miss') for (const x of pool) if (['split', 'mix', 'also'].includes(x.tag)) x.weight = Math.min(x.weight, 3);
   const ranked = [...pool].sort((x, y) => y.weight - x.weight);
@@ -366,7 +375,7 @@ export function decisionInsight({ spot, result, read = null, chosen = null, ques
   const [keyHtml, supportHtml, ...more] = glossify([key.text, support?.text ?? '', ...rest.map((x) => x.text)]);
   const B = gerundFor(best.id, spot);
   const heading = accepted ? `Why ${B} or ${gerundFor(other.id, spot)}` : `Why ${B}`;
-  return { heading, key: keyHtml, support: supportHtml, paragraphs: more, rule: lesson?.rule ?? '' };
+  return { heading, key: keyHtml, support: supportHtml, paragraphs: more, rule: lesson?.rule ?? '', hands: handLists(spot, result) };
 }
 
 const BB = (x) => `${Math.round(x * 100) / 100} BB`;
@@ -532,6 +541,6 @@ export function insightHtml(insight) {
   if (!insight) return '';
   const text = [insight.key, insight.support, ...(insight.paragraphs ?? [])].filter(Boolean).join(' ');
   return `<div class="decision-insight">
-    <p class="insight-key">${text}</p><!--more-->
+    <p class="insight-key">${text}</p>${insight.hands ?? ''}<!--more-->
   </div>`;
 }

@@ -33,6 +33,36 @@ function topClasses(entries, n = 2) {
   return [...by].sort((a, b) => b[1] - a[1]).slice(0, n).map(([c]) => c);
 }
 
+const GLYPH = { s: '♠', h: '♥', d: '♦', c: '♣' };
+const SHOWN = 4;
+/** One hand by name: the exact cards for a flush (only one suit makes it), else its class. */
+const handName = (x, kind) => (kind === 'flushes'
+  ? [...x.cards].sort((a, b) => ORDER.indexOf(b[0]) - ORDER.indexOf(a[0])).map((c) => `${c[0] === 'T' ? '10' : c[0]}${GLYPH[c[1]]}`).join('')
+  : classOf(x.cards));
+/**
+ * One side of the matchup (the hands that beat you, or the ones you beat) as a list of kinds, most
+ * common first: [{ kind, share, hands, more }]. `share` is of this side; `hands` are the most common
+ * few and `more` counts the rest. Hands the range almost never holds are left out.
+ */
+function handGroups(entries) {
+  const total = entries.reduce((s, x) => s + x.weight, 0);
+  if (!(total > 0)) return [];
+  const kinds = new Map();
+  for (const x of entries) {
+    const kind = x.bucket === 'draw' ? 'draws' : x.kind;
+    if (!kinds.has(kind)) kinds.set(kind, { weight: 0, hands: new Map() });
+    const g = kinds.get(kind);
+    const name = handName(x, kind);
+    g.weight += x.weight;
+    g.hands.set(name, (g.hands.get(name) ?? 0) + x.weight);
+  }
+  return [...kinds].map(([kind, g]) => {
+    const hands = [...g.hands].sort((a, b) => b[1] - a[1]);
+    const real = hands.filter(([, w]) => w >= hands[0][1] * 0.05).map(([name]) => name);
+    return { kind, share: g.weight / total, hands: real.slice(0, SHOWN), more: Math.max(0, real.length - SHOWN) };
+  }).filter((g) => g.share >= 0.02).sort((a, b) => b.share - a.share);
+}
+
 /** Combos of a solver range string ("AA,AKs:0.5,AsQs:0.1"), minus dead cards, as { cards, weight }. */
 export function parseRangeString(text, dead = []) {
   const out = [];
@@ -89,7 +119,8 @@ function meanEq(side) {
  *   byAction:       per hero option: share of the range that takes it and the bucket mix of those hands
  *   bucketPlays:    per bucket, how the hero range splits across the options
  *   vsHand:         the villain range against the hero's current made hand: better / tie / worse,
- *                   and the worse part split into pairs, draws and air
+ *                   and the worse part split into pairs, draws and air; beatsYou and youBeat list
+ *                   the hands on each side by kind
  *   heroBucket, heroKind
  */
 export function pictureFacts(picture, { board = [], heroCards = [] } = {}) {
@@ -143,20 +174,22 @@ export function pictureFacts(picture, { board = [], heroCards = [] } = {}) {
   if (heroCards.length === 2) {
     const me = evaluateHand([...heroCards, ...board]).score;
     let better = 0; let tie = 0; let total = 0;
-    const worse = [];
+    const worse = []; const tied = [];
     for (const x of villainEntries) {
       if (x.cards.some((c) => dead.has(c))) continue;
       const them = evaluateHand([...x.cards, ...board]).score;
       total += x.weight;
       if (them > me) better += x.weight;
-      else if (them === me) tie += x.weight;
+      else if (them === me) { tie += x.weight; tied.push(x); }
       else worse.push(x);
     }
     const w = mix(worse);
     const better_ = villainEntries.filter((x) => !x.cards.some((c) => dead.has(c)) && evaluateHand([...x.cards, ...board]).score > me);
+    const named = (list) => handGroups(list.map((x) => ({ ...x, kind: heroMadeHand(x.cards, board).kind })));
     vsHand = total > 0 ? {
+      beatsYou: named(better_), youBeat: named(worse),
       worseMadeExamples: topClasses(worse.filter((x) => x.bucket === 'strong' || x.bucket === 'top' || x.bucket === 'weak')),
-      betterExamples: topClasses(better_),
+      betterExamples: topClasses(better_), tieExamples: topClasses(tied, 3),
       better: better / total, tie: tie / total, worse: w.total / total,
       worsePairs: (w.top + w.weak + w.strong) * w.total / total, worseDraws: w.draw * w.total / total, worseAir: w.air * w.total / total,
     } : null;

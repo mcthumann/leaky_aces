@@ -5,6 +5,7 @@ import { handWords, holeWords, lessonFor, mixNote, priceOf } from './lesson.js';
 import { positionsFor, preflopCommitted } from './game.js';
 import { glossify } from './insight.js';
 import { sizeGrade } from './strategy.js';
+import { handLists } from './hand-lists.js';
 
 // The cue reads like the full write-up: poker terms are tappable glossary links and named cards are
 // drawn as card tiles (insight.js glossify, card-tiles.js).
@@ -174,6 +175,7 @@ export function quickVerdict({ spot, result, action, best, tone, sizeWord }) {
     <div class="quick-grade">${action ? `${emblem(tone, 34)}<strong>${VERDICT_WORD[tone]}</strong>${picked}${sizeWord ? ' · ' + safe(sizeWord) : ''}` : 'Suggested play'}</div>
     <h2>${describe(best)}${other ? `<small>or ${describe(other)}</small>` : ''}</h2>
     <p>${richCue(quickCue(spot, best, result))}</p>
+    ${handLists(spot, result)}
   </section>`;
 }
 
@@ -321,5 +323,6 @@ export function analysisVerdict(f) {
     </div>
     ${reviewMix(f)}
     <p>${richCue([cue, sizeLine(f) || closeSizes(spot, result)].filter(Boolean).join(' '))}</p>
+    ${handLists(spot, result)}
   </section>`;
 }

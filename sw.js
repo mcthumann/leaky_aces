@@ -55,6 +55,7 @@ const PRECACHE_ASSETS = [
   './src/sizing-stops.js',
   './src/spot-facts.js',
   './src/fact-lines.js',
+  './src/hand-lists.js',
   './src/strategy.js',
   './src/practice.js',
   './src/simulation.js',

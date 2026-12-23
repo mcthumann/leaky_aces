@@ -9,7 +9,7 @@ import { handKind } from './hand-read.js';
 import { heroDraws, pairedBoardTwoPair } from './simulation.js';
 import { advantages, factsFor } from './spot-facts.js';
 import { rangeCombos } from './reasoning.js';
-import { bucketPlayWords, standingWords } from './fact-lines.js';
+import { bucketPlayWords, inTen, kindWords, standingWords, timesInTen } from './fact-lines.js';
 
 const RANKS = '23456789TJQKA';
 const rv = (card) => RANKS.indexOf(card[0]) + 2;
@@ -159,7 +159,7 @@ function acceptance(mine, best, actions) {
  */
 export function lessonFor(args) {
   const out = lessonCore(args);
-  return out ? { ...out, price: /needs about \d+% equity|break-even price/.test(out.text) } : null;
+  return out ? { ...out, price: /needs about \d+% equity|break-even price|has to win/.test(out.text) } : null;
 }
 
 function lessonCore({ spot, result, best, mine = null, tone = null, nums = {} }) {
@@ -174,6 +174,7 @@ function lessonCore({ spot, result, best, mine = null, tone = null, nums = {} })
   const okOther = Boolean(mine && m !== b && tone && tone !== 'miss');
   const opp = spot.opponentPosition ? `${spot.opponentPosition}` : 'they';
   const oppRange = spot.opponentPosition ? `${spot.opponentPosition}'s range` : 'their range';
+  const oppHands = spot.opponentPosition ? `${spot.opponentPosition}'s hands` : 'their hands';
   const price = priceOf(spot);
   const tail = (text) => (okOther ? `${text} Your ${m === 'shove' ? 'all-in' : m} ${acceptance(mine, best, actions)}.` : text);
   const play = { fold: 'fold', check: 'check', call: 'call', bet: 'bet', raise: 'raise', shove: 'go all-in' }[b];
@@ -202,12 +203,27 @@ function lessonCore({ spot, result, best, mine = null, tone = null, nums = {} })
   // between them and the play (FB-07): realization, implied odds, or a plain "this is close".
   const closes = street === 'river' || nums.closes;
   const need = price ? Math.round(price.need) : null;
-  const margin = price && nums.equity != null ? nums.equity - need : null;
-  const priceBase = price && nums.equity != null ? `a call needs about ${need}% equity (${round1(price.toCall)} BB into a final pot of ${round1(price.final)} BB) and you have about ${nums.equity}%` : '';
+  // On the river the share of betting hands you beat is the equity, so a stored solve that carries
+  // both ranges but no equity still gets its price compared.
+  const equity = nums.equity ?? (vs && street === 'river' ? Math.round((vs.worse + vs.tie / 2) * 100) : null);
+  const margin = price && equity != null ? equity - need : null;
+  let priceBase = price && equity != null ? `a call needs about ${need}% equity (${round1(price.toCall)} BB into a final pot of ${round1(price.final)} BB) and you have about ${equity}%` : '';
   let priceLine = priceBase;
+  // With the opponent's hands known, the hands say why (they are listed next to the text), and the
+  // price is how often the call has to win, not two equity percentages to compare.
+  if (vs && priceBase) {
+    const often = timesInTen(equity / 100);
+    const same = often === timesInTen(need / 100);
+    const wins = !same ? `you win ${often}` : margin < 0 ? 'you win a little less often than that'
+      : margin > 0 ? 'you win a little more often than that' : 'you win about that often';
+    priceBase = `calling ${round1(price.toCall)} BB for a final pot of ${round1(price.final)} BB has to win ${timesInTen(need / 100)}, and ${wins}`;
+    priceLine = priceBase;
+  }
   if (priceBase && b === 'call' && margin < 0) {
-    priceLine = closes
-      ? `the strategy still calls, but the available equity estimate (${nums.equity}%) falls below the ${need}% break-even price, so treat this as a close call that depends on how often they bluff`
+    priceLine = closes && vs
+      ? `${priceBase}. The strategy still calls, but it is close and depends on how often they bluff`
+      : closes
+      ? `the strategy still calls, but the available equity estimate (${equity}%) falls below the ${need}% break-even price, so treat this as a close call that depends on how often they bluff`
       : `${priceBase}, short of the price now, but improving on later streets wins more (implied odds) and they will sometimes give up`;
   } else if (priceBase && b === 'call' && margin <= 3) {
     priceLine = `${priceBase}. Thin call: a little less bluffing from them would make it a fold`;
@@ -223,35 +239,39 @@ function lessonCore({ spot, result, best, mine = null, tone = null, nums = {} })
       let text = `${cap(hand)} on ${boardText} is near the top of your range: ${b === 'shove' ? 'get the stacks in' : 'raise'} to build the pot while worse made hands and draws will pay you, and to charge the cards that could beat you.`;
       if (vs) {
         const pays = [];
-        if (vs.worsePairs >= 0.08) pays.push(`${pc(vs.worsePairs)} of the hands that bet are worse made hands that can pay you`);
-        if (street !== 'river' && vs.worseDraws >= 0.08) pays.push(`${pc(vs.worseDraws)} are draws that a raise charges to see the next card`);
-        text = `${cap(hand)} on ${boardText} beats ${pc(vs.worse)} of the hands that bet here: ${b === 'shove' ? 'get the stacks in' : 'raise'} to build the pot${pays.length ? `. ${cap(list(pays))}` : ''}.`;
+        if (vs.worsePairs >= 0.08) pays.push(`${inTen(vs.worsePairs)} are worse made hands that can pay you`);
+        if (street !== 'river' && vs.worseDraws >= 0.08) pays.push(`${inTen(vs.worseDraws)} are draws that a raise charges to see the next card`);
+        text = `${cap(hand)} on ${boardText} beats ${inTen(vs.worse)} of the hands that bet here: ${b === 'shove' ? 'get the stacks in' : 'raise'} to build the pot${pays.length ? `. ${cap(list(pays))}` : ''}.`;
       }
       if (missed && m === 'fold') return { text: `You folded ${hand} on ${boardText} to a ${betShare ? `${betShare}% pot ` : ''}bet. ${text} Never fold a hand this strong to a bet this size.`, rule: `Raise strong made hands for value; never fold them to a small bet.` };
       if (missed && m === 'call') return { text: `Calling with ${hand} lets ${opp} see the next card cheaply. ${text}`, rule: 'Raise strong made hands on draw-heavy boards: calling gives free cards and leaves value behind.' };
       return { text: tail(text), rule: 'Raise strong made hands for value.' };
     }
     if (b === 'fold') {
-      const why = priceLine
+      const beatsYou = kindWords(F, 'beatsYou');
+      const why = vs
+        ? `${inTen(vs.better)} of the hands that bet here beat you${beatsYou ? `, mostly ${beatsYou}` : ''}.${priceLine ? ` ${cap(priceLine)}${margin >= 0 ? '' : `${rest}, so fold`}.`
+          : vs.worseDraws >= 0.15 ? ' Many of the hands you beat are draws that can still pass you, and more betting is still to come.' : ' More betting is still to come.'}`
+        : priceLine
         ? (margin >= 0 ? `${priceLine}.` : `${priceLine}${rest}, so the price does not cover it.`)
-        : vs ? `${pc(vs.better)} of the hands that bet here beat ${hand}${rest}.` : `too much of ${oppRange} beats ${hand} at this price${rest}.`;
+        : `too much of ${oppRange} beats ${hand} at this price${rest}.`;
       const text = `${cap(hand)} on ${boardText} facing a ${betShare ? `${betShare}% pot ` : ''}bet: ${why}`;
       if (missed && m === 'call') return { text: `Your call paid for a hand that is behind. ${text}`, rule: 'Compare the price with your equity: when equity is short and more bets are coming, fold.' };
       if (missed) return { text: `${text} Raising turns ${hand} into a bluff against a range that has already shown strength.`, rule: 'Do not raise weak hands into a betting range; fold them when the price is short.' };
       return { text: tail(text), rule: 'Fold when your equity is short of the price and more bets are coming.' };
     }
     if (b === 'call') {
-      const why = priceLine ? `${priceLine}.` : vs && (strong || medium) ? `you beat ${pc(vs.worse)} of the hands that bet here.`
+      const youBeat = kindWords(F, 'youBeat');
+      const ahead = !vs ? '' : drawing && !strong && !medium ? 'most hands that bet are ahead of you now, but your draw can still improve.'
+        : `you beat ${inTen(vs.worse)} of the hands that bet here${youBeat && vs.worse >= 0.05 ? `, mostly ${youBeat}` : ''}.`;
+      const why = vs ? `${ahead}${priceLine ? ` ${cap(priceLine)}.` : ''}` : priceLine ? `${priceLine}.`
         : drawing ? 'your draw has enough outs to continue at this price.'
-          : vs ? `you beat ${pc(vs.worse)} of the hands that bet here.` : `${oppRange} bets with plenty of worse hands here.`;
+          : `${oppRange} bets with plenty of worse hands here.`;
       const weak = !strong && !medium;
       const close = priceLine && margin < 0 && closes;
-      // A weak hand calls because the betting range holds enough bluffs: say how many, or nothing.
-      const bluffs = vs ? vs.worseAir + vs.worseDraws : null;
-      const weakWhy = !weak ? '' : vs
-        ? (bluffs >= 0.2 ? ` ${pc(bluffs)} of ${oppRange} after this bet is draws and hands with no pair that ${hand} beats.` : '')
+      const weakWhy = !weak || vs ? ''
         : ` ${cap(oppRange)} is wider and weaker than it looks after this bet, so ${hand} has enough equity to continue.`;
-      const beaten = strong && vs?.better >= 0.005 ? ` ${pc(vs.better) === '0%' ? 'Under 1%' : pc(vs.better)} of the hands that bet beat you${vs.betterExamples?.length ? ` (${list(vs.betterExamples)})` : ''}.` : '';
+      const beaten = strong && vs?.better >= 0.005 ? ` ${cap(inTen(vs.better))} beat you${vs.betterExamples?.length ? ` (${list(vs.betterExamples)})` : ''}.` : '';
       const text = close ? `${cap(hand)} on ${boardText}: ${why}` : `${cap(hand)} on ${boardText} is good enough to call: ${why}${weakWhy}${beaten}`;
       if (missed && m === 'fold') return { text: `Folding gives up a profitable call. ${text}`, rule: 'Call when the price is lower than your equity against their betting range.' };
       if (missed && (m === 'raise' || m === 'shove')) return { text: `${m === 'shove' ? 'Going all-in' : 'Raising'} with ${hand} folds out the worse hands you beat and gets called by the better ones. ${text}`, rule: 'Medium hands call; raising them only isolates you against better hands.' };
@@ -291,9 +311,9 @@ function lessonCore({ spot, result, best, mine = null, tone = null, nums = {} })
         const nothing = vs.worseAir + vs.worseDraws;
         const plays = bucketPlayWords(F, false);
         if (vs.worsePairs < 0.15 && lastToAct) {
-          text = `${cap(hand)} on ${boardText} is strong, but only ${pc(vs.worsePairs)} of ${oppRange} is a worse made hand that could call a bet, so checking behind takes the showdown.${evLine}`;
+          text = `${cap(hand)} on ${boardText} is strong, but ${inTen(vs.worsePairs)} of ${oppHands} are worse made hands that could call a bet, so checking behind takes the showdown.${evLine}`;
         } else if (vs.worsePairs < 0.15 && nothing >= 0.25 && !lastToAct) {
-          text = `${cap(hand)} on ${boardText} is strong, but only ${pc(vs.worsePairs)} of ${oppRange} is a worse made hand that could call a bet. Checking lets the ${pc(nothing)} with no pair or a draw bet into you.${evLine}`;
+          text = `${cap(hand)} on ${boardText} is strong, but ${inTen(vs.worsePairs)} of ${oppHands} are worse made hands that could call a bet. Checking lets the ones with no pair or a draw bet into you.${evLine}`;
         } else {
           text = `${cap(hand)} on ${boardText} is strong (${standing}), and the strategy still ${plays || 'checks it'}.${/checks/.test(plays) ? '' : ' Checking some strong hands means your checks are not all weak, so a bet into you is not free.'}${evLine}`;
         }
@@ -306,7 +326,7 @@ function lessonCore({ spot, result, best, mine = null, tone = null, nums = {} })
       rule = 'Draws can check when a bet does not win enough by folds; the draw keeps its equity.';
     } else {
       text = `${cap(hand)} on ${boardText} has little equity, and a bet here does not fold out enough better hands to pay for itself, so check.`;
-      if (vs) text = `${cap(hand)} on ${boardText}: ${pc(vs.better)} of ${oppRange} beats you, and a bet does not fold out enough of it to pay for itself, so check.${evLine}`;
+      if (vs) text = `${cap(hand)} on ${boardText}: ${inTen(vs.better)} of ${oppHands} beat you, and a bet does not fold out enough of them to pay for itself, so check.${evLine}`;
       rule = 'Without equity or enough fold equity, check rather than bluff.';
     }
     if (missed) {
@@ -335,11 +355,11 @@ function lessonCore({ spot, result, best, mine = null, tone = null, nums = {} })
         const nothing = vs.worseAir + vs.worseDraws;
         const where = topOfRange ? 'is near the top of your range and ' : '';
         const such = vs.worseMadeExamples?.length ? ` such as ${list(vs.worseMadeExamples)}` : '';
-        const callers = !huge && vs.worsePairs >= 0.12 ? `, including ${pc(vs.worsePairs)} worse made hands${such} that can call${sizeWords}` : '';
-        const deny = protect && nothing >= 0.25 ? ` ${cap(pc(nothing))} of it has no pair yet, and a bet makes those hands pay to see more cards or fold.` : '';
+        const callers = !huge && vs.worsePairs >= 0.12 ? `, including worse made hands${such} that can call${sizeWords}` : '';
+        const deny = protect && nothing >= 0.25 ? ` ${cap(inTen(nothing))} have no pair yet, and a bet makes those hands pay to see more cards or fold.` : '';
         // Name what beats a strong hand (higher full houses, a better flush): it is never 100%.
-        const beaten = vs.better >= 0.005 ? ` ${pc(vs.better) === '0%' ? 'Under 1%' : pc(vs.better)} of it beats you${vs.betterExamples?.length ? ` (${list(vs.betterExamples)})` : ''}.` : '';
-        text = `${cap(hand)} on ${boardText} ${where}beats ${pc(vs.worse)} of ${oppRange}${callers}, so bet${callers ? ' for value' : ''}.${beaten}${deny}`;
+        const beaten = vs.better >= 0.005 ? ` ${cap(inTen(vs.better))} beat you${vs.betterExamples?.length ? ` (${list(vs.betterExamples)})` : ''}.` : '';
+        text = `${cap(hand)} on ${boardText} ${where}beats ${inTen(vs.worse)} of ${oppHands}${callers}, so bet${callers ? ' for value' : ''}.${beaten}${deny}`;
       }
       rule = 'Bet strong hands for value when worse hands call.';
     } else if (medium && street !== 'river') {
@@ -347,9 +367,9 @@ function lessonCore({ spot, result, best, mine = null, tone = null, nums = {} })
       if (vs) {
         const nothing = vs.worseAir + vs.worseDraws;
         const parts = [];
-        if (vs.worsePairs >= 0.1) parts.push(`${pc(vs.worsePairs)} of it is worse made hands that can call`);
-        if (nothing >= 0.2) parts.push(`${pc(nothing)} has no pair yet and would otherwise see a free card`);
-        text = `${cap(hand)} on ${boardText} beats ${pc(vs.worse)} of ${oppRange} and loses to ${pc(vs.better)}${parts.length ? `: ${list(parts)}` : ''}.`;
+        if (vs.worsePairs >= 0.1) parts.push(`${inTen(vs.worsePairs)} are worse made hands that can call`);
+        if (nothing >= 0.2) parts.push(`${inTen(nothing)} have no pair yet and would otherwise see a free card`);
+        text = `${cap(hand)} on ${boardText} beats ${inTen(vs.worse)} of ${oppHands} and loses to ${inTen(vs.better)}${parts.length ? `: ${list(parts)}` : ''}.`;
       }
       rule = 'Bet vulnerable medium hands for thin value and protection when worse hands call.';
     } else if (drawing) {
@@ -358,7 +378,7 @@ function lessonCore({ spot, result, best, mine = null, tone = null, nums = {} })
     } else if (street === 'river' && medium && vs && vs.worsePairs >= 0.1) {
       // River thin value: a pair that still beats enough made hands that call.
       const such = vs.worseMadeExamples?.length ? ` such as ${list(vs.worseMadeExamples)}` : '';
-      text = `${cap(hand)} on ${boardText} beats ${pc(vs.worse)} of ${oppRange}, including ${pc(vs.worsePairs)} worse made hands${such} that can call${size ? ` a ${size}% pot bet` : ''}, so bet thin for value. ${pc(vs.better)} beats you${vs.betterExamples?.length ? ` (mostly ${list(vs.betterExamples)})` : ''}.`;
+      text = `${cap(hand)} on ${boardText} beats ${inTen(vs.worse)} of ${oppHands}, including worse made hands${such} that can call${size ? ` a ${size}% pot bet` : ''}, so bet thin for value. ${cap(inTen(vs.better))} beat you${vs.betterExamples?.length ? ` (mostly ${list(vs.betterExamples)})` : ''}.`;
       rule = 'On the river, bet a medium hand for thin value when enough worse made hands call.';
     } else if (street === 'river') {
       return null;
